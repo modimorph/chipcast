@@ -49,9 +49,23 @@ def test_every_github_prefix_and_the_modal_id_are_caught(tmp_path):
 
 
 def test_secret_looking_tracked_names_fail_with_the_tsa_chain_exception():
-    bad = [".env", ".env.local", "a/b.pem", "keys/id.key", "x.p12", ".modal.toml", "credentials.json", "sub/credentials"]
+    bad = [
+        ".env",
+        ".env.local",
+        "a/b.pem",
+        "keys/id.key",
+        "x.p12",
+        ".modal.toml",
+        "credentials.json",
+        "sub/credentials",
+    ]
     assert len(check_no_secrets.name_problems(bad)) == len(bad)
-    ok = [".env.example", "ledger/witness/tsa-chain/sigstore-2026-11-17.pem", "gates/check_no_secrets.py", "README.md"]
+    ok = [
+        ".env.example",
+        "ledger/witness/tsa-chain/sigstore-2026-11-17.pem",
+        "gates/check_no_secrets.py",
+        "README.md",
+    ]
     assert check_no_secrets.name_problems(ok) == []
 
 
@@ -84,7 +98,9 @@ def test_history_mode_scans_commits_before_the_base():
     r.write("b.py", "y = 2\n")
     r.commit("later")
     assert not any("gitleaks" in p for p in check_no_secrets.gitleaks_problems(r.ctx()))
-    assert any("gitleaks" in p for p in check_no_secrets.gitleaks_problems(r.ctx(history=True)))
+    assert any(
+        "gitleaks" in p for p in check_no_secrets.gitleaks_problems(r.ctx(history=True))
+    )
 
 
 def test_missing_or_wrong_gitleaks_fails_closed(monkeypatch):
