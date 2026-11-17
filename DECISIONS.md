@@ -216,3 +216,10 @@ Source: `chip-sim-research/review-S3-S5.md`, section "Re-review". Lead scope: N1
 - Consequence (reviewer's "least confident", decided by the lead as a hard rule): every repeated suite session labels its zero_shot records `held_out=false`. No new schema field.
 - Existing tests: setups of `test_review_p1_2_calibration.py` changed, no assertion touched. Three tests now name the workload as a calibration point of freeze A (the new rule). `test_settle_computes_held_out_itself` also bypasses the two new freeze guards (`calibrated_from_problems`, `measured_before`), as it already bypassed the old one.
 - Test: `tests/test_review_n2_seen_before.py` (5).
+
+### N3: leaf-subject pin is an append-only set (17 Nov 2026)
+- `TsaTrust.leaf_subject: str` became `leaf_subjects: frozenset[str]` (a bare string is still accepted and coerced; an empty set is refused). `tsa_verify` accepts a token if it verifies under any pinned subject. Today the set has one entry, `CN=sigstore-tsa,O=sigstore.dev`. On a rotation: ADD the new subject, never remove an old one, so manifests and measurements stamped earlier keep verifying.
+- `tests/test_review_n3_leaf_pin.py::test_production_pin_is_append_only` holds a list of every subject ever pinned and fails if one is missing from `SIGSTORE_TRUST`. Append to that list on each rotation.
+- Existing test edits (no assertion weakened): `test_the_pin_is_in_code...` now asserts `leaf_subjects == {"CN=sigstore-tsa,O=sigstore.dev"}` (was `leaf_subject ==` the same string); `tests/tsa_fake.py::trust_of` pins the subjects of all given TSAs (was only the first).
+- Added the review's missing test: pinned root present, token signed by another key with the same leaf subject (4 chain variants: evil leaf + evil root, evil leaf only, pinned root only, forged CA issued in the pinned root's name). All refused; the honest token verifies against the same pin.
+- Not done (N4, P2, out of scope): a gate line against `trust=` in production code (S10). The review's advice to run the `network` smoke test before each rented session stays an S8/S15 preflight item.

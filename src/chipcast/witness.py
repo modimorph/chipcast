@@ -25,6 +25,7 @@ from rfc3161_client import (
     HashAlgorithm,
     PKIStatus,
     TimestampRequestBuilder,
+    VerificationError,
     VerifierBuilder,
     decode_timestamp_response,
 )
@@ -45,13 +46,25 @@ class TsaTrust:
     """The trust anchor for RFC 3161 tokens: pinned in code, never read from the ledger.
 
     `root_fingerprints`: SHA-256 (lowercase hex) of the DER of each accepted root cert.
-    `leaf_subject`: the exact RFC 4514 subject of the signing (leaf) certificate.
+    `leaf_subjects`: the accepted RFC 4514 subjects of the signing (leaf) certificate.
+    The set is append-only (review N3): when the TSA rotates its leaf to a new subject,
+    add the new subject and keep every old one, so tokens stamped earlier keep verifying.
+    A bare string is accepted and means a one-element set.
     A chain is accepted only if one of its self-signed certs is pinned. The ledger branch
     is written by the author of the prediction, so nothing in it can add a root.
     """
 
     root_fingerprints: frozenset[str]
-    leaf_subject: str
+    leaf_subjects: frozenset[str]
+
+    def __post_init__(self) -> None:
+        subjects = self.leaf_subjects
+        if isinstance(subjects, str):
+            object.__setattr__(self, "leaf_subjects", frozenset({subjects}))
+        elif not isinstance(subjects, frozenset):
+            object.__setattr__(self, "leaf_subjects", frozenset(subjects))
+        if not self.leaf_subjects:
+            raise ValueError("TsaTrust needs at least one leaf subject")
 
 
 # The sigstore public-good TSA (https://timestamp.sigstore.dev). Read live on 17 Nov 2026
@@ -62,7 +75,8 @@ SIGSTORE_TRUST = TsaTrust(
     root_fingerprints=frozenset(
         {"2aca8fea5d3ce48b01cc77076293c280e6c23ffe44034757ee7833ca9f45d633"}
     ),
-    leaf_subject="CN=sigstore-tsa,O=sigstore.dev",
+    # Append-only: never remove a subject (tokens stamped under it must keep verifying).
+    leaf_subjects=frozenset({"CN=sigstore-tsa,O=sigstore.dev"}),
 )
 
 
@@ -201,7 +215,7 @@ def tsa_verify(
 
     The chain must contain a self-signed root whose fingerprint is pinned in `trust`.
     Only pinned roots become trust anchors; any other self-signed cert in the chain is
-    ignored. The leaf subject must equal `trust.leaf_subject`. `trust` is a test-only
+    ignored. The leaf subject must be one of `trust.leaf_subjects`. `trust` is a test-only
     parameter: production code never passes it.
     """
     try:
@@ -213,15 +227,24 @@ def tsa_verify(
                 + ", ".join(cert_fingerprint(r)[:16] for r in roots)
                 + ")"
             )
-        builder = VerifierBuilder().common_name(trust.leaf_subject)
-        for r in pinned:
-            builder = builder.add_root_certificate(r)
-        for i in inters:
-            builder = builder.add_intermediate_certificate(i)
-        if leaf is not None:
-            builder = builder.tsa_certificate(leaf)
         resp = decode_timestamp_response(tsr.read_bytes())
-        builder.build().verify_message(resp, path.read_bytes())
+        message = path.read_bytes()
+        last: VerificationError | None = None
+        for subject in sorted(trust.leaf_subjects):
+            builder = VerifierBuilder().common_name(subject)
+            for r in pinned:
+                builder = builder.add_root_certificate(r)
+            for i in inters:
+                builder = builder.add_intermediate_certificate(i)
+            if leaf is not None:
+                builder = builder.tsa_certificate(leaf)
+            try:
+                builder.build().verify_message(resp, message)
+                break
+            except VerificationError as e:  # wrong subject: try the next pinned one
+                last = e
+        else:
+            raise last or WitnessError("no leaf subject is pinned")
     except WitnessError:
         raise
     except Exception as e:  # VerificationError, ValueError from the rust parser

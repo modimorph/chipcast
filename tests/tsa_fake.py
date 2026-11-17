@@ -199,5 +199,5 @@ def trust_of(*tsas: FakeTSA) -> TsaTrust:
     """A `TsaTrust` that pins the roots of the given throwaway TSAs (test-only)."""
     return TsaTrust(
         root_fingerprints=frozenset(cert_fingerprint(t.root) for t in tsas),
-        leaf_subject=tsas[0].leaf.subject.rfc4514_string(),
+        leaf_subjects=frozenset(t.leaf.subject.rfc4514_string() for t in tsas),
     )

@@ -126,7 +126,7 @@ def test_the_pin_is_in_code_and_production_paths_do_not_override_it():
     assert len(SIGSTORE_TRUST.root_fingerprints) == 1
     (fp,) = SIGSTORE_TRUST.root_fingerprints
     assert len(fp) == 64 and fp == fp.lower()
-    assert SIGSTORE_TRUST.leaf_subject == "CN=sigstore-tsa,O=sigstore.dev"
+    assert SIGSTORE_TRUST.leaf_subjects == {"CN=sigstore-tsa,O=sigstore.dev"}
     assert Ledger(Path("/nonexistent")).tsa_trust is SIGSTORE_TRUST
     src = Path(witness.__file__).parent
     offenders = [
