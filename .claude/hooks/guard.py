@@ -5,6 +5,7 @@ Blocks: gh pr review, gh pr merge, gh api with /reviews or /merge, push to main,
 and posting a "/approve" comment. Over-blocking (a quoted string that contains a
 blocked phrase) is accepted: false blocks are cheap, a missed block is not.
 """
+
 import json
 import re
 import subprocess
@@ -15,7 +16,10 @@ def current_branch(cwd):
     try:
         out = subprocess.run(
             ["git", "-C", cwd or ".", "rev-parse", "--abbrev-ref", "HEAD"],
-            capture_output=True, text=True, timeout=5, check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
         )
         return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):
@@ -35,7 +39,9 @@ def reasons(cmd, cwd):
         found.append("gh repo create --push is blocked: main is already pushed")
     for seg in re.split(r"[;&|\n]", cmd):
         if re.search(r"\bgit\s+push\b", seg):
-            if re.search(r"(^|[\s:/])(main|master)(\s|$)", seg) or re.search(r"--(all|mirror)\b", seg):
+            if re.search(r"(^|[\s:/])(main|master)(\s|$)", seg) or re.search(
+                r"--(all|mirror)\b", seg
+            ):
                 found.append("push to main is blocked")
             elif current_branch(cwd) in ("main", "master"):
                 found.append("git push while on main is blocked")
@@ -56,7 +62,9 @@ def main():
     cmd = (data.get("tool_input") or {}).get("command", "")
     r = reasons(cmd, data.get("cwd"))
     if r:
-        print("BLOCKED by chipcast guard: " + "; ".join(sorted(set(r))), file=sys.stderr)
+        print(
+            "BLOCKED by chipcast guard: " + "; ".join(sorted(set(r))), file=sys.stderr
+        )
         return 2
     return 0
 
