@@ -59,9 +59,13 @@ def frac(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
-def _row(c: Cell) -> str:
-    _tier, _klass, im, sl, kind, pred, mode = c.key
-    head = f"| {pred} | {mode} | {kind} | {im} | {sl} | {c.n} | {c.n_families} |"
+def _row(c: Cell, *, with_tier: bool = False) -> str:
+    tier, klass, im, sl, kind, pred, mode = c.key
+    lead = f"| {tier} " if with_tier else ""
+    head = (
+        f"{lead}| {pred} | {mode} | {klass} | {kind} | {im} | {sl} | {c.n} | "
+        f"{c.n_families} |"
+    )
     if not c.sufficient:
         return f"{head} {c.label} | | | | | | |"
     m = c.metrics
@@ -85,10 +89,12 @@ def _row(c: Cell) -> str:
 
 
 TABLE_HEAD = (
-    "| predictor | mode | kind | instr_match | slice | n | families | MdAPE [95% CI] | P90 | "
+    "| predictor | mode | class | kind | instr_match | slice | n | families | MdAPE [95% CI] | P90 | "
     "signed bias | coverage [95% Wilson] | rank accuracy [95% Wilson] | close calls | k |\n"
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 )
+# the rough-prior table mixes tiers, so it names the chip tier of every row
+TABLE_HEAD_TIER = "| tier " + TABLE_HEAD.replace("|---|", "|---|---|", 1)
 
 
 def bars_lines(cells: list[Cell], tier: str) -> list[str]:
@@ -219,7 +225,7 @@ def render_report(
         "",
     ]
     lines += (
-        [TABLE_HEAD, *[_row(c) for c in eff], ""]
+        [TABLE_HEAD_TIER, *[_row(c, with_tier=True) for c in eff], ""]
         if eff
         else ["No in-slice eff_transfer records.", ""]
     )
