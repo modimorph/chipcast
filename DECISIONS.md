@@ -303,3 +303,13 @@ Workflows in `.github/workflows/`: `gate.yml`, `acceptance.yml`, `approval.yml`,
 - `ledger.yml`: on push to `ledger`, checks out `ledger` and `main`, runs main's `check_ledger.py --root <ledger checkout> --prev <before sha>`. Exercised only when a push to `ledger` happens (the S13 loop); until then it has not run.
 - `release.yml` + `gates/release_check.py` (tests: `tests/test_gate_release.py`): v3 says "creates the tag, fails if it exists" and "checks the CHANGELOG heading". Taken literally, every build-phase push to main (version 0.1.0, no CHANGELOG) would fail or tag by accident. Rules now: tag exists and the version did not change: noop; tag exists and the push changed the version to it: fail; no tag and a `## <version>` heading: create (S17's merge adds `## 0.1.0`, which creates `v0.1.0`); no tag, no heading, version changed: fail; no tag, no heading, version unchanged: noop (build phase). The tag is lightweight and made by the workflow's `GITHUB_TOKEN`.
 - Not done: branch protection with required checks `gate`, `acceptance`, `approval` (the S1 probe settled what the plan allows; the build pushes straight to main until `v0.1.0`).
+
+### S11 check record (17 Nov 2026)
+- First `gate.yml` run (commit 2e70b4e) failed at 0 s: two step names held `: ` and the YAML did not parse. One fix (quoted names, plus `tests/test_workflows.py`), then the run on the push to main (run 44173298864) was green: 466 passed, 7 of 7 gates, build-phase relief logged.
+- Throwaway draft PR #1 "ci check, do not merge" (one docs file), `gh pr checks`:
+  - `acceptance  pass  20s`
+  - `gate  pass  57s`
+  - `post-approval-status  pass  10s`
+  - `approval  pending  waiting for /approve 63715e4e7b from modimorph` (expected: nobody approved; the commit status works)
+- The acceptance comment was posted by `github-actions` with the fingerprint line (`diff_sha256=88892de9...`); the version criterion read `skipped` (tag v0.1.0 absent). PR #1 was closed unmerged and its branch deleted.
+- `ledger.yml` and `release.yml`'s tag step were not exercised: no push to `ledger` happened, and `release_check` answered `noop` on every build push (release run green). The first real tag is `v0.1.0` at S17.
