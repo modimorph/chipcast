@@ -1,0 +1,106 @@
+# NVIDIA GeForce RTX 4090: every value from NVIDIA pages read on 2026-11-17 (see each `source`).
+# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
+# `null` means no source was read for the field; predictors skip what needs it.
+# Dense peaks: sparse page values halved where the page says 'with sparsity'.
+# Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+schema: chipcast.card/v1
+chip: rtx4090
+name: NVIDIA GeForce RTX 4090
+arch: sm_89
+mem_bandwidth_gb_s:
+  value: 1008
+  provenance: spec
+  source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+  date: '2026-11-17'
+  verified: false
+  note: Appendix A, 'Memory Bandwidth 1008 GB/sec'. Same value as spec_memory_bandwidth_gb_s in plan40/STATE.json
+    (spec_verified false there).
+peak_tflops:
+  bf16:
+    value: 165.2
+    provenance: spec
+    source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+    date: '2026-11-17'
+    verified: false
+    note: Appendix A 'Peak BF16 Tensor TFLOPS with FP32 Accumulate 165.2/330.4' (dense / with sparsity). Peak rates
+      use the Boost Clock.
+  fp8:
+    value: 330.3
+    provenance: spec
+    source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+    date: '2026-11-17'
+    verified: false
+    note: Appendix A 'Peak FP8 Tensor TFLOPS with FP32 Accumulate 330.3/660.6' (dense / sparse; value corrected
+      in whitepaper v2.02). With FP16 accumulate the dense value is 660.6.
+  fp4:
+    value: null
+    provenance: spec
+    source: null
+    date: null
+    verified: false
+    note: Ada has no FP4 Tensor Core; the whitepaper lists FP8, FP16, BF16, TF32, INT8 and INT4 only.
+  int8:
+    value: 660.6
+    provenance: spec
+    source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+    date: '2026-11-17'
+    verified: false
+    note: Appendix A 'Peak INT8 Tensor TOPS 660.6/1321.2' (dense / sparse). Unit is TOPS.
+sm_count:
+  value: 128
+  provenance: spec
+  source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+  date: '2026-11-17'
+  verified: false
+  note: Appendix A and Table 1 'SMs 128'.
+l2_mib:
+  value: 72
+  provenance: spec
+  source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+  date: '2026-11-17'
+  verified: false
+  note: Appendix A 'L2 Cache Size 73728 KB' = 72 MiB.
+boost_clock_mhz:
+  value: 2520
+  provenance: spec
+  source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+  date: '2026-11-17'
+  verified: false
+  note: Table 1 'GPU Boost Clock (MHz) 2520'.
+features:
+  tma:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: cp.async.bulk.tensor ''Requires sm_90 or higher''. RTX 4090 is compute capability 8.9 (plan40/STATE.json,
+      probe).'
+  wgmma:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: wgmma.mma_async ''Requires sm_90a''. RTX 4090 is sm_89.'
+  tcgen05:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: tcgen05 is supported on sm_100a / sm_101a and the sm_100f family only. RTX 4090 is sm_89.'
+  fp4:
+    value: false
+    provenance: spec
+    source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
+    date: '2026-11-17'
+    verified: false
+    note: Whitepaper Tensor Core table has no FP4 floating-point format.
+  nvlink:
+    value: false
+    provenance: spec
+    source: https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/
+    date: '2026-11-17'
+    verified: false
+    note: 'Product page: ''NVIDIA NVLink (SLI-Ready): No''.'

@@ -1,0 +1,104 @@
+# NVIDIA H100 SXM (80 GB): every value from NVIDIA pages read on 2026-11-17 (see each `source`).
+# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
+# `null` means no source was read for the field; predictors skip what needs it.
+# Dense peaks: sparse page values halved where the page says 'with sparsity'.
+# Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+schema: chipcast.card/v1
+chip: h100_sxm
+name: NVIDIA H100 SXM (80 GB)
+arch: sm_90
+mem_bandwidth_gb_s:
+  value: 3350
+  provenance: spec
+  source: https://www.nvidia.com/en-us/data-center/h100/
+  date: '2026-11-17'
+  verified: false
+  note: Product Specifications, H100 SXM 'GPU Memory Bandwidth 3.35TB/s' (x 1000).
+peak_tflops:
+  bf16:
+    value: 989.5
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h100/
+    date: '2026-11-17'
+    verified: false
+    note: BFLOAT16 Tensor Core '1,979 teraFLOPS' with sparsity. Dense = sparse / 2.
+  fp8:
+    value: 1979
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h100/
+    date: '2026-11-17'
+    verified: false
+    note: FP8 Tensor Core '3,958 teraFLOPS' with sparsity. Dense = sparse / 2.
+  fp4:
+    value: null
+    provenance: spec
+    source: null
+    date: null
+    verified: false
+    note: 'Hopper has no FP4 Tensor Core: no FP4 Tensor Core row in the source''s specification table.'
+  int8:
+    value: 1979
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h100/
+    date: '2026-11-17'
+    verified: false
+    note: INT8 Tensor Core '3,958 TOPS' with sparsity. Dense = sparse / 2. Unit is TOPS.
+sm_count:
+  value: 132
+  provenance: spec
+  source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
+  date: '2026-11-17'
+  verified: false
+  note: 'Table 3 and text: ''The H100 SXM5 GPU has 132 SMs''. The article is a pre-launch preview.'
+l2_mib:
+  value: 50
+  provenance: spec
+  source: https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/
+  date: '2026-11-17'
+  verified: false
+  note: Table 3 'L2 Cache Size 50 MB' (NVIDIA writes MB; treated as MiB).
+boost_clock_mhz:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: 'The only source read (Hopper in-depth article, Table 3) says ''GPU Boost Clock: Not finalized''. The product
+    page has no clock.'
+features:
+  tma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: cp.async.bulk.tensor ''Requires sm_90 or higher''. Hopper in-depth article describes the Tensor
+      Memory Accelerator.'
+  wgmma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: wgmma.mma_async ''Requires sm_90a''. H100 is the sm_90a part.'
+  tcgen05:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: tcgen05 is supported on sm_100a / sm_101a and the sm_100f family only.'
+  fp4:
+    value: false
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h100/
+    date: '2026-11-17'
+    verified: false
+    note: no FP4 Tensor Core row in the source's specification table.
+  nvlink:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h100/
+    date: '2026-11-17'
+    verified: false
+    note: 'H100 SXM ''NVIDIA NVLink: 900GB/s''.'

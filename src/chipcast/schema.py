@@ -88,6 +88,7 @@ class CardField(_Strict):
     source: str | None = None
     date: DateStr | None = None
     verified: bool = False
+    note: str | None = None  # quote, unit and derivation (for example "= sparse / 2")
 
     @model_validator(mode="after")
     def _non_null_needs_source(self) -> CardField:

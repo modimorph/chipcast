@@ -1,0 +1,102 @@
+# NVIDIA H200 SXM (141 GB): every value from NVIDIA pages read on 2026-11-17 (see each `source`).
+# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
+# `null` means no source was read for the field; predictors skip what needs it.
+# Dense peaks: sparse page values halved where the page says 'with sparsity'.
+# Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+schema: chipcast.card/v1
+chip: h200
+name: NVIDIA H200 SXM (141 GB)
+arch: sm_90
+mem_bandwidth_gb_s:
+  value: 4800
+  provenance: spec
+  source: https://www.nvidia.com/en-us/data-center/h200/
+  date: '2026-11-17'
+  verified: false
+  note: Specifications, H200 SXM 'GPU Memory Bandwidth 4.8TB/s' (x 1000).
+peak_tflops:
+  bf16:
+    value: 989.5
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h200/
+    date: '2026-11-17'
+    verified: false
+    note: BFLOAT16 Tensor Core '1,979 TFLOPS' with sparsity (footnote 'With sparsity'). Dense = sparse / 2.
+  fp8:
+    value: 1979
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h200/
+    date: '2026-11-17'
+    verified: false
+    note: FP8 Tensor Core '3,958 TFLOPS' with sparsity. Dense = sparse / 2.
+  fp4:
+    value: null
+    provenance: spec
+    source: null
+    date: null
+    verified: false
+    note: 'Hopper has no FP4 Tensor Core: no FP4 Tensor Core row in the source''s specification table.'
+  int8:
+    value: 1979
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h200/
+    date: '2026-11-17'
+    verified: false
+    note: INT8 Tensor Core '3,958 TFLOPS' (page unit) with sparsity. Dense = sparse / 2. Unit is TOPS.
+sm_count:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: Not stated on the H200 product page. The H100 article gives 132 SMs for H100 only; no source read for H200.
+l2_mib:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: Not stated on the H200 product page.
+boost_clock_mhz:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: Not stated on the H200 product page.
+features:
+  tma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: cp.async.bulk.tensor ''Requires sm_90 or higher''. H200 product page says it is built on Hopper.'
+  wgmma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: wgmma.mma_async ''Requires sm_90a''. H200 is a Hopper part.'
+  tcgen05:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: tcgen05 is supported on sm_100a / sm_101a and the sm_100f family only.'
+  fp4:
+    value: false
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h200/
+    date: '2026-11-17'
+    verified: false
+    note: no FP4 Tensor Core row in the source's specification table.
+  nvlink:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/h200/
+    date: '2026-11-17'
+    verified: false
+    note: 'H200 SXM ''NVIDIA NVLink: 900GB/s''.'

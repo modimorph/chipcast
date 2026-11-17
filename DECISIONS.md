@@ -68,3 +68,11 @@ Dependency pins (rule: newest release at least 14 days old on 17 Nov 2026; PyPI 
 - Modal provider-time field names (`App ID`, `Created at`) are UNVERIFIED (R16). S8 must check them against a real run.
 - `pyproject.toml` got `[tool.pytest.ini_options]` with the `network` marker and `addopts = "-m 'not network'"`, so `make gate` skips the sigstore smoke test. Run it with `uv run pytest tests/test_witness_network.py -m network`.
 - Not run: `ots stamp` against real calendars (only the CLI's file-name contract, `<file>.ots`, was read from `ots stamp --help`). The sigstore smoke test ran once on 17 Nov 2026 (hash of a throwaway file only): stamp granted, chain archived, token verified against the fetched chain.
+
+## S5: cards (17 Nov 2026)
+- Sources read on 17 Nov 2026 (pages and one PDF, each under 4 MB, saved outside the repo): NVIDIA Ada whitepaper v2.1 (RTX 4090), H100 and H200 product pages, Hopper in-depth article (SM count, L2), HGX page (B200 and B300, 8-GPU system values), DGX B200 page (B200 bandwidth), Blackwell Ultra article (B300 bandwidth), PTX ISA page (feature flags), RTX 4090 product page (NVLink).
+- No number was typed from memory. Derived values carry the derivation in `note`: sparse page value / 2 for dense; 8-GPU system value / 8 per GPU. INT8 is in TOPS in the `*_tflops` field.
+- Fields with no source read stay `null`: H200 SM count, L2 and clock; B200 SM count, L2 and clock; B300 SM count (the article says "up to 160, varies by SKU"), L2 and clock; H100 clock (the preview article says "not finalized"); FP4 peak on Hopper and Ada (no FP4 Tensor Core).
+- Source conflict kept visible: HGX B300 dense FP4 = 108 / 8 = 13.5 PFLOPS per GPU; the Blackwell Ultra article says 15 PFLOPS dense NVFP4 for the full chip. The card uses the HGX page (same page as B200) and says so in `note`.
+- `arch` labels (`sm_89`, `sm_90`, `sm_100`, `sm_103`) are labels: `sm_89` comes from plan40/STATE.json; `sm_103` for B300 is not stated in a source read. Check it on the first B300 run. wgmma on Blackwell is `false` by inference (PTX lists `sm_90a` only).
+- `CardField` got an optional `note` field. `chipcast card lint` (also `python -m chipcast.cli card lint`) checks the schema, file name = chip, a URL source and a real past date for every non-null field, null fields carry no source, and numbers are positive.

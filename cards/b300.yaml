@@ -1,0 +1,108 @@
+# NVIDIA B300 (HGX B300 SXM, Blackwell Ultra): every value from NVIDIA pages read on 2026-11-17 (see each `source`).
+# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
+# `null` means no source was read for the field; predictors skip what needs it.
+# Dense peaks: sparse page values halved where the page says 'with sparsity'.
+# Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+schema: chipcast.card/v1
+chip: b300
+name: NVIDIA B300 (HGX B300 SXM, Blackwell Ultra)
+arch: sm_103
+mem_bandwidth_gb_s:
+  value: 8000
+  provenance: spec
+  source: https://developer.nvidia.com/blog/inside-nvidia-blackwell-ultra-the-chip-powering-the-ai-factory-era/
+  date: '2026-11-17'
+  verified: false
+  note: 'Blackwell Ultra article: ''288 GB with 8 TB/s bandwidth'' per GPU (x 1000).'
+peak_tflops:
+  bf16:
+    value: 2250
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP16/BF16 Tensor Core ''36 PFLOPS''
+      (sparse; dense is 1/2): 36 / 2 / 8 = 2.25 PFLOPS.'
+  fp8:
+    value: 4500
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP8/FP6 Tensor Core ''72 PFLOPS'' (sparse):
+      72 / 2 / 8 = 4.5 PFLOPS.'
+  fp4:
+    value: 13500
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP4 Tensor Core ''144 PFLOPS | 108 PFLOPS''
+      (sparse | dense): dense 108 / 8 = 13.5 PFLOPS. The Blackwell Ultra article says 15 PFLOPS dense NVFP4 for
+      the full chip; the two NVIDIA pages differ.'
+  int8:
+    value: 187.5
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. INT8 Tensor Core ''3 POPS'' (sparse):
+      3 / 2 / 8 = 0.1875 POPS = 187.5 TOPS. Unit is TOPS. Small compared with B200 by the page''s own numbers.'
+sm_count:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: 'Blackwell Ultra article: ''up to 160 SMs ... SM count varies by SKU''. The shipping B300 count is not stated.'
+l2_mib:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: No source read gives the B300 L2 size.
+boost_clock_mhz:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: No source read gives the B300 boost clock.
+features:
+  tma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: cp.async.bulk.tensor ''Requires sm_90 or higher''.'
+  wgmma:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA lists wgmma.mma_async for ''sm_90a'' only (inference: not available on Blackwell).'
+  tcgen05:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: tcgen05 supported on the sm_100f family or higher in the family. The Blackwell Ultra article
+      describes 256 KB Tensor Memory per SM. The sm_103 label for B300 is not stated in a source read.'
+  fp4:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: HGX B300 lists an 'FP4 Tensor Core' row.
+  nvlink:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX B300: ''NVLink GPU-to-GPU Bandwidth 1.8 TB/s''.'

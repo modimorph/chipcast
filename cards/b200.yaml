@@ -1,0 +1,106 @@
+# NVIDIA B200 (HGX B200 SXM): every value from NVIDIA pages read on 2026-11-17 (see each `source`).
+# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
+# `null` means no source was read for the field; predictors skip what needs it.
+# Dense peaks: sparse page values halved where the page says 'with sparsity'.
+# Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+schema: chipcast.card/v1
+chip: b200
+name: NVIDIA B200 (HGX B200 SXM)
+arch: sm_100
+mem_bandwidth_gb_s:
+  value: 8000
+  provenance: spec
+  source: https://www.nvidia.com/en-us/data-center/dgx-b200/
+  date: '2026-11-17'
+  verified: false
+  note: 'DGX B200 page: ''1,440 GB total, 64 TB/s HBM3e bandwidth'' for 8 GPUs. Per GPU = 64 / 8 = 8 TB/s.'
+peak_tflops:
+  bf16:
+    value: 2250
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP16/BF16 Tensor Core ''36 PFLOPS''
+      (sparse; footnote ''Dense is 1/2 sparse''): 36 / 2 / 8 = 2.25 PFLOPS.'
+  fp8:
+    value: 4500
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP8/FP6 Tensor Core ''72 PFLOPS'' (sparse):
+      72 / 2 / 8 = 4.5 PFLOPS.'
+  fp4:
+    value: 9000
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. FP4 Tensor Core ''144 PFLOPS | 72 PFLOPS''
+      (sparse | dense): dense 72 / 8 = 9 PFLOPS.'
+  int8:
+    value: 4500
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX page table, 8-GPU system column. Per GPU = system value / 8. INT8 Tensor Core ''72 POPS'' (sparse):
+      72 / 2 / 8 = 4.5 POPS. Unit is TOPS.'
+sm_count:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: No source read gives the B200 SM count.
+l2_mib:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: No source read gives the B200 L2 size.
+boost_clock_mhz:
+  value: null
+  provenance: spec
+  source: null
+  date: null
+  verified: false
+  note: No source read gives the B200 boost clock.
+features:
+  tma:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: cp.async.bulk.tensor ''Requires sm_90 or higher''.'
+  wgmma:
+    value: false
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA lists wgmma.mma_async for ''sm_90a'' only (inference: not available on sm_100).'
+  tcgen05:
+    value: true
+    provenance: spec
+    source: https://docs.nvidia.com/cuda/parallel-thread-execution/index.html
+    date: '2026-11-17'
+    verified: false
+    note: 'PTX ISA: tcgen05 supported on sm_100a / sm_101a and the sm_100f family.'
+  fp4:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: HGX B200 lists an 'FP4 Tensor Core' row.
+  nvlink:
+    value: true
+    provenance: spec
+    source: https://www.nvidia.com/en-us/data-center/hgx/
+    date: '2026-11-17'
+    verified: false
+    note: 'HGX B200: ''NVLink GPU-to-GPU Bandwidth 1.8 TB/s''.'
