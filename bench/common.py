@@ -1,0 +1,289 @@
+"""Shared bench helpers. Standalone on purpose: no `chipcast` import, no torch at import time.
+
+The bench runs on the 4090 (WSL, plan40 torch) and inside Modal. Only `pyyaml` is needed
+besides torch. `torch` is imported inside the functions that need a GPU, so
+`run_suite.py --dry-run` works on the Mac without torch.
+
+Timing rule (v2 S4.4, v3 S7): 10 warm-up and 50 timed iterations in ONE process run, per-call
+CUDA events, median and IQR. The profiler pass comes AFTER the timed loop and is never timed.
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import math
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+MIB = 1024 * 1024
+POOL_BYTES = (
+    512 * MIB
+)  # rotate inputs over at least this much memory so weights miss L2
+MAX_POOL = 32
+
+
+class Skip(Exception):
+    """The workload cannot run on this build or chip. The record is skipped, never faked."""
+
+
+@dataclass
+class Bench:
+    fn: Callable[[], Any]
+    divisor: int = 1  # calls of the measured op inside one `fn()` (launch latency)
+
+
+# ------------------------------------------------------------------ suite and analytic model
+
+
+def load_suite(path: Path) -> list[dict[str, Any]]:
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return list(raw["workloads"])
+
+
+def analytic(w: dict[str, Any]) -> tuple[float, float]:
+    """(flops, bytes) of one call. Mirrors `chipcast.workloads.analytic` (a test checks it)."""
+    p, kind = w["params"], w["kind"]
+    if kind == "copy":
+        return 0.0, 2.0 * int(p["bytes"])
+    if kind in ("gemm", "gemv"):
+        m, n, k = int(p["m"]), int(p["n"]), int(p["k"])
+        eb = {"bf16": 2, "fp8": 1}[w["dtype"] or "bf16"]
+        return 2.0 * m * n * k, float((m * k + k * n) * eb + m * n * 2)
+    if kind == "attn_decode":
+        b, length = int(p["batch"]), int(p["kv_len"])
+        hq, hkv, d = int(p["heads_q"]), int(p["heads_kv"]), int(p["head_dim"])
+        return (
+            4.0 * b * hq * length * d,
+            2.0 * b * hkv * length * d * 2 + 2.0 * b * hq * d * 2,
+        )
+    if kind == "launch":
+        return 0.0, 0.0
+    raise ValueError(f"unknown kind {kind!r}")
+
+
+def pool_size(bytes_per_copy: int) -> int:
+    return max(1, min(MAX_POOL, math.ceil(POOL_BYTES / max(1, bytes_per_copy))))
+
+
+# ------------------------------------------------------------------ statistics
+
+
+def quantile(sorted_vals: list[float], q: float) -> float:
+    pos = q * (len(sorted_vals) - 1)
+    lo, hi = math.floor(pos), math.ceil(pos)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
+
+
+def summarize(ms: list[float]) -> tuple[float, float, float]:
+    """(median, q25, q75) of per-call times in ms."""
+    s = sorted(ms)
+    return quantile(s, 0.5), quantile(s, 0.25), quantile(s, 0.75)
+
+
+def time_cuda(b: Bench, warmup: int, iters: int) -> tuple[float, float, float]:
+    """Per-call CUDA-event timing. Returns (median_ms, q25_ms, q75_ms) per measured op."""
+    import torch
+
+    for _ in range(warmup):
+        b.fn()
+    torch.cuda.synchronize()
+    starts = [torch.cuda.Event(enable_timing=True) for _ in range(iters)]
+    ends = [torch.cuda.Event(enable_timing=True) for _ in range(iters)]
+    for i in range(iters):
+        starts[i].record()
+        b.fn()
+        ends[i].record()
+    torch.cuda.synchronize()
+    return summarize([s.elapsed_time(e) / b.divisor for s, e in zip(starts, ends)])
+
+
+# ------------------------------------------------------------------ kernel capture (untimed)
+
+# Ordered (first match wins). Tensor-core patterns come before the `none` patterns.
+# Seen in a real trace on the 4090 (17 Nov 2026, torch 2.14.1+cu130): `ampere_bf16_s16816gemm_*`
+# (mma_sync), `gemvx::kernel` (none), `pytorch_flash::flash_fwd_splitkv_kernel` (mma_sync),
+# `flash_fwd_splitkv_combine_kernel` (none). UNVERIFIED: the sm90 / sm100 patterns
+# (`sm90_xmma_gemm_*`, `nvjet_sm90_*`, `nvjet_sm100_*`, cuBLAS naming as the author knows it);
+# they are checked on the first Hopper/Blackwell run (S15). A name that matches nothing is
+# `unknown`, which keeps the workload out of the slice (fail closed).
+CLASS_PATTERNS: list[tuple[str, str]] = [
+    (
+        "none",
+        r"splitkv_combine|gemvx",
+    ),  # helpers whose names also contain tensor-core words
+    ("tcgen05", r"tcgen05|nvjet_sm10\d|sm10\d_xmma_gemm|sm10\d.*gemm"),
+    ("wgmma", r"wgmma|nvjet_sm90|sm90_xmma_gemm|sm90.*gemm|hopper.*gemm"),
+    (
+        "mma_sync",
+        (
+            r"s16816|s1688|sm8\d_xmma_gemm|nvjet_sm8\d|cutlass_80_tensorop|ampere_.*gemm"
+            r"|tensorop|mma_sync|flash_fwd|fmha|sm8\d.*gemm"
+        ),
+    ),
+    (
+        "none",
+        (
+            r"elementwise|memset|memcpy|copy_kernel|fill_kernel|vectorized|unrolled|"
+            r"reduce_kernel|distribution_|index_|launch_cleanup|empty"
+        ),
+    ),
+]
+
+
+def classify_kernel(name: str) -> str:
+    low = name.lower()
+    for cls, pat in CLASS_PATTERNS:
+        if re.search(pat, low):
+            return cls
+    return "unknown"
+
+
+def kernels_from_trace(trace: dict[str, Any], limit: int = 32) -> list[dict[str, Any]]:
+    """Kernel launches (name, grid, block, instr_class) from a Chrome trace of torch.profiler."""
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, tuple[int, ...], tuple[int, ...]]] = set()
+    for ev in trace.get("traceEvents", []):
+        if ev.get("cat") != "kernel":
+            continue
+        args = ev.get("args") or {}
+        grid, block = args.get("grid"), args.get("block")
+        if not (
+            isinstance(grid, list)
+            and isinstance(block, list)
+            and len(grid) == 3
+            and len(block) == 3
+        ):
+            grid, block = (
+                [0, 0, 0],
+                [0, 0, 0],
+            )  # unknown: preconditions fail closed on it
+        name = str(ev.get("name", ""))
+        key = (name, tuple(grid), tuple(block))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(
+            {
+                "name": name,
+                "grid": [int(x) for x in grid],
+                "block": [int(x) for x in block],
+                "instr_class": classify_kernel(name),
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+def profile_kernels(b: Bench) -> list[dict[str, Any]]:
+    """One UNTIMED iteration under torch.profiler. Never part of the timed numbers."""
+    import torch
+    from torch.profiler import ProfilerActivity, profile
+
+    torch.cuda.synchronize()
+    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+        b.fn()
+        torch.cuda.synchronize()
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "trace.json"
+        prof.export_chrome_trace(str(path))
+        trace = json.loads(path.read_text(encoding="utf-8"))
+    return kernels_from_trace(trace)
+
+
+# ------------------------------------------------------------------ environment capture
+
+SMI_FIELDS = "name,driver_version,clocks.sm,clocks.mem,power.limit,temperature.gpu"
+SMI_THROTTLE_NAMES = ("clocks_event_reasons.active", "clocks_throttle_reasons.active")
+
+
+def _smi(fields: str) -> list[str]:
+    p = subprocess.run(
+        ["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    return [x.strip() for x in p.stdout.strip().splitlines()[0].split(",")]
+
+
+def _num(text: str, what: str) -> float:
+    try:
+        return float(text)
+    except ValueError as e:
+        raise RuntimeError(
+            f"nvidia-smi gave {text!r} for {what}; refusing to invent a value"
+        ) from e
+
+
+def parse_smi(row: list[str], throttle: str) -> dict[str, Any]:
+    name, driver, sm, mem, power, temp = row
+    return {
+        "gpu_name": name,
+        "driver": driver,
+        "sm_clock_mhz": int(_num(sm, "clocks.sm")),
+        "mem_clock_mhz": int(_num(mem, "clocks.mem")),
+        "power_limit_w": _num(power, "power.limit"),
+        "temp_c": _num(temp, "temperature.gpu"),
+        "throttle_reasons": throttle,
+    }
+
+
+def capture_env() -> dict[str, Any]:
+    """The `env` object of a measurement (schema `EnvInfo`). Needs torch and nvidia-smi."""
+    import torch
+
+    row = _smi(SMI_FIELDS)
+    throttle = ""
+    for field in SMI_THROTTLE_NAMES:
+        try:
+            throttle = _smi(field)[0]
+            break
+        except (subprocess.CalledProcessError, IndexError):
+            continue
+    env = parse_smi(row, throttle)
+    cublas = "unknown"
+    for pkg in ("nvidia-cublas", "nvidia-cublas-cu12", "nvidia-cublas-cu13"):
+        try:
+            cublas = importlib.metadata.version(pkg)
+            break
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    env.update(
+        cuda=str(torch.version.cuda),
+        torch=str(torch.__version__),
+        cublas=cublas,
+        clocks_locked=False,  # the bench never locks clocks
+        ncu_available=shutil.which("ncu") is not None,
+    )
+    return env
+
+
+def extra_env_info() -> dict[str, Any]:
+    """Arch list and backend flags (v2 S7). Not part of a measurement; printed to stderr."""
+    import torch
+
+    return {
+        "arch_list": list(torch.cuda.get_arch_list()),
+        "capability": list(torch.cuda.get_device_capability(0)),
+        "tf32_matmul": bool(torch.backends.cuda.matmul.allow_tf32),
+        "bf16_reduced_precision": bool(
+            torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction
+        ),
+        "flash_sdp": bool(torch.backends.cuda.flash_sdp_enabled()),
+        "mem_efficient_sdp": bool(torch.backends.cuda.mem_efficient_sdp_enabled()),
+        "math_sdp": bool(torch.backends.cuda.math_sdp_enabled()),
+        "cudnn_sdp": bool(
+            getattr(torch.backends.cuda, "cudnn_sdp_enabled", lambda: False)()
+        ),
+    }
