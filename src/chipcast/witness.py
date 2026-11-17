@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Protocol
 
 from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 from rfc3161_client import (
     HashAlgorithm,
     PKIStatus,
@@ -31,10 +32,42 @@ from rfc3161_client import (
 SIGSTORE_TSA_URL = "https://timestamp.sigstore.dev/api/v1/timestamp"
 SIGSTORE_CHAIN_URL = "https://timestamp.sigstore.dev/api/v1/timestamp/certchain"
 TSA_CHAIN_DIR = "ledger/witness/tsa-chain"
+# Archived chains are named `*.crt`: the pre-commit hook `forbid-secret-files` refuses `*.pem`.
+TSA_CHAIN_GLOB = "*.crt"
 
 
 class WitnessError(Exception):
     """A witness could not be obtained or did not verify."""
+
+
+@dataclass(frozen=True)
+class TsaTrust:
+    """The trust anchor for RFC 3161 tokens: pinned in code, never read from the ledger.
+
+    `root_fingerprints`: SHA-256 (lowercase hex) of the DER of each accepted root cert.
+    `leaf_subject`: the exact RFC 4514 subject of the signing (leaf) certificate.
+    A chain is accepted only if one of its self-signed certs is pinned. The ledger branch
+    is written by the author of the prediction, so nothing in it can add a root.
+    """
+
+    root_fingerprints: frozenset[str]
+    leaf_subject: str
+
+
+# The sigstore public-good TSA (https://timestamp.sigstore.dev). Read live on 17 Nov 2026
+# from the `certchain` endpoint: leaf `CN=sigstore-tsa,O=sigstore.dev`, root
+# `CN=sigstore-tsa-selfsigned,O=sigstore.dev`, both valid 2025-04-08 to 2035-04-06.
+# Changing a pin is a code change on `main`, so it goes through a reviewed PR.
+SIGSTORE_TRUST = TsaTrust(
+    root_fingerprints=frozenset(
+        {"2aca8fea5d3ce48b01cc77076293c280e6c23ffe44034757ee7833ca9f45d633"}
+    ),
+    leaf_subject="CN=sigstore-tsa,O=sigstore.dev",
+)
+
+
+def cert_fingerprint(cert: x509.Certificate) -> str:
+    return hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -157,14 +190,31 @@ def _split_chain(
     return roots, inters, leaf
 
 
-def tsa_verify(path: Path, tsr: Path, chain_pem: bytes) -> dt.datetime:
-    """Verify the token over the file against a CA chain. Returns genTime (UTC) or raises."""
+def tsa_verify(
+    path: Path,
+    tsr: Path,
+    chain_pem: bytes,
+    *,
+    trust: TsaTrust = SIGSTORE_TRUST,
+) -> dt.datetime:
+    """Verify the token over the file against a CA chain. Returns genTime (UTC) or raises.
+
+    The chain must contain a self-signed root whose fingerprint is pinned in `trust`.
+    Only pinned roots become trust anchors; any other self-signed cert in the chain is
+    ignored. The leaf subject must equal `trust.leaf_subject`. `trust` is a test-only
+    parameter: production code never passes it.
+    """
     try:
         roots, inters, leaf = _split_chain(chain_pem)
-        if not roots:
-            raise WitnessError("chain has no self-signed root")
-        builder = VerifierBuilder()
-        for r in roots:
+        pinned = [r for r in roots if cert_fingerprint(r) in trust.root_fingerprints]
+        if not pinned:
+            raise WitnessError(
+                "chain has no pinned root (fingerprints seen: "
+                + ", ".join(cert_fingerprint(r)[:16] for r in roots)
+                + ")"
+            )
+        builder = VerifierBuilder().common_name(trust.leaf_subject)
+        for r in pinned:
             builder = builder.add_root_certificate(r)
         for i in inters:
             builder = builder.add_intermediate_certificate(i)
@@ -182,42 +232,62 @@ def tsa_verify(path: Path, tsr: Path, chain_pem: bytes) -> dt.datetime:
     return gen if gen.tzinfo else gen.replace(tzinfo=dt.UTC)
 
 
-def verify_with_archive(path: Path, tsr: Path, chain_dir: Path) -> dt.datetime:
-    """Try every archived chain (chains change over time). First one that verifies wins."""
-    pems = sorted(chain_dir.glob("*.pem")) if chain_dir.is_dir() else []
+def verify_with_archive(
+    path: Path,
+    tsr: Path,
+    chain_dir: Path,
+    *,
+    trust: TsaTrust = SIGSTORE_TRUST,
+) -> dt.datetime:
+    """Try every archived chain (chains change over time). First one that verifies wins.
+
+    The archive is only a source of intermediate and leaf certs. A chain whose root is
+    not pinned in `trust` never verifies, whatever the archive holds.
+    """
+    pems = sorted(chain_dir.glob(TSA_CHAIN_GLOB)) if chain_dir.is_dir() else []
     if not pems:
         raise WitnessError(f"no archived TSA chain in {chain_dir}")
     last: WitnessError | None = None
     for pem in pems:
         try:
-            return tsa_verify(path, tsr, pem.read_bytes())
+            return tsa_verify(path, tsr, pem.read_bytes(), trust=trust)
         except WitnessError as e:
             last = e
     raise WitnessError(f"no archived chain verifies {tsr.name}: {last}")
 
 
 def archive_chain(
-    net: NetIO, chain_dir: Path, today: dt.date | None = None
+    net: NetIO,
+    chain_dir: Path,
+    today: dt.date | None = None,
+    *,
+    trust: TsaTrust = SIGSTORE_TRUST,
 ) -> tuple[Path, bool, bytes]:
     """Fetch the TSA chain and archive it once per chain change.
 
+    Refuses a chain whose root is not pinned in `trust` (trust on first use is not enough).
     Returns (file, newly_written, chain_bytes).
     """
     pem = net.http_get(SIGSTORE_CHAIN_URL)
     if not pem.strip():
         raise WitnessError("TSA chain answer is empty")
     try:
-        x509.load_pem_x509_certificates(pem)
+        certs = x509.load_pem_x509_certificates(pem)
     except ValueError as e:
         raise WitnessError(f"TSA chain is not PEM: {e}") from e
+    if not any(
+        c.issuer == c.subject and cert_fingerprint(c) in trust.root_fingerprints
+        for c in certs
+    ):
+        raise WitnessError("fetched TSA chain has no pinned root; not archived")
     chain_dir.mkdir(parents=True, exist_ok=True)
-    for existing in sorted(chain_dir.glob("*.pem")):
+    for existing in sorted(chain_dir.glob(TSA_CHAIN_GLOB)):
         if existing.read_bytes() == pem:
             return existing, False, pem
     day = (today or dt.datetime.now(dt.UTC).date()).strftime("%Y%m%d")
-    target = chain_dir / f"sigstore-{day}.pem"
+    target = chain_dir / f"sigstore-{day}.crt"
     if target.exists():
-        target = chain_dir / f"sigstore-{day}-{hashlib.sha256(pem).hexdigest()[:8]}.pem"
+        target = chain_dir / f"sigstore-{day}-{hashlib.sha256(pem).hexdigest()[:8]}.crt"
     target.write_bytes(pem)
     return target, True, pem
 

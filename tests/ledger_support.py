@@ -121,7 +121,7 @@ class World:
         self.repo, self.remote = make_repo()
         self.tsa = FakeTSA(now=T0)
         self.net = FakeNet(self.tsa)
-        self.led = Ledger.open(self.repo)
+        self.led = Ledger.open(self.repo, tsa_trust=self.tsa.trust())
 
     def main_log(self) -> str:
         return sh(self.repo, "git", "log", "main", "--format=%H")

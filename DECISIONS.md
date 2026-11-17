@@ -76,3 +76,13 @@ Dependency pins (rule: newest release at least 14 days old on 17 Nov 2026; PyPI 
 - Source conflict kept visible: HGX B300 dense FP4 = 108 / 8 = 13.5 PFLOPS per GPU; the Blackwell Ultra article says 15 PFLOPS dense NVFP4 for the full chip. The card uses the HGX page (same page as B200) and says so in `note`.
 - `arch` labels (`sm_89`, `sm_90`, `sm_100`, `sm_103`) are labels: `sm_89` comes from plan40/STATE.json; `sm_103` for B300 is not stated in a source read. Check it on the first B300 run. wgmma on Blackwell is `false` by inference (PTX lists `sm_90a` only).
 - `CardField` got an optional `note` field. `chipcast card lint` (also `python -m chipcast.cli card lint`) checks the schema, file name = chip, a URL source and a real past date for every non-null field, null fields carry no source, and numbers are positive.
+
+## Review S3-S5 fixes (17 Nov 2026; review: `chip-sim-research/review-S3-S5.md`)
+Each finding is one commit on `build/v0.1`. Every deviation from the review's proposed fix is listed here.
+
+### P0-1: pinned TSA root
+- `witness.SIGSTORE_TRUST` pins the SHA-256 of the DER sigstore root (`2aca8fea...d633`, `CN=sigstore-tsa-selfsigned,O=sigstore.dev`) and the exact leaf subject (`CN=sigstore-tsa,O=sigstore.dev`, rfc4514, passed to `VerifierBuilder.common_name`). Read live on 17 Nov 2026 from the `certchain` endpoint; the real-network smoke test (`pytest -m network`) passes with this pin.
+- Deviation: the review proposed a `pinned_roots=` parameter. The parameter is a small `TsaTrust(root_fingerprints, leaf_subject)` value, because the leaf subject must be injected for the throwaway test TSA too. Witness functions take `trust=` (default: the pin). `Ledger(..., tsa_trust=)` carries it to `freeze`, `settle_run` and `assert_frozen`, so no production call site passes it. Tests inject through `FakeTSA.trust()`; nothing in the ledger folder can add a root.
+- Only pinned roots become trust anchors. A foreign self-signed cert in a chain file is ignored. `archive_chain` refuses a fetched chain with no pinned root (no trust on first use).
+- Archived chains are now `sigstore-<date>.crt` (needed for P1-5). Nothing was archived yet on the real `ledger` branch, so no migration.
+- Existing tests edited (no assertion weakened): `test_witness.py` and `test_freeze.py` pass `trust=` and read `*.crt` instead of `*.pem`; `tests/ledger_support.py` opens the ledger with the fake TSA's trust.

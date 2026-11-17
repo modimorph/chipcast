@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from chipcast.schema import GENESIS_SHA256, canonical_json, sha256_hex
+from chipcast.witness import SIGSTORE_TRUST, TsaTrust
 
 BRANCH = "ledger"
 WORKTREE_DIR = ".ledger"
@@ -96,15 +97,32 @@ def is_byte_prefix(old: bytes, new: bytes) -> bool:
 
 
 class Ledger:
-    def __init__(self, repo: Path, remote: str = "origin") -> None:
+    def __init__(
+        self,
+        repo: Path,
+        remote: str = "origin",
+        *,
+        tsa_trust: TsaTrust = SIGSTORE_TRUST,
+    ) -> None:
+        """`tsa_trust` is a test-only parameter (tests inject a throwaway TSA root).
+
+        Production code never passes it, and nothing in the ledger folder can change it.
+        """
         self.repo = Path(repo).resolve()
         self.root = self.repo / WORKTREE_DIR
         self.remote = remote
+        self.tsa_trust = tsa_trust
 
     # -- setup
     @classmethod
-    def open(cls, repo: Path, remote: str = "origin") -> Ledger:
-        led = cls(repo, remote)
+    def open(
+        cls,
+        repo: Path,
+        remote: str = "origin",
+        *,
+        tsa_trust: TsaTrust = SIGSTORE_TRUST,
+    ) -> Ledger:
+        led = cls(repo, remote, tsa_trust=tsa_trust)
         led.ensure_worktree()
         return led
 

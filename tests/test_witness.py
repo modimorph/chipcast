@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from ledger_support import T0, FakeNet, no_socket  # noqa: F401
-from tsa_fake import FakeTSA
+from tsa_fake import FakeTSA, trust_of
 
 from chipcast import witness
 from chipcast.witness import (
@@ -41,30 +41,30 @@ def f(tmp_path: Path) -> Path:
 def test_stamp_and_verify_roundtrip(net, f):
     tsr = tsa_stamp(net, f)
     assert tsr.name == "m.tsr"
-    t = tsa_verify(f, tsr, net.tsa.chain_pem())
+    t = tsa_verify(f, tsr, net.tsa.chain_pem(), trust=net.tsa.trust())
     assert t == T0
     assert net.posts == [witness.SIGSTORE_TSA_URL]
 
 
 def test_verify_follows_the_tsa_clock(net, f):
     net.tsa.set_time(T0 + dt.timedelta(hours=5))
-    assert tsa_verify(f, tsa_stamp(net, f), net.tsa.chain_pem()) == T0 + dt.timedelta(
-        hours=5
-    )
+    assert tsa_verify(
+        f, tsa_stamp(net, f), net.tsa.chain_pem(), trust=net.tsa.trust()
+    ) == T0 + dt.timedelta(hours=5)
 
 
 def test_verify_fails_when_file_changes(net, f):
     tsr = tsa_stamp(net, f)
     f.write_bytes(b'{"manifest":2}\n')
     with pytest.raises(WitnessError):
-        tsa_verify(f, tsr, net.tsa.chain_pem())
+        tsa_verify(f, tsr, net.tsa.chain_pem(), trust=net.tsa.trust())
 
 
 def test_verify_fails_with_another_chain(net, f):
     tsr = tsa_stamp(net, f)
     other = FakeTSA(now=T0)
     with pytest.raises(WitnessError):
-        tsa_verify(f, tsr, other.chain_pem())
+        tsa_verify(f, tsr, other.chain_pem(), trust=net.tsa.trust())
 
 
 def test_verify_fails_on_garbled_token(net, f):
@@ -73,7 +73,7 @@ def test_verify_fails_on_garbled_token(net, f):
     raw[len(raw) // 2] ^= 0xFF
     tsr.write_bytes(bytes(raw))
     with pytest.raises(WitnessError):
-        tsa_verify(f, tsr, net.tsa.chain_pem())
+        tsa_verify(f, tsr, net.tsa.chain_pem(), trust=net.tsa.trust())
 
 
 def test_stamp_refuses_bad_answers(net, f):
@@ -101,27 +101,31 @@ def test_stamp_refuses_token_for_other_data(net, f, tmp_path):
 
 def test_archive_chain_once_per_change(net, tmp_path):
     d = tmp_path / "chain"
-    first, new1, _ = archive_chain(net, d, today=dt.date(2026, 11, 17))
-    again, new2, _ = archive_chain(net, d, today=dt.date(2026, 11, 18))
+    t1 = net.tsa.trust()
+    first, new1, _ = archive_chain(net, d, today=dt.date(2026, 11, 17), trust=t1)
+    again, new2, _ = archive_chain(net, d, today=dt.date(2026, 11, 18), trust=t1)
     assert new1 and not new2 and first == again
-    assert first.name == "sigstore-20261117.pem"
+    assert first.name == "sigstore-20261117.crt"
     net.tsa = FakeTSA(now=T0)  # a new chain
-    third, new3, _ = archive_chain(net, d, today=dt.date(2026, 11, 17))
+    t2 = trust_of(net.tsa)
+    third, new3, _ = archive_chain(net, d, today=dt.date(2026, 11, 17), trust=t2)
     assert new3 and third != first and third.name.startswith("sigstore-20261117-")
-    assert len(list(d.glob("*.pem"))) == 2
+    assert len(list(d.glob("*.crt"))) == 2
 
 
 def test_verify_with_archive_picks_the_right_chain(net, f, tmp_path):
     d = tmp_path / "chain"
     old = FakeTSA(now=T0)
     net.tsa = old
-    archive_chain(net, d, today=dt.date(2026, 1, 1))
-    net.tsa = FakeTSA(now=T0 + dt.timedelta(minutes=1))
-    archive_chain(net, d, today=dt.date(2026, 6, 1))
+    new = FakeTSA(now=T0 + dt.timedelta(minutes=1))
+    trust = trust_of(old, new)
+    archive_chain(net, d, today=dt.date(2026, 1, 1), trust=trust)
+    net.tsa = new
+    archive_chain(net, d, today=dt.date(2026, 6, 1), trust=trust)
     tsr = tsa_stamp(net, f)
-    assert verify_with_archive(f, tsr, d) == T0 + dt.timedelta(minutes=1)
+    assert verify_with_archive(f, tsr, d, trust=trust) == T0 + dt.timedelta(minutes=1)
     with pytest.raises(WitnessError, match="no archived"):
-        verify_with_archive(f, tsr, tmp_path / "empty")
+        verify_with_archive(f, tsr, tmp_path / "empty", trust=trust)
 
 
 def test_ots_stamp_renames_and_failure_raises(net, f):

@@ -195,7 +195,10 @@ def settle_run(
     freeze_err = ""
     try:
         t_freeze = verify_with_archive(
-            manifest_path, manifest_path.with_suffix(".tsr"), chain_dir
+            manifest_path,
+            manifest_path.with_suffix(".tsr"),
+            chain_dir,
+            trust=led.tsa_trust,
         )
     except (WitnessError, OSError) as e:
         freeze_err = str(e)
@@ -203,7 +206,7 @@ def settle_run(
     t_end: dt.datetime | None = None
     end_err = ""
     try:
-        t_end = verify_with_archive(meas_path, meas_tsr, chain_dir)
+        t_end = verify_with_archive(meas_path, meas_tsr, chain_dir, trust=led.tsa_trust)
     except (WitnessError, OSError) as e:
         end_err = str(e)
 

@@ -39,8 +39,8 @@ def test_freeze_writes_manifest_stamp_and_pushes():
     tsr = fr.manifest.with_suffix(".tsr")
     assert tsr.exists() and fr.manifest.with_suffix(".ots").exists() and fr.ots_ok
     chain = w.led.path("ledger", "witness", "tsa-chain")
-    (pem,) = list(chain.glob("*.pem"))
-    assert tsa_verify(fr.manifest, tsr, pem.read_bytes()) == T0
+    (pem,) = list(chain.glob("*.crt"))
+    assert tsa_verify(fr.manifest, tsr, pem.read_bytes(), trust=w.tsa.trust()) == T0
 
     # on origin, confirmed; main untouched; one network door
     assert w.led.remote_head() == fr.commit == w.led.head()
@@ -58,7 +58,7 @@ def test_second_freeze_chains_to_the_first_manifest():
     assert mb.prev_manifest_sha256 == sha256_hex(a.manifest.read_bytes())
     assert mb.git_parent == a.commit
     # the chain archive is not duplicated when the chain did not change
-    assert len(list(w.led.path("ledger", "witness", "tsa-chain").glob("*.pem"))) == 1
+    assert len(list(w.led.path("ledger", "witness", "tsa-chain").glob("*.crt"))) == 1
 
 
 def test_no_stamp_means_no_freeze():

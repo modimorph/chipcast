@@ -127,11 +127,11 @@ def freeze(
             tsr = tsa_stamp(net, manifest_path)
             written.append(tsr)
             chain_file, new, chain = archive_chain(
-                net, led.path(*TSA_CHAIN_DIR.split("/"))
+                net, led.path(*TSA_CHAIN_DIR.split("/")), trust=led.tsa_trust
             )
             if new:
                 written.append(chain_file)
-            t_freeze = tsa_verify(manifest_path, tsr, chain)
+            t_freeze = tsa_verify(manifest_path, tsr, chain, trust=led.tsa_trust)
         except WitnessError as e:
             raise FreezeError(f"no stamp, no freeze: {e}") from e
 
@@ -176,7 +176,9 @@ def assert_frozen(led: Ledger, freeze_id: str) -> dt.datetime:
     if not manifest.exists() or not tsr.exists():
         raise FreezeError(f"{freeze_id}: manifest or token missing")
     try:
-        t = verify_with_archive(manifest, tsr, led.path(*TSA_CHAIN_DIR.split("/")))
+        t = verify_with_archive(
+            manifest, tsr, led.path(*TSA_CHAIN_DIR.split("/")), trust=led.tsa_trust
+        )
     except WitnessError as e:
         raise FreezeError(f"{freeze_id}: token does not verify: {e}") from e
     commit = led.commit_for_path(rel)

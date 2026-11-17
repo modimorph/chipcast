@@ -16,6 +16,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from rfc3161_client import _rust
 
+from chipcast.witness import TsaTrust, cert_fingerprint
+
 
 def _len(n: int) -> bytes:
     if n < 0x80:
@@ -115,6 +117,10 @@ class FakeTSA:
             .sign(self._root_key, hashes.SHA256())
         )
 
+    # -- trust: the test-only pin for this throwaway root (never put it in the ledger folder)
+    def trust(self) -> TsaTrust:
+        return trust_of(self)
+
     # -- clock
     def set_time(self, when: dt.datetime) -> None:
         self.now = when.replace(microsecond=0)
@@ -187,3 +193,11 @@ class FakeTSA:
 
 def _algid() -> bytes:
     return seq(oid(OID_SHA256), b"\x05\x00")
+
+
+def trust_of(*tsas: FakeTSA) -> TsaTrust:
+    """A `TsaTrust` that pins the roots of the given throwaway TSAs (test-only)."""
+    return TsaTrust(
+        root_fingerprints=frozenset(cert_fingerprint(t.root) for t in tsas),
+        leaf_subject=tsas[0].leaf.subject.rfc4514_string(),
+    )
