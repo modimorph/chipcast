@@ -306,11 +306,18 @@ def score(
 
 
 def headline_cells(cells: Iterable[Cell]) -> list[Cell]:
-    """What the README and the go-bar checks may use: sufficient cells only, never eff_transfer."""
+    """What the README and the go-bar checks may use: sufficient cells only, never eff_transfer.
+
+    Only class `transferable`: `feature_gap` is reported after one target sweep, never zero-shot,
+    never in the headline (v2 section 5.5, review S9 P1-2).
+    """
     return [
         c
         for c in cells
-        if c.sufficient and c.key[5] != "eff_transfer" and c.key[0] != "T0"
+        if c.sufficient
+        and c.key[1] == "transferable"
+        and c.key[5] != "eff_transfer"
+        and c.key[0] != "T0"
     ]
 
 
