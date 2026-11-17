@@ -80,6 +80,28 @@ class _Strict(BaseModel):
 # ---------------------------------------------------------------- cards and workloads
 
 
+class MeasuredValue(_Strict):
+    """A number measured on the chip, stored NEXT TO the datasheet value, never over it (S13).
+
+    `run_id` names a stored run on the `ledger` branch; `source` is that run's file with the
+    ledger commit (`ledger/measurements/<chip>/<run_id>.jsonl@<sha12>`).
+    """
+
+    value: float
+    provenance: Literal["measured"] = "measured"
+    run_id: str
+    workload_id: str
+    source: str
+    date: DateStr
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _positive(self) -> MeasuredValue:
+        if self.value <= 0:
+            raise ValueError("a measured value must be positive")
+        return self
+
+
 class CardField(_Strict):
     """One hardware number with its provenance (v2 S5: every field has a source)."""
 
@@ -89,6 +111,9 @@ class CardField(_Strict):
     date: DateStr | None = None
     verified: bool = False
     note: str | None = None  # quote, unit and derivation (for example "= sparse / 2")
+    measured: MeasuredValue | None = (
+        None  # additive (S13): the achieved number, beside `value`
+    )
 
     @model_validator(mode="after")
     def _non_null_needs_source(self) -> CardField:

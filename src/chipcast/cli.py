@@ -200,8 +200,13 @@ def cmd_report(args: argparse.Namespace) -> int:
 def cmd_card_update(args: argparse.Namespace) -> int:
     from chipcast.loop import card_update
 
+    notes = dict(n.split("=", 1) for n in args.note)
     changed = card_update(
-        args.cards_dir / f"{args.chip}.yaml", args.source_file, source=args.source
+        args.cards_dir / f"{args.chip}.yaml",
+        args.source_file,
+        run_id=args.run_id,
+        source=args.source,
+        notes=notes,
     )
     for line in changed:
         print(f"updated {line}")
@@ -222,11 +227,19 @@ def main(argv: list[str] | None = None) -> int:
     lint.add_argument("--cards-dir", type=Path, default=Path("cards"))
     upd = card.add_parser(
         "update",
-        help="set bandwidth and dense peaks from a stored run (caller commits)",
+        help="store measured bandwidth and dense peaks beside the spec values (caller commits)",
     )
     upd.add_argument("chip")
     upd.add_argument("--from", dest="source_file", type=Path, required=True)
+    upd.add_argument("--run-id", required=True)
     upd.add_argument("--source", required=True, help="ledger path@commit of the run")
+    upd.add_argument(
+        "--note",
+        action="append",
+        default=[],
+        metavar="FIELD=TEXT",
+        help="extra sentence for one field's measured note",
+    )
     upd.add_argument("--cards-dir", type=Path, default=Path("cards"))
 
     for name, fn, help_ in (

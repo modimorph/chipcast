@@ -212,15 +212,19 @@ def card_update(
     card_path: Path,
     measurements: Path,
     *,
+    run_id: str,
     source: str,
+    notes: dict[str, str] | None = None,
     today: dt.date | None = None,
 ) -> list[str]:
-    """Set bandwidth and the dense bf16/fp8 peaks of a card to the best achieved numbers.
+    """Store the best achieved bandwidth and dense bf16/fp8 peaks in each field's `measured`
+    sub-key. The spec value, its provenance, source and date are never touched (S13 decision),
+    and predictors keep reading `value`. A field with no measurement (a skipped fp8, say) gets
+    no sub-key. A second run replaces an older `measured` entry; the same run changes nothing.
 
-    `source` names the stored run, for example `ledger/measurements/rtx4090/<run>.jsonl@<sha12>`.
-    The spec value and its source move into the field's `note`, so nothing is lost. Fields
-    with no measurement (a skipped fp8, say) keep their spec value. Returns one line per
-    changed field. The caller commits.
+    `source` names the stored run (`ledger/measurements/<chip>/<run>.jsonl@<sha12>`); `notes`
+    maps a field name to an extra sentence. Returns one line per changed field. The caller
+    commits.
     """
     today = today or dt.datetime.now(dt.UTC).date()
     rows = [
@@ -230,7 +234,11 @@ def card_update(
     ]
     best = _achieved(rows)
     text = card_path.read_text(encoding="utf-8")
-    header = [ln for ln in text.splitlines() if ln.startswith("#")]
+    header = [
+        ln
+        for ln in text.splitlines()
+        if ln.startswith("#") and "measured" not in ln.lower()
+    ]
     raw = yaml.safe_load(text)
     changed: list[str] = []
     for fld, (value, wid) in sorted(best.items()):
@@ -238,27 +246,35 @@ def card_update(
         parts = fld.split(".")
         for p in parts[:-1]:
             node = node[p]
-        old = node[parts[-1]]
-        if old.get("provenance") == "measured":
+        field = node[parts[-1]]
+        if (field.get("measured") or {}).get("run_id") == run_id:
             continue
+        spec = field["value"]
         note = (
-            f"Best achieved over the suite: {wid} ({value:.1f}). "
-            f"Spec value was {old['value']} ({old.get('source')}). "
-            "The roofline baseline now uses what the card reaches, not its datasheet."
+            f"Best achieved over the square GEMMs ({wid})"
+            if fld != "mem_bandwidth_gb_s"
+            else f"Best achieved over the copy workloads ({wid}), bytes moved = read + write"
         )
-        node[parts[-1]] = {
+        if isinstance(spec, int | float) and spec > 0:
+            note += f"; {value / spec * 100:.1f}% of the spec value"
+        note += "."
+        if notes and fld in notes:
+            note += " " + notes[fld]
+        field["measured"] = {
             "value": round(value, 1),
             "provenance": "measured",
+            "run_id": run_id,
+            "workload_id": wid,
             "source": source,
             "date": today.isoformat(),
-            "verified": False,
             "note": note,
         }
-        changed.append(f"{fld}: {old['value']} -> {round(value, 1)} ({wid})")
+        changed.append(f"{fld}: spec {spec}, measured {round(value, 1)} ({wid})")
     if not changed:
         return []
     header.append(
-        "# Fields marked `provenance: measured` come from `chipcast card update` (see each source)."
+        "# Spec numbers stay in `value`. Numbers measured on the chip sit in each field's `measured` "
+        "sub-key (`chipcast card update`)."
     )
     body = yaml.safe_dump(raw, sort_keys=False, width=120)
     new = "\n".join(header) + "\n" + body

@@ -62,36 +62,48 @@ def _rows(run_id: str, bw_ms: float, gemm_ms: float) -> str:
     return "\n".join(json.dumps(r) for r in rows) + "\n"
 
 
-def test_card_update_sets_measured_fields_keeps_the_spec_value_and_lints(tmp_path):
+def test_card_update_stores_measured_beside_the_spec_value_and_lints(tmp_path):
     card = tmp_path / "rtx4090.yaml"
     card.write_text(
         yaml.safe_dump(
             make_card("rtx4090", "sm_89", 1008, 165.2, 330.3).dump(), sort_keys=False
         )
     )
+    before = yaml.safe_load(card.read_text())
     meas = tmp_path / "m.jsonl"
     bw_ms = 2.0 * 2**30 / (900e9) * 1e3  # exactly 900 GB/s
-    gemm_ms = (
-        analytic(
-            next(
-                w for w in v0_workloads() if w.workload_id == "gemm_bf16.8192x8192x8192"
-            )
-        ).flops
-        / (150e12)
-        * 1e3
-    )  # exactly 150 TFLOPS
-    meas.write_text(_rows("r1", bw_ms, gemm_ms))
+    flops = analytic(
+        next(w for w in v0_workloads() if w.workload_id == "gemm_bf16.8192x8192x8192")
+    ).flops
+    meas.write_text(_rows("r1", bw_ms, flops / 150e12 * 1e3))  # exactly 150 TFLOPS
     changed = card_update(
-        card, meas, source="ledger/measurements/rtx4090/r1.jsonl@abcdef123456"
+        card,
+        meas,
+        run_id="r1",
+        source="ledger/measurements/rtx4090/r1.jsonl@abcdef123456",
+        notes={"mem_bandwidth_gb_s": "extra words"},
     )
-    assert len(changed) == 2  # fp8 has no measurement and keeps its spec value
+    assert len(changed) == 2  # fp8 has no measurement and gets no sub-key
     problems, _, _ = lint_card(card)
     assert problems == []
-    text = card.read_text()
-    assert "provenance: measured" in text and "Spec value was 1008" in text
-    assert "value: 330.3" in text  # fp8 untouched
-    # a second run changes nothing (measured fields are not overwritten silently)
-    assert card_update(card, meas, source="x") == []
+    after = yaml.safe_load(card.read_text())
+    bw = after["mem_bandwidth_gb_s"]
+    assert bw["measured"]["value"] == 900.0 and bw["measured"]["run_id"] == "r1"
+    assert (
+        bw["measured"]["provenance"] == "measured"
+        and "extra words" in bw["measured"]["note"]
+    )
+    assert after["peak_tflops"]["bf16"]["measured"]["value"] == 150.0
+    assert after["peak_tflops"]["fp8"].get("measured") is None
+    # the spec side is byte-for-byte what it was
+    for key in ("value", "provenance", "source", "date", "verified", "note"):
+        assert bw.get(key) == before["mem_bandwidth_gb_s"].get(key)
+    # same run again: no change; a later run replaces the measured entry only
+    assert card_update(card, meas, run_id="r1", source="x") == []
+    assert len(card_update(card, meas, run_id="r2", source="y")) == 2
+    again = yaml.safe_load(card.read_text())
+    assert again["mem_bandwidth_gb_s"]["measured"]["run_id"] == "r2"
+    assert again["mem_bandwidth_gb_s"]["value"] == 1008
 
 
 def test_store_run_stamps_stores_and_pushes():
