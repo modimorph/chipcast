@@ -1,0 +1,52 @@
+name: acceptance
+
+# v3 S11 / section 6.3 step 6: criteria come from the diff (gates/acceptance.py), never from the
+# PR text. One PR comment per diff fingerprint; a new push makes a new comment, old ones stay.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: ./.github/actions/setup-chipcast
+      - name: pdftotext (for cited PDF pages)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Run acceptance on the diff
+        id: acc
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set +e
+          uv run --frozen python gates/acceptance.py --base "origin/${BASE_REF}" --online --out acceptance.md
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Post or update the comment for this diff fingerprint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          test -f acceptance.md || { echo "no acceptance.md"; exit 1; }
+          marker="$(head -1 acceptance.md)"
+          id="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" \
+            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -1)"
+          if [ -n "${id}" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${id}" -F body=@acceptance.md > /dev/null
+          else
+            gh api "repos/${REPO}/issues/${PR}/comments" -F body=@acceptance.md > /dev/null
+          fi
+      - name: Fail when a mechanical criterion failed
+        if: steps.acc.outputs.code != '0'
+        run: |
+          echo "acceptance reported a failing criterion (exit ${{ steps.acc.outputs.code }})"
+          exit 1

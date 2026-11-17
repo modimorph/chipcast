@@ -1,0 +1,46 @@
+name: approval
+
+# DECISIONS 17 Nov 2026: approval = a comment by modimorph with the exact body `/approve <head sha>`.
+# This workflow checks it with gates/check_approval.py and posts the COMMIT STATUS `approval` on the
+# PR head (a check run from issue_comment would attach to the default branch, not to the PR head).
+# The code that runs is always the default branch's, never the PR's.
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  post-approval-status:
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Check the approval and post the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/${REPO}/pulls/${PR}" --jq .head.sha)"
+          set +e
+          out="$(python3 gates/check_approval.py --repo "${REPO}" --pr "${PR}" --sha "${sha}" 2>&1)"
+          code=$?
+          set -e
+          echo "${out}"
+          if [ "${code}" -eq 0 ]; then
+            state=success; desc="approved by modimorph for ${sha:0:10}"
+          else
+            state=pending; desc="waiting for /approve ${sha:0:10} from modimorph"
+          fi
+          gh api "repos/${REPO}/statuses/${sha}" \
+            -f state="${state}" -f context=approval -f description="${desc}" > /dev/null

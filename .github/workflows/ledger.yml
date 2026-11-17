@@ -1,0 +1,37 @@
+name: ledger
+
+# v3 S11: on every push to the ledger branch, verify it with the CODE of main (never code that
+# the ledger branch carries). Hash chains, prefix property against the previous head, manifest
+# and measurement tokens, settlement re-derivation. No provider secret.
+on:
+  push:
+    branches: [ledger]
+
+permissions:
+  contents: read
+
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ledger
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          path: main-code
+      - uses: ./main-code/.github/actions/setup-chipcast
+        with:
+          working-directory: main-code
+      - name: check_ledger.py on the ledger checkout
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          prev=()
+          if [ "${BEFORE}" != "0000000000000000000000000000000000000000" ]; then prev=(--prev "${BEFORE}"); fi
+          cd main-code
+          uv run --frozen python gates/check_ledger.py --root "${GITHUB_WORKSPACE}" "${prev[@]}"

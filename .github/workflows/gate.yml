@@ -1,0 +1,38 @@
+name: gate
+
+# v3 S11 + the owner's build-phase decision (17 Nov 2026): runs on a pull request to any base and on
+# push to main. No provider secret is used; the only token is the default GITHUB_TOKEN (read).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v7.0.1, released 2026-07-20 (looked up 17 Nov 2026)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          # the PR head itself, not the synthetic merge commit (attribution checks real commits)
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: ./.github/actions/setup-chipcast
+      - name: make gate (pull request: strict, no build-phase relief)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: make gate BASE="origin/${BASE_REF}" GATE_FLAGS="--history"
+      - name: make gate (push to main: build-phase relief only while v0.1.0 is untagged)
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: make gate BASE="${BEFORE}" GATE_FLAGS="--history --build-phase"

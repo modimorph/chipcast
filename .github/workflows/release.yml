@@ -1,0 +1,39 @@
+name: release
+
+# v3 S11: on push to main, decide with gates/release_check.py whether to tag `v<version>`
+# (version from pyproject.toml, heading `## <version>` in CHANGELOG.md). The tag is created here
+# with the default GITHUB_TOKEN, never by an agent. No provider secret.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Decide
+        id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          msg="$(python3 gates/release_check.py --before "${BEFORE}")"
+          echo "${msg}"
+          echo "msg=${msg}" >> "$GITHUB_OUTPUT"
+      - name: Create the tag
+        if: startsWith(steps.decide.outputs.msg, 'create ')
+        env:
+          MSG: ${{ steps.decide.outputs.msg }}
+        run: |
+          set -euo pipefail
+          tag="${MSG#create }"
+          # a lightweight tag: no tagger identity, no commit
+          git tag "${tag}"
+          git push origin "refs/tags/${tag}"
