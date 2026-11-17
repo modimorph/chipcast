@@ -5,7 +5,7 @@
   (principle P1, "4090 first": use the 4090 for everything it can do);
 - `estimate = timeout_h x price x safety_factor` is over the per-run cap;
 - spent plus estimate is over the day cap or the month cap;
-- Modal spend plus the estimate is over the v0.1 cap ($5, the owner, 17 Nov 2026);
+- rented spend (every provider but the own machine) plus the estimate is over the v0.1 cap ($5, the owner, 17 Nov 2026);
 - spent plus estimate reaches `alert_pct` of the month cap and the owner has not said yes.
 
 Money already committed = the `usd` of every `ledger/spend.jsonl` row, plus the estimate of
@@ -25,10 +25,9 @@ from typing import Any
 import yaml
 
 from chipcast.ledger import Ledger
-from chipcast.runner_gate import ChipRoute
+from chipcast.runner_gate import OWN_PROVIDERS, ChipRoute
 
 MIN_QUESTION_CHARS = 20
-RENTED = {"modal", "runpod"}
 
 
 class SpendRefused(Exception):
@@ -116,8 +115,8 @@ def check(
     """Return the estimate in USD, or raise SpendRefused. Writes nothing."""
     if route.chip != req.chip:
         raise SpendRefused(f"route is for {route.chip}, request for {req.chip}")
-    if route.provider not in RENTED:
-        return 0.0  # the own machine costs nothing here
+    if route.provider in OWN_PROVIDERS:
+        return 0.0  # only the own machine costs nothing; every other provider string is rented
     q = (req.question or "").strip()
     if len(q) < MIN_QUESTION_CHARS:
         raise SpendRefused(
@@ -133,7 +132,7 @@ def check(
     now = now.astimezone(dt.UTC)
     day = sum(usd for t, usd, _ in rows if t.date() == now.date())
     month = sum(usd for t, usd, _ in rows if (t.year, t.month) == (now.year, now.month))
-    modal_total = sum(usd for _, usd, p in rows if p == "modal")
+    rented_total = sum(usd for _, usd, p in rows if p not in OWN_PROVIDERS)
     if day + est > budget.day_cap_usd:
         raise SpendRefused(
             f"day spend ${day:.2f} + estimate ${est:.2f} is over the day cap ${budget.day_cap_usd:.2f}"
@@ -142,9 +141,11 @@ def check(
         raise SpendRefused(
             f"month spend ${month:.2f} + estimate ${est:.2f} is over the month cap ${budget.month_cap_usd:.2f}"
         )
-    if route.provider == "modal" and modal_total + est > budget.v0_1_cap_usd:
+    # The owner's $5 (17 Nov 2026) was for Modal; no other rented provider is approved, so every
+    # rented provider counts against the same cap.
+    if rented_total + est > budget.v0_1_cap_usd:
         raise SpendRefused(
-            f"Modal total ${modal_total:.2f} + estimate ${est:.2f} is over the v0.1 cap ${budget.v0_1_cap_usd:.2f} (the owner, 17 Nov 2026)"
+            f"rented total ${rented_total:.2f} + estimate ${est:.2f} is over the v0.1 cap ${budget.v0_1_cap_usd:.2f} (the owner, 17 Nov 2026)"
         )
     if month + est >= budget.alert_pct / 100.0 * budget.month_cap_usd and not owner_ok:
         raise SpendRefused(

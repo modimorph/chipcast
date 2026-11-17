@@ -40,6 +40,14 @@ MODAL_LIST_FIELDS = {
 }
 
 
+# Provider strings a chip route may use. Only OWN_PROVIDERS cost nothing; every other value is
+# rented (review S9 P1-5). v2 section 5.4 names the rented ones.
+OWN_PROVIDERS = frozenset({"pc4090"})
+RENTED_PROVIDERS = frozenset(
+    {"modal", "runpod", "vast", "lambda", "lium", "hyperstack", "jarvislabs"}
+)
+
+
 class GateError(Exception):
     pass
 
@@ -56,6 +64,15 @@ class ChipRoute:
 
 def load_routes(path: Path) -> dict[str, ChipRoute]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))["chips"]
+    for chip, d in raw.items():
+        prov = d["provider"]
+        if prov not in OWN_PROVIDERS | RENTED_PROVIDERS:
+            raise ValueError(
+                f"{chip}: unknown provider {prov!r} (known: "
+                f"{sorted(OWN_PROVIDERS | RENTED_PROVIDERS)}); spelling matters"
+            )
+        if prov in RENTED_PROVIDERS and not float(d["price_per_hour_usd"]) > 0:
+            raise ValueError(f"{chip}: a rented provider needs a price above 0")
     return {
         chip: ChipRoute(
             chip=chip,
