@@ -314,6 +314,13 @@ class ManifestFile(_Strict):
     sha256: Sha256Hex
 
 
+class CalibratedFrom(_Strict):
+    """A measurement (run + workload) that may calibrate this freeze's `calibrated` predictions."""
+
+    run_id: str
+    workload_id: str
+
+
 class Manifest(_Strict):
     schema_: Literal["chipcast.manifest/v1"] = Field(
         default=MANIFEST_SCHEMA, alias="schema"
@@ -322,6 +329,8 @@ class Manifest(_Strict):
     files: list[ManifestFile]
     pred_ids: list[Sha256Hex]
     calibration_points: list[str]
+    # measurements this freeze's calibrated predictions were fitted on (empty: zero_shot only)
+    calibrated_from: list[CalibratedFrom] = Field(default_factory=list)
     prev_manifest_sha256: Sha256Hex
     git_parent: str
 

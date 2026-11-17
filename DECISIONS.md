@@ -99,3 +99,11 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 - Prediction files are `ledger/predictions/<yyyy-mm>/<freeze_id>.<predictor>.json`, as the review proposed. Two freezes in one month on one chip and predictor now work. The same freeze_id (same second) is still refused as append-only.
 - Commit order: P1-4 landed before P1-2 because the P1-2 tests need two freezes in one month.
 - Existing tests edited: `test_freeze_writes_manifest_stamp_and_pushes` (new expected path) and `test_a_frozen_file_is_never_overwritten` (it asserted the P1-4 bug: a second freeze one hour later had to fail; now the refusal is tested with the same freeze_id). No refusal was removed.
+
+### P1-2: calibration leak
+- `Manifest.calibrated_from: [{run_id, workload_id}]` (empty for zero_shot). `freeze` refuses: a calibrated prediction with no `calibrated_from`; `calibrated_from` with nothing calibrated; a run not in the ledger; a calibrated prediction for a workload in `calibrated_from`; `held_out=true` for a workload that an earlier manifest of the same chip named as a calibration point.
+- `settle` computes `held_out` itself (`calibration.computed_held_out`) and stores `declared and computed`. A declared `held_out=true` that settle cannot confirm fails check `workload_env` (decision: a false claim invalidates the record, it is not only relabeled). Also in `workload_env`: `history_cutoff_utc <= t_freeze_tsa`, and every `calibrated_from` run has a valid stamp earlier than `t_freeze_tsa` and a line for its workload.
+- Deviation: the review's new checks sit inside the existing six checks (`workload_env`), not in a seventh check, because `test_happy_path_rented_chip` pins the exact list of six check names.
+- "Earlier manifest" means the timestamp in its freeze_id (`calibration.earlier_calibration_points`). A manifest added later with an older name is review item P2-8 (not fixed).
+- Freeze does not check `history_cutoff_utc` (settle does, against the TSA time). The `calibrated_from` runs are only checked for existence at freeze time; their stamps are checked at settle.
+- Existing tests edited: none (`tests/ledger_support.py` `World.freeze` takes `calibrated_from`).

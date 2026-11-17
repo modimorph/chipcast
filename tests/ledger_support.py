@@ -16,7 +16,7 @@ from tsa_fake import FakeTSA
 
 from chipcast.freeze import FreezeResult, freeze
 from chipcast.ledger import Ledger
-from chipcast.schema import Prediction, canonical_bytes
+from chipcast.schema import CalibratedFrom, Prediction, canonical_bytes
 from chipcast.witness import (
     SIGSTORE_CHAIN_URL,
     SIGSTORE_TSA_URL,
@@ -140,6 +140,7 @@ class World:
         preds: list[Prediction] | None = None,
         chip: str = "h100_sxm",
         calibration=(),
+        calibrated_from=(),
     ) -> FreezeResult:
         self.tsa.set_time(at)
         return freeze(
@@ -150,6 +151,9 @@ class World:
             chip,
             list(calibration),
             now=at,
+            calibrated_from=[
+                CalibratedFrom(run_id=r, workload_id=w) for r, w in calibrated_from
+            ],
         )
 
     def measure(

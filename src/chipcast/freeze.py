@@ -15,8 +15,10 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from chipcast.calibration import earlier_calibration_points, run_files
 from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
 from chipcast.schema import (
+    CalibratedFrom,
     Manifest,
     ManifestFile,
     Prediction,
@@ -70,6 +72,7 @@ def freeze(
     chip: str,
     calibration_points: list[str],
     now: dt.datetime | None = None,
+    calibrated_from: list[CalibratedFrom] | None = None,
 ) -> FreezeResult:
     led.assert_on_ledger()
     if not predictions:
@@ -88,6 +91,32 @@ def freeze(
     stamp_time = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     freeze_id = f"{suite}.{chip}.{stamp_time:%Y%m%dT%H%M%S}"
     month = f"{stamp_time:%Y-%m}"
+
+    # Calibration rules (review P1-2). A measurement may calibrate only later freezes, and
+    # a workload that calibrates a freeze is never a test point of that freeze.
+    cal_from = list(calibrated_from or [])
+    calibrated = [p for p in predictions if p.transfer_mode == "calibrated"]
+    if calibrated and not cal_from:
+        raise FreezeError(
+            "calibrated predictions need calibrated_from (the measurements they use)"
+        )
+    if cal_from and not calibrated:
+        raise FreezeError("calibrated_from must be empty when nothing is calibrated")
+    for c in cal_from:
+        if not run_files(led, c.run_id):
+            raise FreezeError(f"calibrated_from run {c.run_id} is not in the ledger")
+    fed = {c.workload_id for c in cal_from}
+    for p in calibrated:
+        if p.workload_id in fed:
+            raise FreezeError(
+                f"{p.workload_id} calibrates this freeze; a calibrated prediction for it is not held out"
+            )
+    earlier = earlier_calibration_points(led, chip, freeze_id)
+    for p in predictions:
+        if p.held_out and p.workload_id in earlier:
+            raise FreezeError(
+                f"{p.workload_id} was an earlier calibration point; held_out=true is false"
+            )
 
     by_predictor: dict[str, list[Prediction]] = defaultdict(list)
     for p in predictions:
@@ -115,6 +144,7 @@ def freeze(
             files=files,
             pred_ids=sorted(ids),
             calibration_points=sorted(calibration_points),
+            calibrated_from=sorted(cal_from, key=lambda c: (c.run_id, c.workload_id)),
             prev_manifest_sha256=_previous_manifest_sha(led),
             git_parent=led.head(),
         )

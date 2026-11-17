@@ -12,7 +12,10 @@
 4. `measurement_tsa`: the measurement file's token verifies (t_end_tsa) and
    `t_start_provider <= t_end_tsa`; `t_freeze_tsa <= t_end_tsa` for every record.
 5. `workload_env`: ids match, env fields present, run belongs to this freeze, no anomaly,
-   and the workload is not one of the manifest's `calibration_points`.
+   the workload is not one of the manifest's `calibration_points`, and the calibration
+   rules hold: `held_out` is computed here (a claim of true is checked, never trusted),
+   `history_cutoff_utc <= t_freeze_tsa`, and every `calibrated_from` run was stamped
+   before the freeze.
 6. `bookkeeping_ancestry`: the manifest commit is an ancestor of origin/ledger.
    This is bookkeeping, never evidence of time.
 
@@ -29,6 +32,11 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from chipcast.calibration import (
+    computed_held_out,
+    earlier_calibration_points,
+    run_files,
+)
 from chipcast.ledger import Ledger
 from chipcast.schema import (
     CheckResult,
@@ -164,6 +172,45 @@ def _load_predictions(
     return preds, problems
 
 
+def _calibration_problems(
+    led: Ledger,
+    manifest: Manifest,
+    t_freeze: dt.datetime | None,
+    chain_dir: Path,
+) -> list[str]:
+    """Problems with the measurements a calibrated freeze says it was fitted on."""
+    out: list[str] = []
+    for c in manifest.calibrated_from:
+        files = run_files(led, c.run_id)
+        if not files:
+            out.append(f"calibrated_from run {c.run_id} is not in the ledger")
+            continue
+        mfile, tsr = files[0]
+        try:
+            t_cal = verify_with_archive(mfile, tsr, chain_dir, trust=led.tsa_trust)
+        except (WitnessError, OSError) as e:
+            out.append(f"calibrated_from run {c.run_id} has no valid stamp: {e}")
+            continue
+        if t_freeze is not None and not t_cal < t_freeze:
+            out.append(
+                f"calibrated_from run {c.run_id} ended after the freeze ({_utc(t_cal)} >= {_utc(t_freeze)})"
+            )
+        wids = {
+            json.loads(x).get("workload_id")
+            for x in mfile.read_text(encoding="utf-8").split("\n")
+            if x
+        }
+        if c.workload_id not in wids:
+            out.append(
+                f"calibrated_from run {c.run_id} has no line for {c.workload_id}"
+            )
+    return out
+
+
+def _utc_parse(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text).astimezone(dt.UTC)
+
+
 @dataclass
 class _ProviderRecord:
     """The stored raw provider answer of a run, and whether it is bound to a stamp."""
@@ -278,6 +325,8 @@ def settle_run(
         end_err = str(e)
 
     prov = _provider_record(led, net, run_id, measurements, chain_dir)
+    earlier_points = earlier_calibration_points(led, chip, freeze_id)
+    calib_problems = _calibration_problems(led, manifest, t_freeze, chain_dir)
 
     manifest_commit = led.commit_for_path(manifest_rel)
     ancestry_ok = bool(
@@ -395,6 +444,21 @@ def settle_run(
             c5.append(f"measurement is flagged anomaly: {m.anomaly}")
         if p.workload_id in manifest.calibration_points:
             c5.append("workload is a calibration point of this manifest")
+        held_out = computed_held_out(p.workload_id, manifest, earlier_points)
+        if p.held_out and not held_out:
+            c5.append(
+                "predictor claims held_out=true but the workload calibrated this or an earlier freeze"
+            )
+        if p.transfer_mode == "calibrated":
+            if not manifest.calibrated_from:
+                c5.append(
+                    "calibrated prediction but the manifest has no calibrated_from"
+                )
+            c5.extend(calib_problems)
+        if t_freeze is not None and _utc_parse(p.inputs.history_cutoff_utc) > t_freeze:
+            c5.append(
+                f"history_cutoff_utc {p.inputs.history_cutoff_utc} is after t_freeze_tsa"
+            )
         checks.append(
             CheckResult(name="workload_env", ok=not c5, detail="; ".join(c5) or "ok")
         )
@@ -423,7 +487,7 @@ def settle_run(
             signed_pct_error=signed,
             abs_pct_error=abs(signed),
             in_interval=p.low <= m.value <= p.high,
-            held_out=p.held_out,
+            held_out=p.held_out and held_out,
             tier=chip_tier,  # type: ignore[arg-type]
             t_freeze_tsa=_utc(t_freeze),
             t_start_provider=_utc(t_start),
