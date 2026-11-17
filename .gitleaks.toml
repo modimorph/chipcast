@@ -1,0 +1,22 @@
+title = "chipcast gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "modal-token-id"
+description = "Modal token id"
+regex = '''\bak-[A-Za-z0-9]{20,}\b'''
+keywords = ["ak-"]
+
+[[rules]]
+id = "modal-token-secret"
+description = "Modal token secret"
+regex = '''\bas-[A-Za-z0-9]{20,}\b'''
+keywords = ["as-"]
+
+[[rules]]
+id = "litellm-door-key"
+description = "LiteLLM door key (sk- prefix, 20+ chars)"
+regex = '''\bsk-[A-Za-z0-9_-]{20,}\b'''
+keywords = ["sk-"]
