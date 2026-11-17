@@ -44,7 +44,7 @@ ssh pc 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\cluster\chipcast\
 
 # (3) copy the bench. Files are small; nothing is downloaded on the PC or the Mac.
 scp -q "$R"/bench/*.py "$R/suites/v0.yaml" "$R/cards/rtx4090.yaml" "pc:C:/cluster/chipcast/" || exit 98
-ssh pc 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force C:\cluster\chipcast\bench | Out-Null; Move-Item -Force C:\cluster\chipcast\*.py C:\cluster\chipcast\bench\"' || exit 98
+ssh pc 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force C:\cluster\chipcast\bench | Out-Null; Move-Item -Force C:\cluster\chipcast\*.py C:\cluster\chipcast\bench"' || exit 98
 
 # (4) + (5) run in WSL; stdout is the measurement JSONL, stderr the notes (SKIP, ENVINFO, STOP).
 mkdir -p "$OUT"

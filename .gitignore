@@ -31,3 +31,6 @@ ledger/
 .claude/sessions/
 .claude/conversations/
 CLAUDE.local.md
+
+# raw bench output of a run; the stamped copy lives on the ledger branch
+runs/

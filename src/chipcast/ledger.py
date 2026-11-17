@@ -27,6 +27,10 @@ WORKTREE_DIR = ".ledger"
 # commit fails. Same gitleaks hook as `main` (go-bar 13: both branches are scanned).
 PRECOMMIT_CONFIG_NAME = ".pre-commit-config.yaml"
 GITLEAKS_CONFIG_NAME = ".gitleaks.toml"
+# A push trigger reads the workflow file from the PUSHED branch, so `ledger.yml` must also sit
+# on `ledger` or it never runs (found on the first real ledger push, S13). The file is only the
+# trigger: it checks out `main` and runs main's `check_ledger.py`.
+LEDGER_WORKFLOW = ".github/workflows/ledger.yml"
 LEDGER_PRECOMMIT_CONFIG = """\
 # Written by chipcast on the first ledger commit. Local hooks only (no download).
 repos:
@@ -248,6 +252,11 @@ class Ledger:
         src = self.repo / GITLEAKS_CONFIG_NAME
         if not toml.exists() and src.is_file():
             toml.write_bytes(src.read_bytes())
+        wf_src = self.repo / LEDGER_WORKFLOW
+        wf = self.path(*LEDGER_WORKFLOW.split("/"))
+        if not wf.exists() and wf_src.is_file():
+            wf.parent.mkdir(parents=True, exist_ok=True)
+            wf.write_bytes(wf_src.read_bytes())
 
     def reset_worktree(self, paths: list[Path]) -> None:
         """Undo a failed commit: unstage everything and delete the files a step wrote."""

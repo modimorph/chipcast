@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from ledger_support import T0, World, no_socket, sh  # noqa: F401
+from predictor_support import make_card
 
 from chipcast.cli import lint_card
 from chipcast.loop import LoopError, card_update, code_version, predict, store_run
@@ -63,7 +64,11 @@ def _rows(run_id: str, bw_ms: float, gemm_ms: float) -> str:
 
 def test_card_update_sets_measured_fields_keeps_the_spec_value_and_lints(tmp_path):
     card = tmp_path / "rtx4090.yaml"
-    shutil.copy(ROOT / "cards" / "rtx4090.yaml", card)
+    card.write_text(
+        yaml.safe_dump(
+            make_card("rtx4090", "sm_89", 1008, 165.2, 330.3).dump(), sort_keys=False
+        )
+    )
     meas = tmp_path / "m.jsonl"
     bw_ms = 2.0 * 2**30 / (900e9) * 1e3  # exactly 900 GB/s
     gemm_ms = (
