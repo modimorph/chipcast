@@ -203,12 +203,26 @@ def exclusion_reason(r: Rec) -> str | None:
     return None
 
 
+REPEAT_REASON = "repeat measurement of an already-scored prediction"
+
+
 def split_eligible(recs: Iterable[Rec]) -> tuple[list[Rec], dict[str, int]]:
+    """One record per prediction (review S9 P0-1).
+
+    A freeze can be settled against several runs (a re-run after a crash, a second provider, a
+    variance run). The first eligible settlement of a `pred_id`, in ledger order, is scored. Later
+    eligible ones are counted under REPEAT_REASON and never reach n. Repeat runs belong in the
+    provider-variance table, not in n.
+    """
     keep: list[Rec] = []
+    seen: set[str] = set()
     dropped: dict[str, int] = defaultdict(int)
     for r in recs:
         why = exclusion_reason(r)
+        if why is None and r.pred_id in seen:
+            why = REPEAT_REASON
         if why is None:
+            seen.add(r.pred_id)
             keep.append(r)
         else:
             dropped[why] += 1
