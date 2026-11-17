@@ -20,6 +20,7 @@ pytestmark = pytest.mark.usefixtures("no_socket")
 X = "gemm_bf16.4096x4096x4096"  # the calibration point
 Y = "gemm_bf16.8192x8192x8192"  # a held-out workload
 Z = "gemm_bf16.2048x2048x2048"
+W = "gemm_bf16.1024x1024x1024"  # freeze A's own prediction in the setups below
 
 
 def s(x: float) -> dt.timedelta:
@@ -82,6 +83,8 @@ def test_settle_computes_held_out_itself(monkeypatch):
     t1 = T0 + dt.timedelta(days=31)
     with monkeypatch.context() as m:  # bypass the freeze-side refusal
         m.setattr(freeze_mod, "earlier_calibration_points", lambda *a: set())
+        m.setattr(freeze_mod, "calibrated_from_problems", lambda *a: [])
+        m.setattr(freeze_mod, "measured_before", lambda *a: set())
         frB = w.freeze(t1, [calibrated(X)], calibrated_from=[("run-001", Y)])
     w.measure(frB, provider_start=t1 + s(120), end=t1 + s(600), run_id="run-002")
     (res,) = settle_run(w.led, frB.freeze_id, "run-002", publish=False)
@@ -92,7 +95,8 @@ def test_settle_computes_held_out_itself(monkeypatch):
 
 def test_history_cutoff_after_the_freeze_is_refused_by_settle():
     w = World()
-    fa = w.freeze(T0, w.preds(workloads=(Y,)))
+    # Y is a calibration point of A (review N2: calibrated_from names only those)
+    fa = w.freeze(T0, w.preds(workloads=(W,)), calibration=(Y,))
     w.measure(fa, provider_start=T0 + s(120), end=T0 + s(600), values={Y: 8.0})
     t1 = T0 + dt.timedelta(hours=3)
     frB = w.freeze(
@@ -114,7 +118,8 @@ def test_history_cutoff_after_the_freeze_is_refused_by_settle():
 
 def test_a_calibration_run_that_ended_after_the_freeze_is_refused():
     w = World()
-    fa = w.freeze(T0, w.preds(workloads=(Y,)))
+    # Y is a calibration point of A (review N2: calibrated_from names only those)
+    fa = w.freeze(T0, w.preds(workloads=(W,)), calibration=(Y,))
     w.measure(fa, provider_start=T0 + s(120), end=T0 + s(600), values={Y: 8.0})
     t1 = T0 + s(300)  # frozen BEFORE run-001 ended (T0 + 600)
     frB = w.freeze(t1, [calibrated(Z)], calibrated_from=[("run-001", Y)])

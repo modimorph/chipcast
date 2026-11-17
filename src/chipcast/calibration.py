@@ -8,10 +8,11 @@ and a workload that calibrated a freeze is never a held-out test point for it.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 
 from chipcast.ledger import Ledger
-from chipcast.schema import Manifest
+from chipcast.schema import CalibratedFrom, Manifest
 from chipcast.witness import WitnessError, verify_with_archive
 
 
@@ -91,6 +92,49 @@ def earlier_calibration_points(
     for m in earlier_manifests(led, chip, freeze_id, t_freeze, chain_dir):
         out |= set(m.calibration_points)
     return out
+
+
+def measured_before(
+    led: Ledger, chip: str, t_freeze: dt.datetime, chain_dir: Path
+) -> set[str]:
+    """Workloads with a measurement on `chip` stamped at or before `t_freeze` (review N2).
+
+    Any such workload was seen before the freeze, whatever its transfer_mode says.
+    A measurement file whose token does not verify cannot be placed in time, so it
+    counts as seen (safe side: it only removes held-out status).
+    """
+    out: set[str] = set()
+    root = led.path("ledger", "measurements", chip)
+    for f in sorted(root.glob("*.jsonl")) if root.is_dir() else []:
+        try:
+            t = verify_with_archive(
+                f, f.with_suffix(".tsr"), chain_dir, trust=led.tsa_trust
+            )
+        except (WitnessError, OSError):
+            t = None
+        if t is not None and t > t_freeze:
+            continue
+        for line in f.read_text("utf-8").split("\n"):
+            try:
+                wid = json.loads(line).get("workload_id") if line else None
+            except (ValueError, AttributeError):
+                wid = None
+            if isinstance(wid, str):
+                out.add(wid)
+    return out
+
+
+def calibrated_from_problems(
+    calibrated_from: list[CalibratedFrom], earlier_points: set[str]
+) -> list[str]:
+    """`calibrated_from` may name only workloads that earlier manifests of the chip
+    listed as calibration points (review N2; v3 4.3: only listed points calibrate)."""
+    return [
+        f"calibrated_from names {c.workload_id} (run {c.run_id}), which no earlier "
+        "manifest of this chip listed as a calibration point"
+        for c in calibrated_from
+        if c.workload_id not in earlier_points
+    ]
 
 
 def computed_held_out(

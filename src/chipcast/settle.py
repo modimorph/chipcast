@@ -15,7 +15,9 @@
    `t_start_provider <= t_end_tsa`; `t_freeze_tsa <= t_end_tsa` for every record.
 5. `workload_env`: ids match, env fields present, run belongs to this freeze, no anomaly,
    the workload is not one of the manifest's `calibration_points`, and the calibration
-   rules hold: `held_out` is computed here (a claim of true is checked, never trusted),
+   rules hold: `held_out` is computed here (a claim of true is checked, never trusted;
+   false whenever the chip+workload has a measurement stamped before the freeze, any
+   transfer_mode), `calibrated_from` names only earlier calibration points,
    `history_cutoff_utc <= t_freeze_tsa`, and every `calibrated_from` run was stamped
    before the freeze.
 6. `bookkeeping_ancestry`: the manifest commit is an ancestor of origin/ledger.
@@ -35,9 +37,11 @@ from typing import Any
 from pydantic import ValidationError
 
 from chipcast.calibration import (
+    calibrated_from_problems,
     computed_held_out,
     earlier_calibration_points,
     freeze_id_time_problem,
+    measured_before,
     run_files,
 )
 from chipcast.ledger import Ledger
@@ -336,10 +340,19 @@ def settle_run(
         if t_freeze is not None
         else set()
     )
+    seen_before = (
+        measured_before(led, chip, t_freeze, chain_dir)
+        if t_freeze is not None
+        else set()
+    )
     name_problem = (
         freeze_id_time_problem(freeze_id, t_freeze) if t_freeze is not None else None
     )
     calib_problems = _calibration_problems(led, manifest, t_freeze, chain_dir)
+    if t_freeze is not None:
+        calib_problems += calibrated_from_problems(
+            manifest.calibrated_from, earlier_points
+        )
 
     manifest_commit = led.commit_for_path(manifest_rel)
     ancestry_ok = bool(
@@ -479,6 +492,11 @@ def settle_run(
             c5.append(
                 "predictor claims held_out=true but the workload calibrated this or an earlier freeze"
             )
+        target_seen = p.workload_id in seen_before
+        if target_seen and p.transfer_mode == "calibrated" and p.held_out:
+            c5.append(
+                "predictor claims held_out=true but the workload was measured before the freeze"
+            )
         if p.transfer_mode == "calibrated":
             if not manifest.calibrated_from:
                 c5.append(
@@ -517,7 +535,9 @@ def settle_run(
             signed_pct_error=signed,
             abs_pct_error=abs(signed),
             in_interval=p.low <= m.value <= p.high,
-            held_out=p.held_out and held_out,
+            # a workload measured on this chip before the freeze is never held out, for any
+            # transfer_mode (review N2); a zero_shot record stays valid but is labeled
+            held_out=p.held_out and held_out and not target_seen,
             # the own machine is never better than T0, whatever the freeze's chip says
             tier="T0" if m.provider == "pc4090" else chip_tier,  # type: ignore[arg-type]
             t_freeze_tsa=_utc(t_freeze),

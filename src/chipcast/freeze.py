@@ -16,8 +16,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chipcast.calibration import (
+    calibrated_from_problems,
     earlier_calibration_points,
     freeze_id_time_problem,
+    measured_before,
     run_files,
 )
 from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
@@ -168,13 +170,23 @@ def freeze(
         problem = freeze_id_time_problem(freeze_id, t_freeze)
         if problem:
             raise FreezeError(problem)
-        earlier = earlier_calibration_points(
-            led, chip, freeze_id, t_freeze, led.path(*TSA_CHAIN_DIR.split("/"))
-        )
+        chain_dir = led.path(*TSA_CHAIN_DIR.split("/"))
+        earlier = earlier_calibration_points(led, chip, freeze_id, t_freeze, chain_dir)
         for p in predictions:
             if p.held_out and p.workload_id in earlier:
                 raise FreezeError(
                     f"{p.workload_id} was an earlier calibration point; held_out=true is false"
+                )
+        # Review N2: calibrated_from may name only earlier calibration points, and a
+        # calibrated prediction claiming held_out must not target a workload already measured.
+        problems = calibrated_from_problems(cal_from, earlier)
+        if problems:
+            raise FreezeError(problems[0])
+        seen = measured_before(led, chip, t_freeze, chain_dir)
+        for p in calibrated:
+            if p.held_out and p.workload_id in seen:
+                raise FreezeError(
+                    f"{p.workload_id} was measured before this freeze; held_out=true is false"
                 )
 
         # Step 3: second witness, not fatal.

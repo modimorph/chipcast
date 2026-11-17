@@ -208,3 +208,11 @@ Source: `chip-sim-research/review-S3-S5.md`, section "Re-review". Lead scope: N1
 - `freeze_id` time must be within 300 s of the verified TSA genTime. Freeze checks it right after stamping and refuses (files cleaned up). Settle fails `manifest_tsa` with the same rule.
 - The held-out refusal in freeze now runs after the stamp, because "earlier" needs the TSA time. Cost: a refused freeze may spend one TSA call.
 - Test: `tests/test_review_n1_tsa_order.py` (4).
+
+### N2: a measured workload is never held out (17 Nov 2026)
+- `calibration.measured_before(chip, t_freeze)`: workloads with a line in a measurement file of that chip whose token time is at or before `t_freeze_tsa`. A file whose token does not verify counts as seen (safe side).
+- Settle: `held_out = claimed and not calibrated-from/earlier-point and not seen_before`, for every `transfer_mode` (lead decision: zero_shot too). A zero_shot record stays valid (`ok` unchanged) and is labeled `held_out=false`. A calibrated record that claims `held_out=true` for a seen workload fails `workload_env`.
+- `calibrated_from` may name only workloads that manifests of the same chip, stamped earlier, listed as `calibration_points`. Freeze refuses it; settle adds it to `workload_env`. A calibrated prediction with `held_out=true` for a workload already measured is refused at freeze.
+- Consequence (reviewer's "least confident", decided by the lead as a hard rule): every repeated suite session labels its zero_shot records `held_out=false`. No new schema field.
+- Existing tests: setups of `test_review_p1_2_calibration.py` changed, no assertion touched. Three tests now name the workload as a calibration point of freeze A (the new rule). `test_settle_computes_held_out_itself` also bypasses the two new freeze guards (`calibrated_from_problems`, `measured_before`), as it already bypassed the old one.
+- Test: `tests/test_review_n2_seen_before.py` (5).

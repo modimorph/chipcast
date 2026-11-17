@@ -21,6 +21,7 @@ pytestmark = pytest.mark.usefixtures("no_socket")
 
 X = "gemm_bf16.4096x4096x4096"  # freeze A's calibration point
 V = "gemm_bf16.8192x8192x8192"
+W = "gemm_bf16.1024x1024x1024"
 DAY = dt.timedelta(days=1)
 
 
@@ -45,9 +46,9 @@ def calibrated_x():
 
 
 def world_after_run1() -> World:
-    """Freeze A (TSA time T0) names X as a calibration point; run-001 measures X and V."""
+    """Freeze A (TSA time T0) names X and V as calibration points; run-001 measures both."""
     w = World()
-    fa = w.freeze(T0, w.preds(workloads=(V,)), calibration=(X,))
+    fa = w.freeze(T0, w.preds(workloads=(W,)), calibration=(X, V))
     w.measure(fa, provider_start=T0 + s(120), end=T0 + s(600), values={X: 1.1, V: 8.0})
     return w
 
@@ -100,6 +101,8 @@ def test_b1_settle_fails_manifest_tsa_and_never_reports_held_out(monkeypatch):
     w = world_after_run1()
     monkeypatch.setattr(freeze_mod, "freeze_id_time_problem", lambda *a: None)
     monkeypatch.setattr(freeze_mod, "earlier_calibration_points", lambda *a: set())
+    monkeypatch.setattr(freeze_mod, "calibrated_from_problems", lambda *a: [])
+    monkeypatch.setattr(freeze_mod, "measured_before", lambda *a: set())
     t_b = T0 + DAY
     frb = freeze_b(w, name_time=T0 - DAY, tsa_time=t_b)
     w.measure(
