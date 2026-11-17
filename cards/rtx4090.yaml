@@ -1,8 +1,8 @@
 # NVIDIA GeForce RTX 4090: every value from NVIDIA pages read on 2026-11-17 (see each `source`).
-# Values are spec numbers, not measured (`provenance: spec`, `verified: false`).
 # `null` means no source was read for the field; predictors skip what needs it.
 # Dense peaks: sparse page values halved where the page says 'with sparsity'.
 # Units: bandwidth GB/s, peaks TFLOPS (INT8 in TOPS), L2 MiB, clock MHz.
+# Spec numbers stay in `value`. Numbers measured on the chip sit in each field's `measured` sub-key (`chipcast card update`).
 schema: chipcast.card/v1
 chip: rtx4090
 name: NVIDIA GeForce RTX 4090
@@ -13,8 +13,16 @@ mem_bandwidth_gb_s:
   source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
   date: '2026-11-17'
   verified: false
-  note: Appendix A, 'Memory Bandwidth 1008 GB/sec'. Same value as spec_memory_bandwidth_gb_s in plan40/STATE.json
-    (spec_verified false there).
+  note: Appendix A, 'Memory Bandwidth 1008 GB/sec'. Same value as spec_memory_bandwidth_gb_s in plan40/STATE.json (spec_verified
+    false there).
+  measured:
+    value: 918.6
+    provenance: measured
+    run_id: rtx4090-20261118a
+    workload_id: copy.1GiB
+    source: ledger/measurements/rtx4090/rtx4090-20261118a.jsonl@bbdc557264aa
+    date: '2026-11-17'
+    note: Best achieved over the copy workloads (copy.1GiB), bytes moved = read + write; 91.1% of the spec value.
 peak_tflops:
   bf16:
     value: 165.2
@@ -22,16 +30,36 @@ peak_tflops:
     source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
     date: '2026-11-17'
     verified: false
-    note: Appendix A 'Peak BF16 Tensor TFLOPS with FP32 Accumulate 165.2/330.4' (dense / with sparsity). Peak rates
-      use the Boost Clock.
+    note: Appendix A 'Peak BF16 Tensor TFLOPS with FP32 Accumulate 165.2/330.4' (dense / with sparsity). Peak rates use the
+      Boost Clock.
+    measured:
+      value: 165.1
+      provenance: measured
+      run_id: rtx4090-20261118a
+      workload_id: gemm_bf16.8192x8192x8192
+      source: ledger/measurements/rtx4090/rtx4090-20261118a.jsonl@bbdc557264aa
+      date: '2026-11-17'
+      note: Best achieved over the square GEMMs (gemm_bf16.8192x8192x8192); 100.0% of the spec value.
   fp8:
     value: 330.3
     provenance: spec
     source: https://images.nvidia.com/aem-dam/Solutions/Data-Center/l4/nvidia-ada-gpu-architecture-whitepaper-v2.1.pdf
     date: '2026-11-17'
     verified: false
-    note: Appendix A 'Peak FP8 Tensor TFLOPS with FP32 Accumulate 330.3/660.6' (dense / sparse; value corrected
-      in whitepaper v2.02). With FP16 accumulate the dense value is 660.6.
+    note: Appendix A 'Peak FP8 Tensor TFLOPS with FP32 Accumulate 330.3/660.6' (dense / sparse; value corrected in whitepaper
+      v2.02). With FP16 accumulate the dense value is 660.6.
+    measured:
+      value: 337.0
+      provenance: measured
+      run_id: rtx4090-20261118a
+      workload_id: gemm_fp8.4096x4096x4096
+      source: ledger/measurements/rtx4090/rtx4090-20261118a.jsonl@bbdc557264aa
+      date: '2026-11-17'
+      note: 'Best achieved over the square GEMMs (gemm_fp8.4096x4096x4096); 102.0% of the spec value. Above the datasheet
+        figure by about 2%, explained but not measured under load: the datasheet peak is 128 SMs x 1024 flop/clk x 2520 MHz
+        = 330.3, and the run''s env capture (taken at start, GPU idle) shows 2595 MHz, which scales the peak to about 340.
+        FLOP count 2*m*n*k, kernel sm89_xmma_gemm_e4m3bf16_e4m3f32 (real fp8 e4m3, fp32 accumulate), IQR under 0.2%, all fp8
+        shapes between 294 and 341 TFLOPS. The clock under load was not recorded.'
   fp4:
     value: null
     provenance: spec
