@@ -2,7 +2,8 @@
 
 `ok` means "valid record", never "accurate prediction". The checks (v3 S4), in order:
 
-1. `prediction_hashes`: file hashes match the manifest; `pred_id` matches the body.
+1. `prediction_hashes`: file hashes match the manifest; `pred_id` matches the body;
+   `ledger/abstentions.jsonl` holds no row for this freeze that the manifest does not list.
 2. `manifest_tsa`: the manifest token verifies against an archived chain -> t_freeze_tsa,
    and the time in the freeze_id is within 300 s of it (review N1). Manifests are ordered
    by this TSA time, never by their names.
@@ -36,6 +37,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from chipcast.abstentions import unlisted_rows
 from chipcast.calibration import (
     calibrated_from_problems,
     computed_held_out,
@@ -354,6 +356,8 @@ def settle_run(
             manifest.calibrated_from, earlier_points
         )
 
+    abstention_problems = unlisted_rows(led, freeze_id, manifest)
+
     manifest_commit = led.commit_for_path(manifest_rel)
     ancestry_ok = bool(
         manifest_commit
@@ -396,7 +400,7 @@ def settle_run(
         checks: list[CheckResult] = []
 
         # 1
-        c1 = list(file_problems)
+        c1 = list(file_problems) + abstention_problems
         if p.pred_id != p.compute_id():
             c1.append("pred_id does not match the canonical body (edited prediction)")
         if p.pred_id not in manifest.pred_ids:

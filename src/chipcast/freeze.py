@@ -15,6 +15,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from chipcast.abstentions import to_manifest_entries
 from chipcast.calibration import (
     calibrated_from_problems,
     earlier_calibration_points,
@@ -23,6 +24,7 @@ from chipcast.calibration import (
     run_files,
 )
 from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
+from chipcast.predictors.base import Abstention
 from chipcast.schema import (
     CalibratedFrom,
     Manifest,
@@ -79,6 +81,7 @@ def freeze(
     calibration_points: list[str],
     now: dt.datetime | None = None,
     calibrated_from: list[CalibratedFrom] | None = None,
+    abstentions: list[Abstention] | None = None,
 ) -> FreezeResult:
     led.assert_on_ledger()
     if not predictions:
@@ -93,6 +96,22 @@ def freeze(
             raise FreezeError(
                 f"{p.workload_id} is a calibration point; it must stay out of this freeze's test set"
             )
+
+    # Abstentions made now are stamped with the manifest (review: no abstaining after results).
+    abst = list(abstentions or [])
+    predicted = {(p.predictor.name, p.workload_id) for p in predictions}
+    seen_abst: set[tuple[str, str]] = set()
+    for a in abst:
+        if a.chip != chip:
+            raise FreezeError(f"abstention for {a.workload_id} is for chip {a.chip}")
+        k = (a.predictor, a.workload_id)
+        if k in seen_abst:
+            raise FreezeError(f"duplicate abstention {a.predictor} on {a.workload_id}")
+        if k in predicted:
+            raise FreezeError(
+                f"{a.predictor} both predicts and abstains on {a.workload_id}"
+            )
+        seen_abst.add(k)
 
     stamp_time = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     freeze_id = f"{suite}.{chip}.{stamp_time:%Y%m%dT%H%M%S}"
@@ -145,6 +164,7 @@ def freeze(
             pred_ids=sorted(ids),
             calibration_points=sorted(calibration_points),
             calibrated_from=sorted(cal_from, key=lambda c: (c.run_id, c.workload_id)),
+            abstentions=to_manifest_entries(abst),
             prev_manifest_sha256=_previous_manifest_sha(led),
             git_parent=led.head(),
         )

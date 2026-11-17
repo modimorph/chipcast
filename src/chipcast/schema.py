@@ -334,6 +334,14 @@ class CalibratedFrom(_Strict):
     workload_id: str
 
 
+class ManifestAbstention(_Strict):
+    """A predictor declined a workload at freeze time. Stamped, so it cannot be added later."""
+
+    workload_id: str
+    predictor: str
+    failed_checks: list[str]
+
+
 class Manifest(_Strict):
     schema_: Literal["chipcast.manifest/v1"] = Field(
         default=MANIFEST_SCHEMA, alias="schema"
@@ -344,6 +352,9 @@ class Manifest(_Strict):
     calibration_points: list[str]
     # measurements this freeze's calibrated predictions were fitted on (empty: zero_shot only)
     calibrated_from: list[CalibratedFrom] = Field(default_factory=list)
+    # abstentions made at freeze time (additive field; absent in older manifests = none).
+    # `ledger/abstentions.jsonl` may hold only rows that this list names.
+    abstentions: list[ManifestAbstention] = Field(default_factory=list)
     prev_manifest_sha256: Sha256Hex
     git_parent: str
 

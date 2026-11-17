@@ -142,6 +142,7 @@ class World:
         chip: str = "h100_sxm",
         calibration=(),
         calibrated_from=(),
+        abstentions=(),
     ) -> FreezeResult:
         self.tsa.set_time(at)
         return freeze(
@@ -155,6 +156,7 @@ class World:
             calibrated_from=[
                 CalibratedFrom(run_id=r, workload_id=w) for r, w in calibrated_from
             ],
+            abstentions=list(abstentions),
         )
 
     def app_name(self, fr) -> str:

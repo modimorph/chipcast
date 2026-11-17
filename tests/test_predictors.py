@@ -317,13 +317,18 @@ def test_build_records_writes_valid_prediction_records_and_abstentions(tmp_path)
 
 
 def test_write_abstentions_appends_to_the_chained_file(tmp_path):
-    from ledger_support import World
+    from ledger_support import T0, World
 
     w = World()
-    w2 = gemm("bf16", 4096, 4096, 4096)
-    hist = {w2.workload_id: obs(w2, 1.0, kern(1_000_000, cls="mma_sync"))}
-    _, abst = build_records(EffTransfer(), [w2], SRC, DST, hist, **_REC)
-    assert write_abstentions(w.led, abst, "v0.dstchip.20261117T100000") == 1
+    w1, w2 = copy_1gib(), gemm("bf16", 4096, 4096, 4096)
+    hist = {
+        w1.workload_id: obs(w1, 2.5, kern(100_000)),
+        w2.workload_id: obs(w2, 1.0, kern(1_000_000, cls="mma_sync")),
+    }
+    preds, abst = build_records(EffTransfer(), [w1, w2], SRC, DST, hist, **_REC)
+    # abstentions are stamped with the manifest first (they can only be written after that)
+    fr = w.freeze(T0, preds, chip="dstchip", abstentions=abst)
+    assert write_abstentions(w.led, abst, fr.freeze_id) == 1
     from chipcast.ledger import verify_chain
 
     assert verify_chain(w.led.path("ledger", "abstentions.jsonl")) == 1

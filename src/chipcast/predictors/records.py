@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from chipcast.abstentions import AbstentionError
 from chipcast.predictors.base import Abstention, Context, Observation, Predictor
 from chipcast.predictors.preconditions import evaluate
-from chipcast.schema import Card, Prediction, Workload, make_prediction
+from chipcast.schema import Card, Manifest, Prediction, Workload, make_prediction
 
 INTERVAL = 0.8
 
@@ -86,10 +87,27 @@ def build_records(
 def write_abstentions(led, abstentions: list[Abstention], freeze_id: str) -> int:
     """Append each abstention to `ledger/abstentions.jsonl` (hash-chained). Returns the count.
 
-    Open item (see DECISIONS.md S6): abstentions are not yet part of the stamped manifest.
-    They are a deterministic function of the frozen cards and the source measurements, so
-    `replay.py` (S10) must recompute them and compare.
+    Every abstention must already be listed in the stamped manifest of `freeze_id`
+    (`freeze(..., abstentions=...)`), with the same predictor, workload and failed checks.
+    Otherwise this raises `AbstentionError` and writes nothing.
     """
+    mpath = led.path("ledger", "manifests", f"{freeze_id}.json")
+    if not mpath.exists():
+        raise AbstentionError(f"manifest {freeze_id} not found; freeze first")
+    listed = {
+        (a.predictor, a.workload_id, tuple(a.failed_checks))
+        for a in Manifest.model_validate_json(mpath.read_text("utf-8")).abstentions
+    }
+    unlisted = [
+        a
+        for a in abstentions
+        if (a.predictor, a.workload_id, tuple(sorted(a.failed_checks))) not in listed
+    ]
+    if unlisted:
+        raise AbstentionError(
+            f"{len(unlisted)} abstention(s) are not listed in the stamped manifest "
+            f"{freeze_id}, first: {unlisted[0].predictor} on {unlisted[0].workload_id}"
+        )
     for a in abstentions:
         led.append("abstentions.jsonl", {**a.dump(), "freeze_id": freeze_id})
     return len(abstentions)
