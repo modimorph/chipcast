@@ -115,3 +115,10 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 ### P1-6: rough_prior precondition fails closed
 - `Prediction` refuses `predictor.tier == "rough_prior"` without `inputs.expected_instr_class`. Settle sets `precondition_violated` when the observed class is anything but `same` (so `unknown` counts). No deviation from the review.
 - Existing test edited: `test_rough_prior_can_never_be_default` builds a rough_prior prediction, so its fixture now carries `expected_instr_class` (the tier checks it asserts are unchanged).
+
+### P1-5: ledger commits with the repo's hooks
+- `Ledger.commit` first calls `ensure_scan_config`: it writes `.pre-commit-config.yaml` (the same gitleaks 8.30.1 hook as `main`) into the ledger worktree if missing, and copies the repo's `.gitleaks.toml` (Modal and door-key rules). Both files are committed to the `ledger` branch with the first CLI commit, as the review proposed. This puts two dotfiles at the root of `ledger`, which v3 section 4.1 describes as holding only `ledger/**` and `reports/**`; the plan text needs a one-line edit (not done: plan files are out of scope).
+- Deviation from the lead's alternatives: no scoped exception for `*.pem` in the main hook. The archive is `*.crt` (P0-1), so the `forbid-secret-files` hook is left unchanged and still applies on `main`. The ledger config has gitleaks only.
+- `freeze()` now cleans up when the commit is refused (`Ledger.reset_worktree`: unstage, delete the files the freeze wrote), raises `FreezeError("... could not be committed ...")`, and a retry works.
+- The new tests (`tests/test_review_p1_5_ledger_hooks.py`) install a real `pre-commit` hook in the temp repo and use real gitleaks. They skip when gitleaks 8.30.1 is not on PATH. S11 must install gitleaks 8.30.1 in CI, or the tests skip silently there.
+- Existing tests edited: none.

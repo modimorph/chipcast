@@ -183,7 +183,12 @@ def freeze(
         raise
 
     # Step 4: commit and push to `ledger`; confirm with ls-remote.
-    sha = led.commit(f"freeze: {suite} {chip} {len(predictions)} predictions")
+    try:
+        sha = led.commit(f"freeze: {suite} {chip} {len(predictions)} predictions")
+    except LedgerError as e:
+        # A hook or git refused the commit. Leave no stamped files behind, so a retry works.
+        led.reset_worktree(written)
+        raise FreezeError(f"freeze {freeze_id} could not be committed: {e}") from e
     if sha is None:
         raise FreezeError("freeze produced no change to commit")
     try:

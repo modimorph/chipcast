@@ -22,6 +22,24 @@ from chipcast.witness import SIGSTORE_TRUST, TsaTrust
 BRANCH = "ledger"
 WORKTREE_DIR = ".ledger"
 
+# The repo's git hooks are shared by all worktrees and read `.pre-commit-config.yaml` from
+# the worktree root. The orphan `ledger` branch has none, so without this file every ledger
+# commit fails. Same gitleaks hook as `main` (go-bar 13: both branches are scanned).
+PRECOMMIT_CONFIG_NAME = ".pre-commit-config.yaml"
+GITLEAKS_CONFIG_NAME = ".gitleaks.toml"
+LEDGER_PRECOMMIT_CONFIG = """\
+# Written by chipcast on the first ledger commit. Local hooks only (no download).
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks v8.30.1 (staged)
+        language: system
+        entry: sh -c 'gitleaks version | grep -qx 8.30.1 || { echo "need gitleaks 8.30.1"; exit 1; }; exec gitleaks git --pre-commit --staged --redact --no-banner --verbose'
+        pass_filenames: false
+        always_run: true
+"""
+
 
 class LedgerError(Exception):
     pass
@@ -216,9 +234,32 @@ class Ledger:
         return p.returncode == 0
 
     # -- writes
+    def ensure_scan_config(self) -> None:
+        """Make the repo's pre-commit hook work in the ledger worktree (review P1-5).
+
+        Writes the gitleaks hook config, and copies the repo's `.gitleaks.toml` (the Modal
+        and door-key rules) when the worktree has none. Existing files are never changed.
+        """
+        self.assert_on_ledger()
+        cfg = self.path(PRECOMMIT_CONFIG_NAME)
+        if not cfg.exists():
+            cfg.write_text(LEDGER_PRECOMMIT_CONFIG, encoding="utf-8", newline="\n")
+        toml = self.path(GITLEAKS_CONFIG_NAME)
+        src = self.repo / GITLEAKS_CONFIG_NAME
+        if not toml.exists() and src.is_file():
+            toml.write_bytes(src.read_bytes())
+
+    def reset_worktree(self, paths: list[Path]) -> None:
+        """Undo a failed commit: unstage everything and delete the files a step wrote."""
+        self.assert_on_ledger()
+        self.git("reset", "-q", check=False)
+        for f in paths:
+            f.unlink(missing_ok=True)
+
     def commit(self, message: str) -> str | None:
         """Stage everything in the ledger worktree and commit. None when nothing changed."""
         self.assert_on_ledger()
+        self.ensure_scan_config()
         self.git("add", "-A")
         if not self.git("status", "--porcelain"):
             return None
