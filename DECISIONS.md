@@ -55,3 +55,16 @@ Dependency pins (rule: newest release at least 14 days old on 17 Nov 2026; PyPI 
 - Files fetched by pinned ref with `gh api .../contents/<path>?ref=<ref>`; no clone. Notes: `docs/upstream-reading.md`.
 - plan40 has no remote ref. The pin is the file sha256 (in the notes).
 - `net_guard.ps1` was added to the plan40 list because `gpu_run.sh` and `net_guard.sh` call it.
+
+## S3-S4: schema, witness, ledger, freeze, settle (17 Nov 2026)
+- `rfc3161-client==1.0.9` stays: it is still the newest release at least 14 days old (uploaded 2026-09-14). No new dependency in S3-S5.
+- One network door: `witness.NetIO` (`http_post`, `http_get`, `run`). `RealNet` is the only code that opens a socket or runs `ots` or `modal`. Tests pass a fake that serves a throwaway TSA (`tests/tsa_fake.py`: own key, real DER `TimeStampResp`, settable clock). `tests/test_witness.py::test_only_witness_py_touches_the_network` guards the rule; `ledger.py` also runs `git` (local only).
+- Settle rules chosen where v3 is silent:
+  - Rented chip without a provider record: the measurement must declare `order_witness: self`. Check `order` passes with the label "not eligible for go-bar item 1". A measurement that claims `provider` without a usable record fails check `order`. A provider record next to a `self` claim also fails.
+  - `pc4090` is always `self`; the record is tier T0.
+  - Check `measurement_tsa` also requires `t_freeze_tsa <= t_end_tsa` for every record (a weak outside bound for self-witnessed runs).
+  - A measurement that has `anomaly` set, belongs to another freeze, or fails the schema fails `workload_env`.
+- Schema additions not in v3 text: `Measurement.freeze_id` (settle needs the manifest link; `freeze_sha` stays), `PredictionInputs.expected_instr_class` (settle compares it with the observed kernel class), `Settlement.freeze_id`, `Settlement.precondition_violated`, `Prediction.held_out`. Schema also enforces: slice=in needs instr_match=same and no reasons; slice=out needs a reason; `eff_transfer` only with tier `rough_prior` and only in slice.
+- Modal provider-time field names (`App ID`, `Created at`) are UNVERIFIED (R16). S8 must check them against a real run.
+- `pyproject.toml` got `[tool.pytest.ini_options]` with the `network` marker and `addopts = "-m 'not network'"`, so `make gate` skips the sigstore smoke test. Run it with `uv run pytest tests/test_witness_network.py -m network`.
+- Not run: `ots stamp` against real calendars (only the CLI's file-name contract, `<file>.ots`, was read from `ots stamp --help`). The sigstore smoke test ran once on 17 Nov 2026 (hash of a throwaway file only): stamp granted, chain archived, token verified against the fetched chain.

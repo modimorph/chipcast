@@ -1,0 +1,263 @@
+"""Append-only ledger: hash-chained JSONL plus the `ledger` branch worktree (v3 S4).
+
+Two parts:
+
+* Pure chain helpers. `sha256 = sha256(prev_sha256 + canonical_json(body))`.
+* `Ledger`: reads and writes the orphan `ledger` branch through a git worktree at
+  `<repo>/.ledger/`. It refuses to commit unless that worktree is on `ledger`, so it can
+  never commit on `main` or `build/*`. Pushes are plain fast-forward pushes (no force).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from chipcast.schema import GENESIS_SHA256, canonical_json, sha256_hex
+
+BRANCH = "ledger"
+WORKTREE_DIR = ".ledger"
+
+
+class LedgerError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- hash chain
+
+
+def chain_hash(prev_sha256: str, body: dict[str, Any]) -> str:
+    return sha256_hex((prev_sha256 + canonical_json(body)).encode("utf-8"))
+
+
+def read_lines(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.split("\n") if line]
+
+
+def last_sha(path: Path) -> str:
+    rows = read_lines(path)
+    return rows[-1]["sha256"] if rows else GENESIS_SHA256
+
+
+def append_chained(path: Path, body: dict[str, Any]) -> dict[str, Any]:
+    """Append one chained line. `body` must not carry prev_sha256 or sha256."""
+    if "prev_sha256" in body or "sha256" in body:
+        raise LedgerError("body must not contain prev_sha256 or sha256")
+    prev = last_sha(path)
+    row = {**body, "prev_sha256": prev, "sha256": chain_hash(prev, body)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(canonical_json(row) + "\n")
+    return row
+
+
+def verify_chain(path: Path) -> int:
+    """Check every line: canonical bytes, prev link, and hash. Returns the line count."""
+    if not path.exists():
+        return 0
+    text = path.read_text(encoding="utf-8")
+    if text and not text.endswith("\n"):
+        raise LedgerError(f"{path.name}: missing final newline")
+    prev = GENESIS_SHA256
+    n = 0
+    for n, line in enumerate(text.split("\n")[:-1], start=1):
+        try:
+            row = json.loads(line)
+        except ValueError as e:
+            raise LedgerError(f"{path.name} line {n}: not JSON") from e
+        if canonical_json(row) != line:
+            raise LedgerError(f"{path.name} line {n}: not in canonical form")
+        sha = row.pop("sha256", None)
+        row_prev = row.pop("prev_sha256", None)
+        if row_prev != prev:
+            raise LedgerError(
+                f"{path.name} line {n}: prev_sha256 does not match line {n - 1}"
+            )
+        if sha != chain_hash(prev, row):
+            raise LedgerError(
+                f"{path.name} line {n}: hash does not match the body (tampered)"
+            )
+        prev = sha
+    return n
+
+
+def is_byte_prefix(old: bytes, new: bytes) -> bool:
+    """The append-only rule between an old and a new copy of a file."""
+    return new.startswith(old)
+
+
+# ---------------------------------------------------------------- the ledger branch
+
+
+class Ledger:
+    def __init__(self, repo: Path, remote: str = "origin") -> None:
+        self.repo = Path(repo).resolve()
+        self.root = self.repo / WORKTREE_DIR
+        self.remote = remote
+
+    # -- setup
+    @classmethod
+    def open(cls, repo: Path, remote: str = "origin") -> Ledger:
+        led = cls(repo, remote)
+        led.ensure_worktree()
+        return led
+
+    def _git(self, args: list[str], cwd: Path, check: bool = True) -> str:
+        p = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=os.environ.copy(),
+        )
+        if check and p.returncode != 0:
+            raise LedgerError(
+                f"git {' '.join(args)} failed: {p.stderr.strip() or p.stdout.strip()}"
+            )
+        return p.stdout.strip()
+
+    def git(self, *args: str, check: bool = True) -> str:
+        """Run git inside the ledger worktree (never in the main worktree)."""
+        return self._git(list(args), self.root, check)
+
+    def ensure_worktree(self) -> None:
+        if (self.root / ".git").exists():
+            self.assert_on_ledger()
+            return
+        local = self._git(
+            ["rev-parse", "--verify", "--quiet", f"refs/heads/{BRANCH}"],
+            self.repo,
+            check=False,
+        )
+        if local:
+            self._git(["worktree", "add", WORKTREE_DIR, BRANCH], self.repo)
+        else:
+            remote_ref = f"refs/remotes/{self.remote}/{BRANCH}"
+            if not self._git(
+                ["rev-parse", "--verify", "--quiet", remote_ref], self.repo, check=False
+            ):
+                raise LedgerError(f"no local or remote `{BRANCH}` branch to open")
+            self._git(
+                [
+                    "worktree",
+                    "add",
+                    "-b",
+                    BRANCH,
+                    WORKTREE_DIR,
+                    f"{self.remote}/{BRANCH}",
+                ],
+                self.repo,
+            )
+        self.assert_on_ledger()
+
+    def assert_on_ledger(self) -> None:
+        """Hard guard: nothing in this class writes unless the worktree is on `ledger`."""
+        top = Path(self.git("rev-parse", "--show-toplevel")).resolve()
+        branch = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        if top != self.root.resolve() or branch != BRANCH:
+            raise LedgerError(
+                f"{self.root} is on {branch!r} at {top}, expected branch {BRANCH!r}"
+            )
+
+    # -- paths
+    def path(self, *parts: str) -> Path:
+        """A path inside the worktree, e.g. `led.path("ledger", "settled.jsonl")`."""
+        return self.root.joinpath(*parts)
+
+    # -- git state
+    def head(self) -> str:
+        return self.git("rev-parse", "HEAD")
+
+    def remote_head(self) -> str | None:
+        out = self.git("ls-remote", self.remote, f"refs/heads/{BRANCH}")
+        return out.split()[0] if out else None
+
+    def fetch(self) -> None:
+        self.git("fetch", self.remote, BRANCH)
+
+    def commit_for_path(self, rel: str) -> str | None:
+        """The commit that first added `rel` on this branch."""
+        out = self.git("log", "--diff-filter=A", "--format=%H", "--", rel)
+        lines = out.split()
+        return lines[-1] if lines else None
+
+    def is_ancestor(self, commit: str, of: str) -> bool:
+        p = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", commit, of],
+            cwd=self.root,
+            capture_output=True,
+            check=False,
+        )
+        return p.returncode == 0
+
+    # -- writes
+    def commit(self, message: str) -> str | None:
+        """Stage everything in the ledger worktree and commit. None when nothing changed."""
+        self.assert_on_ledger()
+        self.git("add", "-A")
+        if not self.git("status", "--porcelain"):
+            return None
+        self.git("commit", "-q", "-m", message)
+        return self.head()
+
+    def push(self) -> str:
+        """Fast-forward push of `ledger`, then confirm with ls-remote. Never forces."""
+        self.assert_on_ledger()
+        self.git("push", self.remote, f"{BRANCH}:{BRANCH}")
+        local, remote = self.head(), self.remote_head()
+        if local != remote:
+            raise LedgerError(
+                f"after push, origin/{BRANCH} is {remote}, local is {local}"
+            )
+        return local
+
+    def commit_and_push(self, message: str) -> str | None:
+        sha = self.commit(message)
+        if sha is None:
+            return None
+        return self.push()
+
+    # -- chained files
+    def append(self, name: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Append to a chained file under `ledger/` (settled, runs, spend, abstentions)."""
+        if name not in {
+            "settled.jsonl",
+            "runs.jsonl",
+            "spend.jsonl",
+            "abstentions.jsonl",
+        }:
+            raise LedgerError(f"unknown ledger file {name!r}")
+        return append_chained(self.path("ledger", name), body)
+
+    def store_measurement(
+        self,
+        chip: str,
+        run_id: str,
+        jsonl: bytes,
+        tsr: bytes,
+        provider_raw: bytes | None = None,
+    ) -> list[str]:
+        """Write a measurement file, its stamp and (if any) the raw provider answer."""
+        rels = [
+            f"ledger/measurements/{chip}/{run_id}.jsonl",
+            f"ledger/measurements/{chip}/{run_id}.tsr",
+        ]
+        data = [jsonl, tsr]
+        if provider_raw is not None:
+            rels.append(f"ledger/witness/provider/{run_id}.json")
+            data.append(provider_raw)
+        for rel in rels:
+            if self.path(rel).exists():
+                raise LedgerError(f"{rel} already exists; the ledger is append-only")
+        for rel, blob in zip(rels, data, strict=True):
+            target = self.path(rel)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+        return rels

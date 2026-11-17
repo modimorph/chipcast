@@ -1,0 +1,311 @@
+"""External witnesses for the freeze and settle steps (v3 sections 4.1, 4.3, 4.5 S4).
+
+All network and subprocess traffic goes through ONE interface, `NetIO`. Production uses
+`RealNet`. Tests pass a fake that serves a local throwaway TSA and a fake provider.
+
+What a stamp proves (R13): only that the stamped bytes existed by the token's time.
+Only a hash leaves the machine.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import subprocess
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from cryptography import x509
+from rfc3161_client import (
+    HashAlgorithm,
+    PKIStatus,
+    TimestampRequestBuilder,
+    VerifierBuilder,
+    decode_timestamp_response,
+)
+
+SIGSTORE_TSA_URL = "https://timestamp.sigstore.dev/api/v1/timestamp"
+SIGSTORE_CHAIN_URL = "https://timestamp.sigstore.dev/api/v1/timestamp/certchain"
+TSA_CHAIN_DIR = "ledger/witness/tsa-chain"
+
+
+class WitnessError(Exception):
+    """A witness could not be obtained or did not verify."""
+
+
+@dataclass(frozen=True)
+class CmdResult:
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+class NetIO(Protocol):
+    """The single network interface. Nothing else in chipcast opens a socket."""
+
+    def http_post(self, url: str, data: bytes, content_type: str) -> bytes: ...
+
+    def http_get(self, url: str) -> bytes: ...
+
+    def run(self, argv: list[str], cwd: Path | None = None) -> CmdResult:
+        """Run an external program that may use the network (`ots`, `modal`)."""
+        ...
+
+
+class RealNet:
+    def __init__(self, timeout_s: float = 30.0) -> None:
+        self.timeout_s = timeout_s
+
+    def http_post(self, url: str, data: bytes, content_type: str) -> bytes:
+        req = urllib.request.Request(
+            url,
+            data=data,
+            method="POST",
+            headers={"Content-Type": content_type, "User-Agent": "chipcast"},
+        )
+        return self._open(req)
+
+    def http_get(self, url: str) -> bytes:
+        return self._open(
+            urllib.request.Request(url, headers={"User-Agent": "chipcast"})
+        )
+
+    def _open(self, req: urllib.request.Request) -> bytes:
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise WitnessError(f"network error for {req.full_url}: {e}") from e
+
+    def run(self, argv: list[str], cwd: Path | None = None) -> CmdResult:
+        try:
+            p = subprocess.run(
+                argv, check=False, capture_output=True, text=True, cwd=cwd, timeout=300
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise WitnessError(f"could not run {argv[0]}: {e}") from e
+        return CmdResult(p.returncode, p.stdout, p.stderr)
+
+
+# ---------------------------------------------------------------- RFC 3161
+
+
+def tsa_stamp(
+    net: NetIO,
+    path: Path,
+    out: Path | None = None,
+    url: str = SIGSTORE_TSA_URL,
+) -> Path:
+    """Send sha256(file) to the TSA (certReq=true) and save the token as `<path>.tsr`.
+
+    The default output name replaces the last suffix (`x.json` -> `x.tsr`).
+    The answer is checked for status, message imprint and nonce here. Chain
+    verification needs the archived chain and happens in `tsa_verify`.
+    """
+    data = path.read_bytes()
+    if not data:
+        raise WitnessError(f"{path} is empty")
+    req = (
+        TimestampRequestBuilder()
+        .data(data)
+        .hash_algorithm(HashAlgorithm.SHA256)
+        .nonce(nonce=True)
+        .cert_request(cert_request=True)
+        .build()
+    )
+    raw = net.http_post(url, req.as_bytes(), "application/timestamp-query")
+    try:
+        resp = decode_timestamp_response(raw)
+    except Exception as e:  # the rust parser raises plain ValueError
+        raise WitnessError(
+            f"TSA answer for {path.name} is not a TimeStampResp: {e}"
+        ) from e
+    if PKIStatus(resp.status) != PKIStatus.GRANTED:
+        raise WitnessError(f"TSA status is {PKIStatus(resp.status).name}, not GRANTED")
+    if resp.tst_info.message_imprint.message != hashlib.sha256(data).digest():
+        raise WitnessError("TSA token covers a different hash")
+    if resp.tst_info.nonce != req.nonce:
+        raise WitnessError("TSA token nonce does not match the request")
+    target = out or path.with_suffix(".tsr")
+    target.write_bytes(raw)
+    return target
+
+
+def _split_chain(
+    chain_pem: bytes,
+) -> tuple[list[x509.Certificate], list[x509.Certificate], x509.Certificate | None]:
+    certs = x509.load_pem_x509_certificates(chain_pem)
+    roots, inters, leaf = [], [], None
+    for c in certs:
+        if c.issuer == c.subject:
+            roots.append(c)
+            continue
+        try:
+            is_ca = c.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+        except x509.ExtensionNotFound:
+            is_ca = False
+        if is_ca:
+            inters.append(c)
+        elif leaf is None:
+            leaf = c
+        else:
+            raise WitnessError("chain has more than one leaf certificate")
+    return roots, inters, leaf
+
+
+def tsa_verify(path: Path, tsr: Path, chain_pem: bytes) -> dt.datetime:
+    """Verify the token over the file against a CA chain. Returns genTime (UTC) or raises."""
+    try:
+        roots, inters, leaf = _split_chain(chain_pem)
+        if not roots:
+            raise WitnessError("chain has no self-signed root")
+        builder = VerifierBuilder()
+        for r in roots:
+            builder = builder.add_root_certificate(r)
+        for i in inters:
+            builder = builder.add_intermediate_certificate(i)
+        if leaf is not None:
+            builder = builder.tsa_certificate(leaf)
+        resp = decode_timestamp_response(tsr.read_bytes())
+        builder.build().verify_message(resp, path.read_bytes())
+    except WitnessError:
+        raise
+    except Exception as e:  # VerificationError, ValueError from the rust parser
+        raise WitnessError(
+            f"TSA token {tsr.name} does not verify for {path.name}: {e}"
+        ) from e
+    gen = resp.tst_info.gen_time
+    return gen if gen.tzinfo else gen.replace(tzinfo=dt.UTC)
+
+
+def verify_with_archive(path: Path, tsr: Path, chain_dir: Path) -> dt.datetime:
+    """Try every archived chain (chains change over time). First one that verifies wins."""
+    pems = sorted(chain_dir.glob("*.pem")) if chain_dir.is_dir() else []
+    if not pems:
+        raise WitnessError(f"no archived TSA chain in {chain_dir}")
+    last: WitnessError | None = None
+    for pem in pems:
+        try:
+            return tsa_verify(path, tsr, pem.read_bytes())
+        except WitnessError as e:
+            last = e
+    raise WitnessError(f"no archived chain verifies {tsr.name}: {last}")
+
+
+def archive_chain(
+    net: NetIO, chain_dir: Path, today: dt.date | None = None
+) -> tuple[Path, bool, bytes]:
+    """Fetch the TSA chain and archive it once per chain change.
+
+    Returns (file, newly_written, chain_bytes).
+    """
+    pem = net.http_get(SIGSTORE_CHAIN_URL)
+    if not pem.strip():
+        raise WitnessError("TSA chain answer is empty")
+    try:
+        x509.load_pem_x509_certificates(pem)
+    except ValueError as e:
+        raise WitnessError(f"TSA chain is not PEM: {e}") from e
+    chain_dir.mkdir(parents=True, exist_ok=True)
+    for existing in sorted(chain_dir.glob("*.pem")):
+        if existing.read_bytes() == pem:
+            return existing, False, pem
+    day = (today or dt.datetime.now(dt.UTC).date()).strftime("%Y%m%d")
+    target = chain_dir / f"sigstore-{day}.pem"
+    if target.exists():
+        target = chain_dir / f"sigstore-{day}-{hashlib.sha256(pem).hexdigest()[:8]}.pem"
+    target.write_bytes(pem)
+    return target, True, pem
+
+
+# ---------------------------------------------------------------- OpenTimestamps (external CLI)
+
+
+def ots_stamp(net: NetIO, path: Path, out: Path | None = None) -> Path:
+    """`ots stamp <path>` writes `<path>.ots`; it is renamed to `out` when given."""
+    r = net.run(["ots", "stamp", str(path)])
+    produced = path.with_name(path.name + ".ots")
+    if r.returncode != 0 or not produced.exists():
+        raise WitnessError(
+            f"ots stamp failed (rc={r.returncode}): {r.stderr.strip()[:300]}"
+        )
+    if out is not None and out != produced:
+        produced.replace(out)
+        return out
+    return produced
+
+
+def ots_upgrade(net: NetIO, ots_path: Path) -> bool:
+    """`ots upgrade`. True when the proof is complete, False while it is still pending."""
+    r = net.run(["ots", "upgrade", str(ots_path)])
+    bak = ots_path.with_name(ots_path.name + ".bak")
+    if bak.exists():
+        bak.unlink()
+    text = (r.stdout + r.stderr).lower()
+    if r.returncode != 0 and "pending" not in text:
+        raise WitnessError(
+            f"ots upgrade failed (rc={r.returncode}): {r.stderr.strip()[:300]}"
+        )
+    return r.returncode == 0 and "pending" not in text
+
+
+# ---------------------------------------------------------------- provider job time
+
+
+@dataclass(frozen=True)
+class ProviderRecord:
+    start: dt.datetime  # UTC
+    raw: str  # the provider's answer, stored unchanged under witness/provider/
+
+
+class ProviderTimeUnavailable(WitnessError):
+    """No provider-side time exists (R16). The caller must use order_witness=self."""
+
+
+# UNVERIFIED (R16): the Modal field names below are guesses from `modal app list --json`
+# and must be checked against a real session in S8 before the first H100 run.
+_MODAL_ID_KEYS = ("App ID", "app_id", "id")
+_MODAL_TIME_KEYS = ("Created at", "created_at", "createdAt")
+MODAL_LIST_ARGV = ["modal", "app", "list", "--json"]
+
+
+def parse_provider_start(provider: str, job_id: str, raw: str) -> dt.datetime:
+    """Read the creation time of `job_id` from a stored raw provider answer."""
+    if provider == "modal":
+        try:
+            apps = json.loads(raw)
+        except ValueError as e:
+            raise ProviderTimeUnavailable(f"modal answer is not JSON: {e}") from e
+        for app in apps if isinstance(apps, list) else []:
+            if not isinstance(app, dict):
+                continue
+            if any(app.get(k) == job_id for k in _MODAL_ID_KEYS):
+                for k in _MODAL_TIME_KEYS:
+                    if app.get(k):
+                        return _parse_aware_utc(str(app[k]))
+                raise ProviderTimeUnavailable(
+                    f"modal app {job_id} has no creation time field"
+                )
+        raise ProviderTimeUnavailable(f"modal app {job_id} not in the answer")
+    raise ProviderTimeUnavailable(f"no provider-time reader for {provider!r}")
+
+
+def _parse_aware_utc(text: str) -> dt.datetime:
+    t = dt.datetime.fromisoformat(text.strip())
+    if t.tzinfo is None:
+        # A time with no zone cannot be placed against a UTC stamp. Never guess.
+        raise ProviderTimeUnavailable(f"provider time {text!r} has no time zone")
+    return t.astimezone(dt.UTC)
+
+
+def provider_start(net: NetIO, provider: str, job_id: str) -> ProviderRecord:
+    if provider != "modal":
+        raise ProviderTimeUnavailable(f"no provider-time reader for {provider!r}")
+    r = net.run(MODAL_LIST_ARGV)
+    if r.returncode != 0:
+        raise ProviderTimeUnavailable(f"modal app list failed (rc={r.returncode})")
+    return ProviderRecord(parse_provider_start(provider, job_id, r.stdout), r.stdout)

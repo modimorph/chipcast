@@ -1,0 +1,186 @@
+"""Freeze: predictions + manifest + external timestamp, then commit to `ledger` (v3 S4).
+
+Order (v3 section 4.5):
+1. write the prediction files and the manifest;
+2. RFC 3161 stamp of the manifest. If it fails the freeze fails (no stamp, no freeze);
+3. OpenTimestamps stamp. A failure is logged, not fatal in v0.1;
+4. commit to `ledger`, push, and confirm with `git ls-remote`.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
+from chipcast.schema import (
+    Manifest,
+    ManifestFile,
+    Prediction,
+    canonical_bytes,
+    sha256_hex,
+)
+from chipcast.witness import (
+    TSA_CHAIN_DIR,
+    NetIO,
+    WitnessError,
+    archive_chain,
+    ots_stamp,
+    tsa_stamp,
+    tsa_verify,
+    verify_with_archive,
+)
+
+log = logging.getLogger("chipcast.freeze")
+
+
+class FreezeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class FreezeResult:
+    freeze_id: str
+    manifest: Path
+    t_freeze_tsa: dt.datetime
+    ots_ok: bool
+    commit: str
+
+
+def _prediction_file_bytes(preds: list[Prediction]) -> bytes:
+    return canonical_bytes([p.dump() for p in preds]) + b"\n"
+
+
+def _previous_manifest_sha(led: Ledger) -> str:
+    mdir = led.path("ledger", "manifests")
+    files = sorted(
+        mdir.glob("*.json"), key=lambda p: (p.stem.rsplit(".", 1)[-1], p.stem)
+    )
+    return sha256_hex(files[-1].read_bytes()) if files else GENESIS_SHA256
+
+
+def freeze(
+    led: Ledger,
+    net: NetIO,
+    predictions: list[Prediction],
+    suite: str,
+    chip: str,
+    calibration_points: list[str],
+    now: dt.datetime | None = None,
+) -> FreezeResult:
+    led.assert_on_ledger()
+    if not predictions:
+        raise FreezeError("nothing to freeze")
+    ids = [p.pred_id for p in predictions]
+    if len(set(ids)) != len(ids):
+        raise FreezeError("duplicate pred_id in one freeze")
+    for p in predictions:
+        if p.suite != suite or p.chip != chip:
+            raise FreezeError(f"prediction {p.pred_id[:8]} is for {p.suite}/{p.chip}")
+        if p.workload_id in calibration_points:
+            raise FreezeError(
+                f"{p.workload_id} is a calibration point; it must stay out of this freeze's test set"
+            )
+
+    stamp_time = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    freeze_id = f"{suite}.{chip}.{stamp_time:%Y%m%dT%H%M%S}"
+    month = f"{stamp_time:%Y-%m}"
+
+    by_predictor: dict[str, list[Prediction]] = defaultdict(list)
+    for p in predictions:
+        by_predictor[p.predictor.name].append(p)
+
+    written: list[Path] = []
+    files: list[ManifestFile] = []
+    manifest_path = led.path("ledger", "manifests", f"{freeze_id}.json")
+    try:
+        for name in sorted(by_predictor):
+            rel = f"ledger/predictions/{month}/{suite}.{chip}.{name}.json"
+            target = led.path(rel)
+            if target.exists():
+                raise FreezeError(f"{rel} already exists; the ledger is append-only")
+            data = _prediction_file_bytes(by_predictor[name])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            written.append(target)
+            files.append(ManifestFile(path=rel, sha256=sha256_hex(data)))
+
+        if manifest_path.exists():
+            raise FreezeError(f"{freeze_id} already exists")
+        manifest = Manifest(
+            freeze_id=freeze_id,
+            files=files,
+            pred_ids=sorted(ids),
+            calibration_points=sorted(calibration_points),
+            prev_manifest_sha256=_previous_manifest_sha(led),
+            git_parent=led.head(),
+        )
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_bytes(canonical_bytes(manifest.dump()) + b"\n")
+        written.append(manifest_path)
+
+        # Step 2: the external clock. No stamp, no freeze.
+        try:
+            tsr = tsa_stamp(net, manifest_path)
+            written.append(tsr)
+            chain_file, new, chain = archive_chain(
+                net, led.path(*TSA_CHAIN_DIR.split("/"))
+            )
+            if new:
+                written.append(chain_file)
+            t_freeze = tsa_verify(manifest_path, tsr, chain)
+        except WitnessError as e:
+            raise FreezeError(f"no stamp, no freeze: {e}") from e
+
+        # Step 3: second witness, not fatal.
+        ots_ok = True
+        try:
+            ots = ots_stamp(net, manifest_path, manifest_path.with_suffix(".ots"))
+            written.append(ots)
+        except WitnessError as e:
+            ots_ok = False
+            log.warning(
+                "OpenTimestamps stamp failed for %s (not fatal in v0.1): %s",
+                freeze_id,
+                e,
+            )
+    except BaseException:
+        for f in written:
+            f.unlink(missing_ok=True)
+        raise
+
+    # Step 4: commit and push to `ledger`; confirm with ls-remote.
+    sha = led.commit(f"freeze: {suite} {chip} {len(predictions)} predictions")
+    if sha is None:
+        raise FreezeError("freeze produced no change to commit")
+    try:
+        led.push()
+    except LedgerError as e:
+        raise FreezeError(
+            f"freeze {freeze_id} is committed locally ({sha[:8]}) but not on origin: {e}"
+        ) from e
+    return FreezeResult(freeze_id, manifest_path, t_freeze, ots_ok, sha)
+
+
+def assert_frozen(led: Ledger, freeze_id: str) -> dt.datetime:
+    """The runner's gate: the token verifies and the manifest is on origin/ledger.
+
+    Returns t_freeze_tsa. Raises FreezeError otherwise.
+    """
+    rel = f"ledger/manifests/{freeze_id}.json"
+    manifest = led.path(rel)
+    tsr = manifest.with_suffix(".tsr")
+    if not manifest.exists() or not tsr.exists():
+        raise FreezeError(f"{freeze_id}: manifest or token missing")
+    try:
+        t = verify_with_archive(manifest, tsr, led.path(*TSA_CHAIN_DIR.split("/")))
+    except WitnessError as e:
+        raise FreezeError(f"{freeze_id}: token does not verify: {e}") from e
+    commit = led.commit_for_path(rel)
+    remote = led.remote_head()
+    if commit is None or remote is None or not led.is_ancestor(commit, remote):
+        raise FreezeError(f"{freeze_id}: manifest commit is not on origin/ledger")
+    return t

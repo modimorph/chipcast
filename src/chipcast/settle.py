@@ -1,0 +1,390 @@
+"""Settle: join frozen predictions with a measurement run and run the validity checks.
+
+`ok` means "valid record", never "accurate prediction". The checks (v3 S4), in order:
+
+1. `prediction_hashes`: file hashes match the manifest; `pred_id` matches the body.
+2. `manifest_tsa`: the manifest token verifies against an archived chain -> t_freeze_tsa.
+3. `order` (the core check): for rented chips `t_freeze_tsa + 60 s < t_start_provider`,
+   from the stored raw provider answer. For `pc4090` the witness is `self` (T0 only).
+4. `measurement_tsa`: the measurement file's token verifies (t_end_tsa) and
+   `t_start_provider <= t_end_tsa`; `t_freeze_tsa <= t_end_tsa` for every record.
+5. `workload_env`: ids match, env fields present, run belongs to this freeze, no anomaly,
+   and the workload is not one of the manifest's `calibration_points`.
+6. `bookkeeping_ancestry`: the manifest commit is an ancestor of origin/ledger.
+   This is bookkeeping, never evidence of time.
+
+Every check runs and is recorded. The record is written even when a check fails.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from chipcast.ledger import Ledger
+from chipcast.schema import (
+    CheckResult,
+    InstrMatch,
+    Manifest,
+    Measurement,
+    MeasurementRef,
+    Prediction,
+    Settlement,
+    sha256_hex,
+)
+from chipcast.witness import (
+    TSA_CHAIN_DIR,
+    ProviderTimeUnavailable,
+    WitnessError,
+    parse_provider_start,
+    verify_with_archive,
+)
+
+ORDER_SKEW_S = 60  # absorbs clock skew between the TSA and the provider
+
+CHIP_TIER = {
+    "rtx4090": "T0",
+    "h100_sxm": "T1",
+    "h200": "T1",
+    "b200": "T2",
+    "b300": "T2",
+}
+RENTED = {"modal", "runpod"}
+
+
+class SettleError(Exception):
+    pass
+
+
+def _utc(t: dt.datetime | None) -> str | None:
+    return t.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if t else None
+
+
+@dataclass
+class _Meas:
+    """A measurement line, valid or not."""
+
+    run_id: str
+    chip: str
+    workload_id: str
+    value: float
+    provider: str
+    job_id: str
+    claimed_witness: str
+    freeze_id: str
+    anomaly: Any
+    kernel_classes: list[str]
+    valid: bool
+    problems: list[str] = field(default_factory=list)
+
+
+def _read_measurements(path: Path) -> list[_Meas]:
+    out: list[_Meas] = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
+        if not line:
+            continue
+        try:
+            raw = json.loads(line)
+        except ValueError as e:
+            raise SettleError(f"{path.name} line {n}: not JSON") from e
+        if not isinstance(raw, dict) or not isinstance(raw.get("value"), int | float):
+            raise SettleError(f"{path.name} line {n}: no numeric value")
+        problems: list[str] = []
+        try:
+            Measurement.model_validate(raw)
+        except ValidationError as e:
+            problems = [
+                f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()
+            ]
+        pj = (
+            raw.get("provider_job") if isinstance(raw.get("provider_job"), dict) else {}
+        )
+        out.append(
+            _Meas(
+                run_id=str(raw.get("run_id")),
+                chip=str(raw.get("chip")),
+                workload_id=str(raw.get("workload_id")),
+                value=float(raw["value"]),
+                provider=str(raw.get("provider")),
+                job_id=str(pj.get("job_id")),
+                claimed_witness=str(raw.get("order_witness")),
+                freeze_id=str(raw.get("freeze_id")),
+                anomaly=raw.get("anomaly"),
+                kernel_classes=[
+                    str(k.get("instr_class"))
+                    for k in raw.get("kernels", [])
+                    if isinstance(k, dict)
+                ],
+                valid=not problems,
+                problems=problems,
+            )
+        )
+    return out
+
+
+def observed_instr_match(kernel_classes: list[str], expected: str | None) -> InstrMatch:
+    """Compare the measured kernel classes with the class the predictor expected."""
+    if expected is None or not kernel_classes or "unknown" in kernel_classes:
+        return "unknown"
+    return "same" if all(c == expected for c in kernel_classes) else "differs"
+
+
+def _load_predictions(
+    led: Ledger, manifest: Manifest
+) -> tuple[list[Prediction], list[str]]:
+    """Predictions from the files named in the manifest, plus file-level problems."""
+    preds: list[Prediction] = []
+    problems: list[str] = []
+    for f in manifest.files:
+        target = led.path(*f.path.split("/"))
+        if not target.exists():
+            problems.append(f"{f.path} is missing")
+            continue
+        data = target.read_bytes()
+        if sha256_hex(data) != f.sha256:
+            problems.append(f"{f.path} sha256 differs from the manifest")
+        try:
+            for d in json.loads(data):
+                preds.append(
+                    Prediction.model_validate(d, context={"skip_id_check": True})
+                )
+        except (ValueError, ValidationError) as e:
+            raise SettleError(f"{f.path} cannot be parsed: {e}") from e
+    return preds, problems
+
+
+def settle_run(
+    led: Ledger,
+    freeze_id: str,
+    run_id: str,
+    *,
+    remote_ref: str = "origin/ledger",
+    tier: str | None = None,
+    publish: bool = True,
+) -> list[Settlement]:
+    """Settle every prediction of `freeze_id` that has a measurement in `run_id`."""
+    led.assert_on_ledger()
+    manifest_rel = f"ledger/manifests/{freeze_id}.json"
+    manifest_path = led.path(*manifest_rel.split("/"))
+    if not manifest_path.exists():
+        raise SettleError(f"manifest {freeze_id} not found")
+    manifest = Manifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    chip = freeze_id.split(".")[1]
+    chip_tier = tier or CHIP_TIER.get(chip)
+    if chip_tier is None:
+        raise SettleError(f"no tier known for chip {chip!r}; pass tier=")
+
+    meas_rel = f"ledger/measurements/{chip}/{run_id}"
+    meas_path = led.path(*f"{meas_rel}.jsonl".split("/"))
+    meas_tsr = led.path(*f"{meas_rel}.tsr".split("/"))
+    if not meas_path.exists():
+        raise SettleError(f"measurement file for run {run_id} not found")
+    measurements = _read_measurements(meas_path)
+    by_workload = {m.workload_id: m for m in measurements}
+
+    preds, file_problems = _load_predictions(led, manifest)
+    chain_dir = led.path(*TSA_CHAIN_DIR.split("/"))
+
+    # --- run-level facts (same for every prediction)
+    t_freeze: dt.datetime | None = None
+    freeze_err = ""
+    try:
+        t_freeze = verify_with_archive(
+            manifest_path, manifest_path.with_suffix(".tsr"), chain_dir
+        )
+    except (WitnessError, OSError) as e:
+        freeze_err = str(e)
+
+    t_end: dt.datetime | None = None
+    end_err = ""
+    try:
+        t_end = verify_with_archive(meas_path, meas_tsr, chain_dir)
+    except (WitnessError, OSError) as e:
+        end_err = str(e)
+
+    provider_raw_path = led.path("ledger", "witness", "provider", f"{run_id}.json")
+    raw_text = (
+        provider_raw_path.read_text(encoding="utf-8")
+        if provider_raw_path.exists()
+        else None
+    )
+
+    manifest_commit = led.commit_for_path(manifest_rel)
+    ancestry_ok = bool(
+        manifest_commit
+        and led.git("rev-parse", "--verify", "--quiet", remote_ref, check=False)
+        and led.is_ancestor(manifest_commit, remote_ref)
+    )
+
+    settled_path = led.path("ledger", "settled.jsonl")
+    already = (
+        {
+            (r["pred_id"], r["measurement"]["run_id"])
+            for r in (json.loads(x) for x in settled_path.read_text().splitlines() if x)
+        }
+        if settled_path.exists()
+        else set()
+    )
+
+    out: list[Settlement] = []
+    for p in sorted(preds, key=lambda x: x.workload_id):
+        m = by_workload.get(p.workload_id)
+        if m is None or (p.pred_id, run_id) in already:
+            continue
+
+        # witness for the measurement start
+        t_start: dt.datetime | None = None
+        start_err = ""
+        witness = "self"
+        if m.provider in RENTED and raw_text is not None:
+            try:
+                t_start = parse_provider_start(m.provider, m.job_id, raw_text)
+                witness = "provider"
+            except ProviderTimeUnavailable as e:
+                start_err = str(e)
+
+        checks: list[CheckResult] = []
+
+        # 1
+        c1 = list(file_problems)
+        if p.pred_id != p.compute_id():
+            c1.append("pred_id does not match the canonical body (edited prediction)")
+        if p.pred_id not in manifest.pred_ids:
+            c1.append("pred_id is not listed in the manifest")
+        checks.append(
+            CheckResult(
+                name="prediction_hashes", ok=not c1, detail="; ".join(c1) or "ok"
+            )
+        )
+
+        # 2
+        checks.append(
+            CheckResult(
+                name="manifest_tsa",
+                ok=t_freeze is not None,
+                detail=f"t_freeze_tsa={_utc(t_freeze)}" if t_freeze else freeze_err,
+            )
+        )
+
+        # 3 (the core check)
+        if m.provider in RENTED:
+            if m.claimed_witness == "provider" and witness != "provider":
+                ok3, d3 = (
+                    False,
+                    f"measurement claims a provider witness but none is usable: {start_err or 'no raw provider answer stored'}",
+                )
+            elif witness == "provider":
+                if m.claimed_witness != "provider":
+                    ok3, d3 = (
+                        False,
+                        "provider answer exists but the measurement declares order_witness=self",
+                    )
+                elif t_freeze is None or t_start is None:
+                    ok3, d3 = False, "t_freeze_tsa unknown"
+                else:
+                    gap = (t_start - t_freeze).total_seconds()
+                    ok3 = gap > ORDER_SKEW_S
+                    d3 = f"t_start_provider - t_freeze_tsa = {gap:.0f} s, need > {ORDER_SKEW_S} s"
+            else:
+                ok3 = m.claimed_witness == "self"
+                d3 = "order_witness=self (no provider record); not eligible for go-bar item 1"
+        else:
+            ok3 = m.claimed_witness == "self" and m.provider == "pc4090"
+            d3 = "order_witness=self (own machine); T0 calibration data only"
+        checks.append(CheckResult(name="order", ok=ok3, detail=d3))
+
+        # 4
+        if t_end is None:
+            ok4, d4 = False, end_err
+        else:
+            probs = []
+            if t_start is not None and not t_start <= t_end:
+                probs.append("t_start_provider is after t_end_tsa")
+            if t_freeze is not None and not t_freeze <= t_end:
+                probs.append("t_freeze_tsa is after t_end_tsa")
+            ok4, d4 = not probs, "; ".join(probs) or f"t_end_tsa={_utc(t_end)}"
+        checks.append(CheckResult(name="measurement_tsa", ok=ok4, detail=d4))
+
+        # 5
+        c5 = []
+        if not m.valid:
+            c5.append("measurement fails the schema: " + "; ".join(m.problems[:4]))
+        if m.chip != p.chip:
+            c5.append(f"chip differs ({m.chip} vs {p.chip})")
+        if m.freeze_id != freeze_id:
+            c5.append(f"measurement belongs to freeze {m.freeze_id}")
+        if m.anomaly:
+            c5.append(f"measurement is flagged anomaly: {m.anomaly}")
+        if p.workload_id in manifest.calibration_points:
+            c5.append("workload is a calibration point of this manifest")
+        checks.append(
+            CheckResult(name="workload_env", ok=not c5, detail="; ".join(c5) or "ok")
+        )
+
+        # 6
+        checks.append(
+            CheckResult(
+                name="bookkeeping_ancestry",
+                ok=ancestry_ok,
+                detail=f"manifest commit {(manifest_commit or 'none')[:8]} "
+                + ("is" if ancestry_ok else "is NOT")
+                + f" an ancestor of {remote_ref} (bookkeeping, not evidence of time)",
+            )
+        )
+
+        signed = (p.point - m.value) / m.value * 100.0
+        observed = observed_instr_match(m.kernel_classes, p.inputs.expected_instr_class)
+        s = Settlement(
+            pred_id=p.pred_id,
+            freeze_id=freeze_id,
+            measurement=MeasurementRef(
+                run_id=run_id, chip=m.chip, workload_id=m.workload_id
+            ),
+            checks=checks,
+            ok=all(c.ok for c in checks),
+            signed_pct_error=signed,
+            abs_pct_error=abs(signed),
+            in_interval=p.low <= m.value <= p.high,
+            held_out=p.held_out,
+            tier=chip_tier,  # type: ignore[arg-type]
+            t_freeze_tsa=_utc(t_freeze),
+            t_start_provider=_utc(t_start),
+            t_end_tsa=_utc(t_end),
+            order_witness=witness,  # type: ignore[arg-type]
+            instr_match_observed=observed,
+            slice=p.slice,
+            precondition_violated=p.predictor.tier == "rough_prior"
+            and observed == "differs",
+            prev_sha256="0" * 64,
+            sha256="0" * 64,
+        )
+        body = {k: v for k, v in s.dump().items() if k not in ("prev_sha256", "sha256")}
+        row = led.append("settled.jsonl", body)
+        out.append(
+            s.model_copy(
+                update={"prev_sha256": row["prev_sha256"], "sha256": row["sha256"]}
+            )
+        )
+
+    if publish and out:
+        led.commit_and_push(f"settle: {freeze_id} run {run_id} {len(out)} records")
+    return out
+
+
+def unsettled(led: Ledger, freeze_id: str) -> list[str]:
+    """pred_ids of a manifest with no settlement yet (R13: never drop a freeze silently)."""
+    manifest = Manifest.model_validate_json(
+        led.path("ledger", "manifests", f"{freeze_id}.json").read_text(encoding="utf-8")
+    )
+    path = led.path("ledger", "settled.jsonl")
+    done = (
+        {json.loads(x)["pred_id"] for x in path.read_text().splitlines() if x}
+        if path.exists()
+        else set()
+    )
+    return [i for i in manifest.pred_ids if i not in done]
