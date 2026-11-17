@@ -122,3 +122,10 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 - `freeze()` now cleans up when the commit is refused (`Ledger.reset_worktree`: unstage, delete the files the freeze wrote), raises `FreezeError("... could not be committed ...")`, and a retry works.
 - The new tests (`tests/test_review_p1_5_ledger_hooks.py`) install a real `pre-commit` hook in the temp repo and use real gitleaks. They skip when gitleaks 8.30.1 is not on PATH. S11 must install gitleaks 8.30.1 in CI, or the tests skip silently there.
 - Existing tests edited: none.
+
+## Build-phase exception: push to main (the owner, 17 Nov 2026)
+- Rule from the owner: until v0.1 is finished, commit and push straight to `main`. No issues, no PRs, no approvals. `chip-sim-research/chipcast-build-plan.md` has the same decision.
+- `.claude/hooks/guard.py` now allows a plain `git push` to `main` only while `git ls-remote --tags origin v0.1.0` prints nothing. When the tag exists, or when `ls-remote` fails (fail closed), push to `main` is blocked again. `CLAUDE.md` has a "Build phase" section and the "Never push to main" line now reads "once the tag v0.1.0 exists".
+- Kept in every phase: `gh pr review`, `gh pr merge`, `gh api` with `/reviews` or `/merge`, `/approve` comments, `gh repo create --push`. Added in every phase: force pushes (`-f`, `--force*`, `+ref`), `--delete`, `--all`, `--mirror`.
+- Tests: `tests/test_guard_hook.py` (new, 4 tests, uses a local bare repo as origin).
+- `build/v0.1` was never created on origin; all work since S3 sits on `main`.
