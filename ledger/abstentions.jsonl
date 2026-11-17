@@ -1,0 +1,1 @@
+{"chip":"rtx4090","failed_checks":["inputs"],"freeze_id":"v0.rtx4090.20261117T214513","predictor":"spec_roofline","prev_sha256":"0000000000000000000000000000000000000000000000000000000000000000","reasons":["launch has no FLOPs and no bytes; a roofline does not apply"],"sha256":"ab6eab63b6e45d857a8b32bf83e88bdf141f81d137e3d1aa14ae9a9e3b8f2022","workload_id":"launch.empty"}
