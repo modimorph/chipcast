@@ -200,6 +200,10 @@ def exclusion_reason(r: Rec) -> str | None:
         return "order not proven by the provider (order_witness=self on a rented chip)"
     if r.transfer_mode == "calibrated" and not r.held_out:
         return "calibrated but not held out (in-sample)"
+    if not r.held_out and r.chip_tier != "T0":
+        # lead decision N2 (17 Nov 2026): an earlier measurement of this chip+workload means the
+        # record is not held out, whatever its label (zero_shot included). Review S9 P1-4.
+        return "not held out (chip+workload measured before the freeze)"
     return None
 
 
