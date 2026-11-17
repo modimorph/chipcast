@@ -53,6 +53,8 @@ from chipcast.witness import (
     NetIO,
     ProviderTimeUnavailable,
     WitnessError,
+    app_name_for_manifest,
+    parse_provider_app_name,
     parse_provider_start,
     provider_start,
     tsa_stamp,
@@ -288,6 +290,7 @@ def settle_run(
     if not manifest_path.exists():
         raise SettleError(f"manifest {freeze_id} not found")
     manifest = Manifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    manifest_sha = sha256_hex(manifest_path.read_bytes())
     chip = freeze_id.split(".")[1]
     chip_tier = tier or CHIP_TIER.get(chip)
     if chip_tier is None:
@@ -413,6 +416,15 @@ def settle_run(
                     gap = (t_start - t_freeze).total_seconds()
                     ok3 = gap > ORDER_SKEW_S
                     d3 = f"t_start_provider - t_freeze_tsa = {gap:.0f} s, need > {ORDER_SKEW_S} s"
+                    # Review P1-1 (b): the cited app must carry this manifest's hash in its
+                    # name, so an unrelated or older job id cannot stand in for the run.
+                    want = app_name_for_manifest(manifest_sha)
+                    have = parse_provider_app_name(
+                        m.provider, m.job_id, prov.text or ""
+                    )
+                    if have is None or want not in have:
+                        ok3 = False
+                        d3 += f"; provider app name {have!r} does not carry {want!r} (not bound to this manifest)"
                     if prov.t_stamp is not None and prov.t_stamp < t_start:
                         ok3 = False
                         d3 += "; the provider record is stamped before its own start time (forged)"

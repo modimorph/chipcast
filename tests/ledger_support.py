@@ -16,11 +16,12 @@ from tsa_fake import FakeTSA
 
 from chipcast.freeze import FreezeResult, freeze
 from chipcast.ledger import Ledger
-from chipcast.schema import CalibratedFrom, Prediction, canonical_bytes
+from chipcast.schema import CalibratedFrom, Prediction, canonical_bytes, sha256_hex
 from chipcast.witness import (
     SIGSTORE_CHAIN_URL,
     SIGSTORE_TSA_URL,
     CmdResult,
+    app_name_for_manifest,
     tsa_stamp,
 )
 
@@ -156,6 +157,13 @@ class World:
             ],
         )
 
+    def app_name(self, fr) -> str:
+        """The Modal app name bound to this freeze's manifest (a bogus hash if it is not there yet)."""
+        p = self.led.path("ledger", "manifests", f"{fr.freeze_id}.json")
+        return app_name_for_manifest(
+            sha256_hex(p.read_bytes()) if p.exists() else "0" * 64
+        )
+
     def measure(
         self,
         fr: FreezeResult,
@@ -202,7 +210,11 @@ class World:
         raw = raw_tsr = None
         if provider_start is not None:
             self.net.modal_apps = [
-                {"App ID": job_id, "Created at": provider_start.isoformat()},
+                {
+                    "App ID": job_id,
+                    "description": self.app_name(fr),
+                    "Created at": provider_start.isoformat(),
+                },
                 {"App ID": "ap-other", "Created at": "2020-01-01T00:00:00+00:00"},
             ]
             if store_raw:

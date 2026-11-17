@@ -336,10 +336,20 @@ class ProviderTimeUnavailable(WitnessError):
     """No provider-side time exists (R16). The caller must use order_witness=self."""
 
 
-# UNVERIFIED (R16): the Modal field names below are guesses from `modal app list --json`
-# and must be checked against a real session in S8 before the first H100 run.
+# Modal field names, read on 17 Nov 2026 from the source of `modal` client 1.6.2
+# (`modal/cli/app.py` `list_`, `modal/cli/utils.py` `_col_name_to_json_key`): with `--json` the
+# keys are `app_id`, `description`, `state`, `tasks`, `created_at`, `stopped_at` (snake_case of
+# the table headers). `created_at` is the server's `AppStats.created_at` rendered as
+# `YYYY-MM-DD HH:MM:SS+HH:MM` (seconds, with the zone offset of the machine that ran the CLI).
+# `description` is the name given to `modal.App(name)`. `modal app list` shows apps that are
+# "running, deployed or recently stopped"; how long a stopped app stays listed is not
+# documented (R16), so `settle` fetches and stamps the record right after the run.
+# The older spellings stay accepted. No real app existed on 17 Nov 2026, so the JSON of a
+# real answer was not seen (`modal app list --json` printed `[]`).
 _MODAL_ID_KEYS = ("App ID", "app_id", "id")
 _MODAL_TIME_KEYS = ("Created at", "created_at", "createdAt")
+_MODAL_NAME_KEYS = ("Description", "description", "name")
+APP_NAME_PREFIX = "chipcast-"
 MODAL_LIST_ARGV = ["modal", "app", "list", "--json"]
 
 
@@ -362,6 +372,27 @@ def parse_provider_start(provider: str, job_id: str, raw: str) -> dt.datetime:
                 )
         raise ProviderTimeUnavailable(f"modal app {job_id} not in the answer")
     raise ProviderTimeUnavailable(f"no provider-time reader for {provider!r}")
+
+
+def app_name_for_manifest(manifest_sha256: str) -> str:
+    """The Modal app name a runner must use: `chipcast-<first 16 hex of the manifest sha256>`."""
+    return f"{APP_NAME_PREFIX}{manifest_sha256[:16]}"
+
+
+def parse_provider_app_name(provider: str, job_id: str, raw: str) -> str | None:
+    """The app name (Modal `description`) of `job_id` in a stored raw answer, or None."""
+    if provider != "modal":
+        return None
+    try:
+        apps = json.loads(raw)
+    except ValueError:
+        return None
+    for app in apps if isinstance(apps, list) else []:
+        if isinstance(app, dict) and any(app.get(k) == job_id for k in _MODAL_ID_KEYS):
+            for k in _MODAL_NAME_KEYS:
+                if app.get(k):
+                    return str(app[k])
+    return None
 
 
 def _parse_aware_utc(text: str) -> dt.datetime:

@@ -1,0 +1,10 @@
+# Spend caps (v2 section 5.3). `spend.py` enforces them before every rented launch.
+# The owner, 17 Nov 2026: v0.1 may spend up to $5 on Modal (one H100 session). The v0.1 cap
+# below is that approval; the monthly numbers are v2's ceilings, not a plan to spend.
+month_cap_usd: 500
+per_run_cap_usd: 15
+day_cap_usd: 40
+alert_pct: 80
+v0_1_cap_usd: 5
+# estimate = timeout_h x price x safety_factor (v2 S9)
+safety_factor: 1.3
