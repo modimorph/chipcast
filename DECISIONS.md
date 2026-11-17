@@ -199,3 +199,12 @@ Code: `src/chipcast/{score,report,spend}.py`; `runners/modal_app.py` now wires t
 - Spend: `check` refuses a rented launch without a `question` of at least 20 characters (the length is my choice; the text itself is not judged), an estimate over the per-run cap, day or month cap overruns, Modal total over the v0.1 cap ($5), and spend reaching 80% of the month cap without `owner_ok`. The owner's yes never lifts the month cap. `authorize` appends the run to `ledger/runs.jsonl` with `max_end_utc = start + timeout + 15 min`. Open runs count at their estimate until `record_spend` closes them. Modal spend is recorded as the estimate; the Modal bill is the truth (R16).
 - `modal_app.py --launch`: freeze gate, then `spend.check`, then stops unless `--yes-spend`. The launch body is NOT run against Modal (no spend in S6-S9). `modal` is not a project dependency; S15 decides how to run it.
 - Not done: the monthly "spent vs needed" report (v3 section 5.4) and a `chipcast score|report|spend` CLI. `report.write_report(led, name, title)` writes `reports/<name>.md` and `.json` into the ledger worktree; committing them is the caller's job (S13).
+
+## S3-S5 re-review fixes (17 Nov 2026)
+Source: `chip-sim-research/review-S3-S5.md`, section "Re-review". Lead scope: N1, N2 (zero_shot included), leaf-pin set, abstentions in the manifest, P2-4.
+
+### N1: manifests are ordered by TSA time (17 Nov 2026)
+- `calibration.earlier_manifests` verifies each manifest's RFC 3161 token and orders by genTime. File names never decide the order. A manifest whose token does not verify counts as earlier (safe side: it only removes held-out status).
+- `freeze_id` time must be within 300 s of the verified TSA genTime. Freeze checks it right after stamping and refuses (files cleaned up). Settle fails `manifest_tsa` with the same rule.
+- The held-out refusal in freeze now runs after the stamp, because "earlier" needs the TSA time. Cost: a refused freeze may spend one TSA call.
+- Test: `tests/test_review_n1_tsa_order.py` (4).

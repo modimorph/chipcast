@@ -3,7 +3,9 @@
 `ok` means "valid record", never "accurate prediction". The checks (v3 S4), in order:
 
 1. `prediction_hashes`: file hashes match the manifest; `pred_id` matches the body.
-2. `manifest_tsa`: the manifest token verifies against an archived chain -> t_freeze_tsa.
+2. `manifest_tsa`: the manifest token verifies against an archived chain -> t_freeze_tsa,
+   and the time in the freeze_id is within 300 s of it (review N1). Manifests are ordered
+   by this TSA time, never by their names.
 3. `order` (the core check): for rented chips `t_freeze_tsa + 60 s < t_start_provider`,
    from the stored raw provider answer. The raw answer counts only when its own RFC 3161
    token verifies for the exact bytes (a missing record is fetched through `net` and
@@ -35,6 +37,7 @@ from pydantic import ValidationError
 from chipcast.calibration import (
     computed_held_out,
     earlier_calibration_points,
+    freeze_id_time_problem,
     run_files,
 )
 from chipcast.ledger import Ledger
@@ -328,7 +331,14 @@ def settle_run(
         end_err = str(e)
 
     prov = _provider_record(led, net, run_id, measurements, chain_dir)
-    earlier_points = earlier_calibration_points(led, chip, freeze_id)
+    earlier_points = (
+        earlier_calibration_points(led, chip, freeze_id, t_freeze, chain_dir)
+        if t_freeze is not None
+        else set()
+    )
+    name_problem = (
+        freeze_id_time_problem(freeze_id, t_freeze) if t_freeze is not None else None
+    )
     calib_problems = _calibration_problems(led, manifest, t_freeze, chain_dir)
 
     manifest_commit = led.commit_for_path(manifest_rel)
@@ -388,8 +398,12 @@ def settle_run(
         checks.append(
             CheckResult(
                 name="manifest_tsa",
-                ok=t_freeze is not None,
-                detail=f"t_freeze_tsa={_utc(t_freeze)}" if t_freeze else freeze_err,
+                ok=t_freeze is not None and name_problem is None,
+                detail=(
+                    (name_problem or f"t_freeze_tsa={_utc(t_freeze)}")
+                    if t_freeze
+                    else freeze_err
+                ),
             )
         )
 

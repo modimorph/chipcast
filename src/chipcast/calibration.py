@@ -7,10 +7,12 @@ and a workload that calibrated a freeze is never a held-out test point for it.
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from chipcast.ledger import Ledger
 from chipcast.schema import Manifest
+from chipcast.witness import WitnessError, verify_with_archive
 
 
 def run_files(led: Ledger, run_id: str) -> list[tuple[Path, Path]]:
@@ -21,23 +23,73 @@ def run_files(led: Ledger, run_id: str) -> list[tuple[Path, Path]]:
     return [(m, m.with_suffix(".tsr")) for m in sorted(root.glob(f"*/{run_id}.jsonl"))]
 
 
-def earlier_calibration_points(led: Ledger, chip: str, freeze_id: str) -> set[str]:
-    """Workloads that earlier manifests of `chip` named as calibration points.
+FREEZE_ID_SKEW_S = (
+    300  # the freeze_id time may differ from the TSA time by at most this
+)
 
-    "Earlier" is the timestamp in the freeze_id (the stamped time is only known after
-    verification; a manifest dropped in later with an older name is review item P2-8).
+
+def freeze_id_time(freeze_id: str) -> dt.datetime:
+    """The time written in a freeze_id (`<suite>.<chip>.<yyyymmddThhmmss>`, UTC)."""
+    return dt.datetime.strptime(freeze_id.rsplit(".", 1)[-1], "%Y%m%dT%H%M%S").replace(
+        tzinfo=dt.UTC
+    )
+
+
+def freeze_id_time_problem(freeze_id: str, t_tsa: dt.datetime) -> str | None:
+    """None if the freeze_id time is within FREEZE_ID_SKEW_S of the TSA time (review N1).
+
+    The freeze_id is chosen by the author. Without this check a manifest could carry
+    any date in its name. Ordering never uses the name; this keeps the name honest.
     """
-    stamp = freeze_id.rsplit(".", 1)[-1]
-    out: set[str] = set()
+    gap = abs((freeze_id_time(freeze_id) - t_tsa).total_seconds())
+    if gap <= FREEZE_ID_SKEW_S:
+        return None
+    return (
+        f"freeze_id time {freeze_id_time(freeze_id):%Y-%m-%dT%H:%M:%SZ} is {gap:.0f} s "
+        f"from the TSA time {t_tsa:%Y-%m-%dT%H:%M:%SZ}, limit {FREEZE_ID_SKEW_S} s"
+    )
+
+
+def earlier_manifests(
+    led: Ledger,
+    chip: str,
+    freeze_id: str,
+    t_freeze: dt.datetime,
+    chain_dir: Path,
+) -> list[Manifest]:
+    """Manifests of `chip` stamped before `t_freeze`, ordered by their verified TSA time.
+
+    The order comes from the RFC 3161 token, never from a file name (review N1).
+    A manifest whose token does not verify cannot be placed in time, so it counts as
+    earlier: the safe side, because it only ever removes held-out status.
+    """
+    found: list[tuple[dt.datetime, Manifest]] = []
     mdir = led.path("ledger", "manifests")
     for f in sorted(mdir.glob("*.json")) if mdir.is_dir() else []:
         if f.stem == freeze_id or f.stem.split(".")[1] != chip:
             continue
-        if f.stem.rsplit(".", 1)[-1] >= stamp:
-            continue
-        out |= set(
-            Manifest.model_validate_json(f.read_text("utf-8")).calibration_points
-        )
+        try:
+            t = verify_with_archive(
+                f, f.with_suffix(".tsr"), chain_dir, trust=led.tsa_trust
+            )
+        except (WitnessError, OSError):
+            t = dt.datetime.min.replace(tzinfo=dt.UTC)
+        if t < t_freeze:
+            found.append((t, Manifest.model_validate_json(f.read_text("utf-8"))))
+    return [m for _, m in sorted(found, key=lambda x: x[0])]
+
+
+def earlier_calibration_points(
+    led: Ledger,
+    chip: str,
+    freeze_id: str,
+    t_freeze: dt.datetime,
+    chain_dir: Path,
+) -> set[str]:
+    """Workloads that manifests of `chip` stamped before `t_freeze` named as calibration points."""
+    out: set[str] = set()
+    for m in earlier_manifests(led, chip, freeze_id, t_freeze, chain_dir):
+        out |= set(m.calibration_points)
     return out
 
 

@@ -15,7 +15,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from chipcast.calibration import earlier_calibration_points, run_files
+from chipcast.calibration import (
+    earlier_calibration_points,
+    freeze_id_time_problem,
+    run_files,
+)
 from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
 from chipcast.schema import (
     CalibratedFrom,
@@ -111,12 +115,6 @@ def freeze(
             raise FreezeError(
                 f"{p.workload_id} calibrates this freeze; a calibrated prediction for it is not held out"
             )
-    earlier = earlier_calibration_points(led, chip, freeze_id)
-    for p in predictions:
-        if p.held_out and p.workload_id in earlier:
-            raise FreezeError(
-                f"{p.workload_id} was an earlier calibration point; held_out=true is false"
-            )
 
     by_predictor: dict[str, list[Prediction]] = defaultdict(list)
     for p in predictions:
@@ -164,6 +162,20 @@ def freeze(
             t_freeze = tsa_verify(manifest_path, tsr, chain, trust=led.tsa_trust)
         except WitnessError as e:
             raise FreezeError(f"no stamp, no freeze: {e}") from e
+
+        # Checks that need the verified TSA time (review N1): the name must not lie about
+        # the time, and "earlier" is decided by the TSA clock only.
+        problem = freeze_id_time_problem(freeze_id, t_freeze)
+        if problem:
+            raise FreezeError(problem)
+        earlier = earlier_calibration_points(
+            led, chip, freeze_id, t_freeze, led.path(*TSA_CHAIN_DIR.split("/"))
+        )
+        for p in predictions:
+            if p.held_out and p.workload_id in earlier:
+                raise FreezeError(
+                    f"{p.workload_id} was an earlier calibration point; held_out=true is false"
+                )
 
         # Step 3: second witness, not fatal.
         ots_ok = True
