@@ -1,0 +1,454 @@
+"""Record shapes for chipcast v0.1 (v2 section 4.3 plus v3 section 4.3).
+
+Every model rejects unknown fields. `schema.py` is the source of truth: the ledger,
+freeze and settle code build and read records only through these models.
+
+Canonical form: `canonical_json` (sorted keys, no spaces, UTF-8, no NaN). A
+prediction's `pred_id` is the sha256 of the canonical body without `pred_id`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+GENESIS_SHA256 = "0" * 64
+
+PRED_SCHEMA = "chipcast.prediction/v1"
+MEAS_SCHEMA = "chipcast.measurement/v1"
+SETTLE_SCHEMA = "chipcast.settlement/v1"
+MANIFEST_SCHEMA = "chipcast.manifest/v1"
+CARD_SCHEMA = "chipcast.card/v1"
+
+Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+UtcStamp = Annotated[
+    str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+]
+DateStr = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+Klass = Literal["transferable", "feature_gap"]
+Kind = Literal["gemm", "copy", "gemv", "attn_decode", "launch"]
+TransferMode = Literal["zero_shot", "calibrated"]
+InstrMatch = Literal["same", "differs", "unknown"]
+Slice = Literal["in", "out"]
+PredictorTier = Literal["baseline", "candidate", "default", "rough_prior"]
+OrderWitness = Literal["provider", "self"]
+ProviderName = Literal["modal", "runpod", "pc4090"]
+InstrClass = Literal["mma_sync", "wgmma", "tcgen05", "none", "unknown"]
+ChipTier = Literal["T0", "T1", "T2", "T3"]
+SourceStatus = Literal["seed", "adopted", "superseded", "withdrawn"]
+
+
+# ---------------------------------------------------------------- canonical form
+
+
+def canonical_json(obj: Any) -> str:
+    """Sorted keys, compact separators, UTF-8 text, NaN and Infinity refused."""
+    return json.dumps(
+        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
+def canonical_bytes(obj: Any) -> bytes:
+    return canonical_json(obj).encode("utf-8")
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    def dump(self) -> dict[str, Any]:
+        """JSON-ready dict with the on-disk key names (aliases)."""
+        return self.model_dump(by_alias=True, mode="json")
+
+
+# ---------------------------------------------------------------- cards and workloads
+
+
+class CardField(_Strict):
+    """One hardware number with its provenance (v2 S5: every field has a source)."""
+
+    value: float | int | bool | str | None
+    provenance: Literal["spec", "measured", "assumed"]
+    source: str | None = None
+    date: DateStr | None = None
+    verified: bool = False
+
+    @model_validator(mode="after")
+    def _non_null_needs_source(self) -> CardField:
+        if self.value is not None and (not self.source or not self.date):
+            raise ValueError("a non-null card field needs `source` and `date`")
+        return self
+
+
+class PeakTflops(_Strict):
+    """Dense (no sparsity) peak per dtype."""
+
+    bf16: CardField
+    fp8: CardField
+    fp4: CardField
+    int8: CardField
+
+
+class Features(_Strict):
+    tma: CardField
+    wgmma: CardField
+    tcgen05: CardField
+    fp4: CardField
+    nvlink: CardField
+
+
+class Card(_Strict):
+    schema_: Literal["chipcast.card/v1"] = Field(default=CARD_SCHEMA, alias="schema")
+    chip: str
+    name: str
+    arch: str
+    mem_bandwidth_gb_s: CardField
+    peak_tflops: PeakTflops
+    sm_count: CardField
+    l2_mib: CardField
+    boost_clock_mhz: CardField
+    features: Features
+
+    def iter_fields(self) -> list[tuple[str, CardField]]:
+        out: list[tuple[str, CardField]] = [
+            ("mem_bandwidth_gb_s", self.mem_bandwidth_gb_s),
+            ("sm_count", self.sm_count),
+            ("l2_mib", self.l2_mib),
+            ("boost_clock_mhz", self.boost_clock_mhz),
+        ]
+        out += [
+            (f"peak_tflops.{k}", getattr(self.peak_tflops, k))
+            for k in PeakTflops.model_fields
+        ]
+        out += [
+            (f"features.{k}", getattr(self.features, k)) for k in Features.model_fields
+        ]
+        return out
+
+
+class Workload(_Strict):
+    workload_id: str
+    suite: str
+    kind: Kind
+    klass: Klass = Field(alias="class")
+    dtype: str | None = None
+    params: dict[str, int | float | str] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------- prediction
+
+
+class Metric(_Strict):
+    name: str
+    better: Literal["lower", "higher"]
+
+
+class PredictorRef(_Strict):
+    name: str
+    version: str
+    tier: PredictorTier
+
+    @model_validator(mode="after")
+    def _rough_prior_never_default(self) -> PredictorRef:
+        # v3 section 4.1: eff_transfer is a rough prior and may never be promoted.
+        if self.name == "eff_transfer" and self.tier != "rough_prior":
+            raise ValueError("eff_transfer must carry tier rough_prior (never default)")
+        return self
+
+
+class PredictionInputs(_Strict):
+    src_card: str
+    dst_card: str
+    history_cutoff_utc: UtcStamp
+    # target instruction class the predictor expects (used by settle to compare with
+    # the observed kernel class, v3 S6 check 1). Not in the plan text; see report.
+    expected_instr_class: InstrClass | None = None
+
+
+class Prediction(_Strict):
+    schema_: Literal["chipcast.prediction/v1"] = Field(
+        default=PRED_SCHEMA, alias="schema"
+    )
+    pred_id: Sha256Hex
+    suite: str
+    workload_id: str
+    klass: Klass = Field(alias="class")
+    kind: Kind
+    metric: Metric
+    chip: str
+    predictor: PredictorRef
+    transfer_mode: TransferMode
+    held_out: bool
+    inputs: PredictionInputs
+    point: float
+    low: float
+    high: float
+    interval: float = Field(gt=0, lt=1)
+    author: Literal["tool", "owner"]
+    created_utc: UtcStamp
+    instr_match: InstrMatch
+    slice: Slice
+    precondition_reasons: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _rules(self, info: ValidationInfo) -> Prediction:
+        if not (self.low <= self.point <= self.high):
+            raise ValueError("need low <= point <= high")
+        if self.point <= 0:
+            raise ValueError("point must be positive")
+        if self.slice == "out" and not self.precondition_reasons:
+            raise ValueError("slice=out needs at least one precondition reason")
+        if self.slice == "in" and self.precondition_reasons:
+            raise ValueError("slice=in must have no failed precondition reasons")
+        if self.slice == "in" and self.instr_match != "same":
+            raise ValueError("slice=in needs instr_match=same (check 1 of the slice)")
+        if self.predictor.name == "eff_transfer" and self.slice != "in":
+            raise ValueError(
+                "eff_transfer abstains outside the slice; it cannot write a record"
+            )
+        skip = (info.context or {}).get("skip_id_check")
+        if not skip and self.pred_id != self.compute_id():
+            raise ValueError("pred_id does not match the canonical body")
+        return self
+
+    def compute_id(self) -> str:
+        body = self.dump()
+        body.pop("pred_id")
+        return sha256_hex(canonical_bytes(body))
+
+
+def make_prediction(data: dict[str, Any]) -> Prediction:
+    """Validate `data` (any key spelling) and fill `pred_id`."""
+    data = {k: v for k, v in data.items() if k != "pred_id"}
+    data["pred_id"] = GENESIS_SHA256
+    p = Prediction.model_validate(data, context={"skip_id_check": True})
+    return p.model_copy(update={"pred_id": p.compute_id()})
+
+
+# ---------------------------------------------------------------- measurement
+
+
+class EnvInfo(_Strict):
+    gpu_name: str
+    driver: str
+    cuda: str
+    torch: str
+    cublas: str
+    sm_clock_mhz: int
+    mem_clock_mhz: int
+    power_limit_w: float
+    temp_c: float
+    throttle_reasons: str
+    clocks_locked: bool
+    ncu_available: bool
+
+
+class Kernel(_Strict):
+    name: str
+    grid: Annotated[list[int], Field(min_length=3, max_length=3)]
+    block: Annotated[list[int], Field(min_length=3, max_length=3)]
+    instr_class: InstrClass
+
+
+class ProviderJob(_Strict):
+    provider: ProviderName
+    job_id: str
+    api: str
+
+
+class Measurement(_Strict):
+    schema_: Literal["chipcast.measurement/v1"] = Field(
+        default=MEAS_SCHEMA, alias="schema"
+    )
+    run_id: str
+    chip: str
+    provider: ProviderName
+    workload_id: str
+    value: float
+    iqr: Annotated[list[float], Field(min_length=2, max_length=2)]
+    iters: int
+    warmup: int
+    freeze_id: str
+    freeze_sha: str
+    start_utc_self: UtcStamp  # informational only (v3 section 4.1)
+    end_utc: UtcStamp
+    env: EnvInfo
+    anomaly: str | None = None
+    provider_job: ProviderJob
+    kernels: list[Kernel] = Field(default_factory=list)
+    order_witness: OrderWitness
+
+    @model_validator(mode="after")
+    def _rules(self) -> Measurement:
+        if self.provider != self.provider_job.provider:
+            raise ValueError("provider and provider_job.provider differ")
+        if self.provider == "pc4090" and self.order_witness != "self":
+            raise ValueError("pc4090 records are order_witness=self")
+        if self.value <= 0:
+            raise ValueError("value must be positive")
+        return self
+
+
+# ---------------------------------------------------------------- manifest
+
+
+class ManifestFile(_Strict):
+    path: str
+    sha256: Sha256Hex
+
+
+class Manifest(_Strict):
+    schema_: Literal["chipcast.manifest/v1"] = Field(
+        default=MANIFEST_SCHEMA, alias="schema"
+    )
+    freeze_id: str
+    files: list[ManifestFile]
+    pred_ids: list[Sha256Hex]
+    calibration_points: list[str]
+    prev_manifest_sha256: Sha256Hex
+    git_parent: str
+
+    @field_validator("freeze_id")
+    @classmethod
+    def _freeze_id_shape(cls, v: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.\d{8}T\d{6}", v):
+            raise ValueError("freeze_id must be <suite>.<chip>.<yyyymmddThhmmss>")
+        return v
+
+
+# ---------------------------------------------------------------- settlement
+
+
+class CheckResult(_Strict):
+    name: str
+    ok: bool
+    detail: str
+
+
+class MeasurementRef(_Strict):
+    run_id: str
+    chip: str
+    workload_id: str
+
+
+class Settlement(_Strict):
+    schema_: Literal["chipcast.settlement/v1"] = Field(
+        default=SETTLE_SCHEMA, alias="schema"
+    )
+    pred_id: Sha256Hex
+    freeze_id: str
+    measurement: MeasurementRef
+    checks: list[CheckResult]
+    ok: bool  # "valid record", never "accurate prediction"
+    signed_pct_error: float
+    abs_pct_error: float
+    in_interval: bool
+    held_out: bool
+    tier: ChipTier
+    t_freeze_tsa: UtcStamp | None
+    t_start_provider: UtcStamp | None
+    t_end_tsa: UtcStamp | None
+    order_witness: OrderWitness
+    instr_match_observed: InstrMatch
+    slice: Slice
+    precondition_violated: bool = False
+    prev_sha256: Sha256Hex
+    sha256: Sha256Hex
+
+
+# ---------------------------------------------------------------- sources.jsonl row
+
+SOURCE_ID_RE = re.compile(
+    r"^(arxiv:(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})"
+    r"|gh:[^/\s]+/[^/\s]+(/[^\s]+)?"
+    r"|doi:10\.\S+"
+    r"|x:\d+"
+    r"|url:[0-9a-f]{12})$"
+)
+
+
+class SourceRow(_Strict):
+    """One line of `research/sources.jsonl`. Field order here IS the key order on disk."""
+
+    id: str
+    score: int = Field(ge=0, le=100)
+    summary: str
+    year: int = Field(ge=1990, le=2100)
+    label: str
+    language: str
+    link: str
+    status: SourceStatus
+    added_date: DateStr
+    source_run: str
+
+    @field_validator("id")
+    @classmethod
+    def _id_shape(cls, v: str) -> str:
+        if not SOURCE_ID_RE.match(v):
+            raise ValueError(f"id {v!r} is not a dedupe key")
+        return v
+
+    @field_validator("link")
+    @classmethod
+    def _link_shape(cls, v: str) -> str:
+        if not re.match(r"^https?://\S+$", v):
+            raise ValueError("link must be an http(s) URL without spaces")
+        return v
+
+    def to_line(self) -> str:
+        """Canonical line: fixed key order, compact, ensure_ascii=False, no newline."""
+        return json.dumps(
+            self.model_dump(mode="json"),
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+
+    @classmethod
+    def from_line(cls, line: str) -> SourceRow:
+        """Parse one line. Refuses a line that is not byte-identical to its canonical form."""
+        if "\n" in line or "\r" in line:
+            raise ValueError("a source line must not contain a line break")
+        row = cls.model_validate(json.loads(line))
+        if row.to_line() != line:
+            raise ValueError(
+                "source line is not in canonical form (key order, spacing, escapes)"
+            )
+        return row
+
+
+def parse_sources_text(text: str) -> list[SourceRow]:
+    """Whole `sources.jsonl`: LF only, one canonical row per line, final LF."""
+    if "\r" in text:
+        raise ValueError("sources.jsonl must use LF line endings")
+    if text and not text.endswith("\n"):
+        raise ValueError("sources.jsonl must end with a newline")
+    return [SourceRow.from_line(line) for line in text.split("\n")[:-1]] if text else []
+
+
+def render_sources(rows: list[SourceRow]) -> str:
+    return "".join(r.to_line() + "\n" for r in rows)
+
+
+def resolve_sources(rows: list[SourceRow]) -> dict[str, SourceRow]:
+    """Event-style file: the last line per id wins (v3 section 4.3)."""
+    out: dict[str, SourceRow] = {}
+    for r in rows:
+        out[r.id] = r
+    return out
