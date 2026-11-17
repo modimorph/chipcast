@@ -4,10 +4,16 @@
 UPSTREAMS.md (enforced since S12 created the file; the skip branch below only covers a tree that
 has no UPSTREAMS.md at all, and `UPSTREAMS.md` is append-only, so it cannot be deleted later):
 - every dependency in `pyproject.toml` (runtime and dev groups) has a row;
-- every "Adapted from <name>[@<commit>]" header in a tracked source file has a row, and NOTICE
-  names it;
-- every row's license is in the allowlist (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause). Rows with
-  role `idea-only` need none. LGPL `ots` (opentimestamps-client) may appear only with role `tool`;
+- UPSTREAMS.md is event-style like sources.jsonl: a later row with the same Name replaces the
+  earlier one. Every rule below reads the last row per name (18 Nov 2026, S12 review P1-2);
+- a table row with the wrong cell count, an empty Name/Role/Pinned/License cell, or a table line
+  outside a recognized table is an error (P2-2);
+- every "Adapted from <name>@<commit>" header in a tracked source file matches exactly one row by
+  exact name; that row has role `adapted code`, an allowlisted license, and a pinned cell that
+  holds the header's commit (one is a prefix of the other, at least 7 hex chars); NOTICE names it (P1-1);
+- every row's license is in the allowlist (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause). Only rows
+  whose role STARTS with `idea-only` need none. The LGPL `opentimestamps-client` row (exact name,
+  license LGPL-3.0-or-later) may appear only with role `tool`; no other row is exempt (P2-1);
 - `opentimestamps*` is never a dependency in `pyproject.toml`.
 
 research/sources.jsonl (passes while the file is absent or empty; S14 fills it):
@@ -33,7 +39,7 @@ from _common import Ctx, run_main, tracked_files
 from chipcast.schema import parse_sources_text
 
 ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"}
-ADAPTED = re.compile(r"Adapted from\s+([^\s@]+)(?:@([0-9a-f]{7,40}))?")
+ADAPTED = re.compile(r"Adapted from\s+([^\s@]+)(?:@([0-9a-f]{7,64}))?")
 SOURCE_SUFFIXES = (".py", ".sh", ".ps1", ".yaml", ".yml", ".toml")
 SOURCE_DIRS = ("src/", "runners/", "bench/", "scripts/", "gates/")
 # This file quotes the phrase "Adapted from" in its docstring, regex and messages. It adapts nothing.
@@ -48,11 +54,16 @@ def dist_name(s: str) -> str:
     return s.lower().replace("_", "-")
 
 
-def parse_table(text: str) -> list[dict[str, str]]:
-    """Rows of every markdown table whose header starts with `Name` and has `Role`, `License`."""
+def parse_table_checked(text: str) -> tuple[list[dict[str, str]], list[str]]:
+    """Rows of every markdown table whose header starts with `Name` and has `License`, plus errors.
+
+    Errors: a row whose cell count differs from the header, and a `|` line outside a recognized
+    table (a blank line ends a table, so rows appended after one would otherwise be ignored).
+    """
     rows: list[dict[str, str]] = []
+    errors: list[str] = []
     header: list[str] | None = None
-    for line in text.splitlines():
+    for no, line in enumerate(text.splitlines(), start=1):
         if not line.startswith("|"):
             header = None
             continue
@@ -64,12 +75,32 @@ def parse_table(text: str) -> list[dict[str, str]]:
                 and any(c.lower().startswith("license") for c in cells)
             ):
                 header = [c.lower() for c in cells]
+            else:
+                errors.append(
+                    f"UPSTREAMS.md line {no}: a table row outside a recognized table"
+                )
             continue
-        if all(re.fullmatch(r":?-{3,}:?", c) for c in cells if c):
+        if any(cells) and all(re.fullmatch(r":?-{3,}:?", c) for c in cells if c):
             continue
-        if len(cells) == len(header):
-            rows.append(dict(zip(header, cells, strict=True)))
-    return rows
+        if len(cells) != len(header):
+            errors.append(
+                f"UPSTREAMS.md line {no}: {len(cells)} cells, the header has {len(header)}"
+            )
+            continue
+        rows.append(dict(zip(header, cells, strict=True)))
+    return rows, errors
+
+
+def parse_table(text: str) -> list[dict[str, str]]:
+    return parse_table_checked(text)[0]
+
+
+def effective_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Event-style: the last row per normalized name wins; order of first appearance is kept."""
+    last: dict[str, dict[str, str]] = {}
+    for r in rows:
+        last[norm_name(col(r, "name"))] = r
+    return list(last.values())
 
 
 def col(row: dict[str, str], prefix: str) -> str:
@@ -95,18 +126,44 @@ def runtime_dependencies(pyproject_text: str) -> set[str]:
     }
 
 
+OTS_NAME = "opentimestamps-client"
+OTS_LICENSE = "LGPL-3.0-or-later"
+REQUIRED_CELLS = ("name", "role", "pinned", "license")
+
+
+def license_tokens(lic: str) -> list[str]:
+    return [t.strip() for t in re.split(r"[/,;]| OR | AND ", lic) if t.strip()]
+
+
+def license_ok(lic: str) -> bool:
+    tokens = license_tokens(lic)
+    return bool(tokens) and all(t in ALLOWED_LICENSES for t in tokens)
+
+
+def is_idea_only(role: str) -> bool:
+    return re.match(r"\W*idea[- ]only\b", role.lower()) is not None
+
+
+def is_ots(name: str) -> bool:
+    return re.sub(r"\s*\(.*\)\s*$", "", name).strip().lower() == OTS_NAME
+
+
 def upstream_problems(
     upstreams: str,
     notice: str,
     pyproject_text: str,
     headers: list[tuple[str, str, str | None]],
 ) -> list[str]:
-    out: list[str] = []
-    rows = parse_table(upstreams)
-    if not rows:
-        return [
+    all_rows, out = parse_table_checked(upstreams)
+    if not all_rows:
+        return out + [
             "UPSTREAMS.md: no table with the columns Name | Role | ... | License found"
         ]
+    rows = effective_rows(all_rows)
+    for r in rows:
+        for key in REQUIRED_CELLS:
+            if not col(r, key):
+                out.append(f"{col(r, 'name') or '(no name)'}: empty {key} cell")
     name_tokens = [
         {dist_name(t) for t in re.findall(r"[A-Za-z0-9_.\-]+", col(r, "name"))}
         for r in rows
@@ -116,30 +173,50 @@ def upstream_problems(
             out.append(f"UPSTREAMS.md has no row for dependency {dep!r}")
     notice_n = norm_name(notice)
     for path, name, commit in headers:
+        n = norm_name(name)
         if not commit:
             out.append(f"{path}: 'Adapted from {name}' names no commit")
-        n = norm_name(name)
-        if not any(
-            n in norm_name(col(r, "name")) or norm_name(col(r, "name")) in n
-            for r in rows
-        ):
-            out.append(f"{path}: 'Adapted from {name}' has no UPSTREAMS.md row")
         if n not in notice_n:
             out.append(f"{path}: 'Adapted from {name}' is not named in NOTICE")
-    for r in rows:
-        name, role, lic = col(r, "name"), col(r, "role").lower(), col(r, "license")
-        if "idea-only" in role or "idea only" in role:
+        hits = [r for r in rows if norm_name(col(r, "name")) == n]
+        if len(hits) != 1:
+            why = "has no UPSTREAMS.md row" if not hits else f"matches {len(hits)} rows"
+            out.append(
+                f"{path}: 'Adapted from {name}' {why} (needs exactly one row with that name)"
+            )
             continue
-        is_ots = "opentimestamps" in name.lower() or re.search(r"\bots\b", name.lower())
-        if is_ots:
-            if not re.match(r"\W*tool\b", role):
+        row = hits[0]
+        if not re.match(r"\W*adapted code\b", col(row, "role").lower()):
+            out.append(
+                f"{path}: 'Adapted from {name}' needs role 'adapted code', the row says "
+                f"{col(row, 'role')!r}"
+            )
+        if not license_ok(col(row, "license")):
+            out.append(
+                f"{path}: 'Adapted from {name}': license {col(row, 'license')!r} is not in "
+                f"the allowlist {sorted(ALLOWED_LICENSES)}"
+            )
+        if commit:
+            pins = re.findall(r"\b[0-9a-f]{7,64}\b", col(row, "pinned"))
+            # same commit: one hex string is a prefix of the other (both at least 7 chars)
+            if not any(p.startswith(commit) or commit.startswith(p) for p in pins):
+                out.append(
+                    f"{path}: 'Adapted from {name}@{commit}' differs from the pinned ref "
+                    f"{col(row, 'pinned')!r}"
+                )
+    for r in rows:
+        name, role, lic = col(r, "name"), col(r, "role"), col(r, "license")
+        if is_ots(name):
+            if not re.match(r"\W*tool\b", role.lower()):
                 out.append(
                     f"{name}: LGPL ots may appear only with role 'tool', not {role!r}"
                 )
+            if lic != OTS_LICENSE:
+                out.append(f"{name}: license must be {OTS_LICENSE!r}, not {lic!r}")
             continue
-        tokens = [t.strip() for t in re.split(r"[/,;]| OR | AND ", lic) if t.strip()]
-        bad = [t for t in tokens if t not in ALLOWED_LICENSES]
-        if not tokens or bad:
+        if is_idea_only(role):
+            continue
+        if not license_ok(lic):
             out.append(
                 f"{name}: license {lic!r} is not in the allowlist {sorted(ALLOWED_LICENSES)}"
             )

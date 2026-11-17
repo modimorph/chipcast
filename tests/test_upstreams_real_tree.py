@@ -18,16 +18,15 @@ def rows() -> list[dict[str, str]]:
 
 
 def row_for(name: str) -> dict[str, str]:
+    # UPSTREAMS.md is event-style (18 Nov 2026): the LAST row per name is the current one.
     hits = [
         r
         for r in rows()
         if check_sources.norm_name(check_sources.col(r, "name"))
         == check_sources.norm_name(name)
     ]
-    assert len(hits) == 1, (
-        f"expected one UPSTREAMS.md row for {name}, found {len(hits)}"
-    )
-    return hits[0]
+    assert hits, f"no UPSTREAMS.md row for {name}"
+    return hits[-1]
 
 
 def test_upstreams_and_notice_exist_in_the_tree():
