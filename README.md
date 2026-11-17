@@ -1,8 +1,121 @@
 # chipcast
 
-Predicted-vs-measured platform for AI chips. Private until the v0.1 go decision.
+[![gate](https://github.com/modimorph/chipcast/actions/workflows/gate.yml/badge.svg?branch=main)](https://github.com/modimorph/chipcast/actions/workflows/gate.yml)
 
-Status: scaffold (S1). The design is in `SIM-PLATFORM-PLAN-V3.md` (kept outside this repo).
-Decisions and answers: `DECISIONS.md`. Agent rules: `CLAUDE.md`.
+chipcast is a predicted-vs-measured platform for AI chips. It writes a prediction for an LLM-inference workload on a chip, stamps it with a clock the author does not control, measures the same workload on the real chip, and scores the error with intervals. The goal is an open record of how wrong performance models are on chips their authors did not tune for.
 
-Run the gate: `make gate`.
+**Status:** pre-0.1.0, private repository (`modimorph/chipcast`). One chip has been measured: the RTX 4090. No rented chip has been measured yet, so chipcast has no accuracy claim about any target chip. See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["predict<br/>cards + suite + predictor"] --> B["freeze<br/>manifest + RFC 3161 + OpenTimestamps<br/>push to the ledger branch"]
+  B --> C["measure<br/>RTX 4090 or a rented chip<br/>the runner checks the freeze first"]
+  C --> D["settle<br/>hashes, stamps, order,<br/>held-out status"]
+  D --> E["score<br/>n, 95% interval,<br/>INSUFFICIENT rule"]
+  E -. "calibrates the next freeze only" .-> A
+```
+
+1. **Predict.** A predictor reads a hardware card (`cards/`) and a suite (`suites/`). It writes a point estimate and an 80% interval per workload, or it abstains and says why.
+2. **Freeze.** The predictions go into a manifest. The manifest gets an RFC 3161 token and an OpenTimestamps proof, then goes to the `ledger` branch.
+3. **Measure.** A runner refuses to start unless the freeze token verifies and the manifest is on `origin/ledger`. It times each workload with CUDA events.
+4. **Settle.** `settle` checks hashes, stamps, order in time and held-out status. It writes one settlement per prediction.
+5. **Score.** `report` computes error per cell with n and a 95% interval. A cell with too little data prints `INSUFFICIENT`.
+
+More diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quick start
+
+Needs `uv`, `git` and Python 3.12 (uv fetches it). `make gate` also needs `gitleaks` 8.30.1 on `PATH`. Access to the private repository is required to clone it.
+
+```bash
+git clone https://github.com/modimorph/chipcast.git && cd chipcast
+uv sync --frozen
+uv run --frozen chipcast card lint                         # 5 of 5 cards pass
+uv run --frozen chipcast predict --chip rtx4090            # dry run, writes nothing
+uv run --frozen python bench/run_suite.py --dry-run | wc -l  # 56 workloads, no GPU, no torch
+uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm  # plan only, no Modal call
+make gate                                                  # ruff, pytest, 7 gates; about 3 minutes
+```
+
+Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`) call the sigstore timestamp service and push to `origin/ledger`. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run them.
+
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| `src/chipcast/` | The library and the `chipcast` command: schema, witness, ledger, freeze, settle, score, report, spend, predictors |
+| `bench/` | The bench kit. Same code on every chip. Needs torch and a GPU for a real run |
+| `runners/` | `pc4090.sh` (own RTX 4090 over SSH and WSL) and `modal_app.py` (rented chips on Modal) |
+| `gates/` | The checks that `make gate` and CI run. `protected_paths.txt` lists the files a commit may not change |
+| `cards/` | One hardware card per chip, with a source and a date on every number |
+| `suites/` | Suite v0: 56 workloads, generated from `src/chipcast/workloads.py` |
+| `config/` | `chips.yaml` (chip to provider, arch, price) and `budget.yaml` (spend caps) |
+| `research/` | `sources.jsonl` (150 scored sources, append-only), `SOURCES.view.md` (generated), `archive/` |
+| `scripts/` | `convert_sources.py`, `render_sources_view.py`, `commit-msg.sh` |
+| `docs/` | The documents listed at the end of this file |
+| `tests/` | The test suite. Add new files; never edit an existing test |
+| `.github/` | Workflows: `gate`, `acceptance`, `approval`, `ledger`, `release` |
+| `UPSTREAMS.md`, `NOTICE` | Every upstream project we use, adapt or read, with license and pinned ref |
+| `DECISIONS.md` | Dated decisions, probe results, bugs found and how they were fixed |
+| `.claude/`, `CLAUDE.md` | Tool configuration and the commit-time guard hook. Rules for automated tooling live in `CLAUDE.md` only |
+| `runs/`, `.ledger/` | Git-ignored. Raw bench output of a run, and the local worktree of the `ledger` branch |
+
+## Branches
+
+| Branch | Holds | How it changes |
+|---|---|---|
+| `main` | Code, config, cards, gates, research, docs | Build phase: the maintainer pushes straight to `main` until the tag `v0.1.0` exists. After that: issue, pull request, approval, merge, version tag |
+| `ledger` | `ledger/**` (predictions, manifests, stamps, measurements, settlements) and `reports/**`. It has no history in common with `main` | Only the `chipcast` commands append to it, with fast-forward pushes. Nobody edits it by hand. Force-push and deletion are forbidden by rule |
+
+GitHub branch protection is not available on this private repository (HTTP 403 on 17 Nov 2026). The rules above are enforced by gates, workflows and a local hook, not by the platform.
+
+## Integrity model
+
+- The clock is outside the author's control. Each freeze manifest gets an RFC 3161 token from `timestamp.sigstore.dev` (required) and an OpenTimestamps proof (a second witness, anchored in Bitcoin after some hours).
+- A stamp proves only that the manifest bytes existed by time T. It does not prove that the run used those values. It does not prove that no other prediction was stamped privately and dropped. It does not prove that the author never measured that chip in an earlier, unlogged rental.
+- For a rented chip, the start time comes from the provider's server-side job record, stored raw and stamped. The own RTX 4090 has no outside witness: its records say `order_witness: self`, belong to tier T0, and are calibration data.
+- The reports say "frozen before this run", never "blind to the chip". Git history is bookkeeping, not proof of time.
+- Every freeze must be settled or reported as unsettled, so nobody drops a freeze silently.
+
+## Current results
+
+Rule: no accuracy number appears here unless the ledger produced it. Upstream papers' numbers are labeled "self-reported" in `UPSTREAMS.md` and never shown here.
+
+**Headline: none.** No target chip (H100, H200, B200, B300) has been measured. No tier T1 or T2 cell exists.
+
+The only settled data is the first RTX 4090 loop: freeze `v0.rtx4090.20261117T214513`, run `rtx4090-20261118a`, 55 predictions, 55 settled, all `ok`. Predictor: `spec_roofline`, a datasheet roofline with no measurement input. The table is copied by hand from `reports/v0.1-rtx4090.md` on the `ledger` branch (commit `cff43cb`). It is **calibration data for tier T0, never a headline**. The 4090 is the machine that produced the measurements, and its order witness is `self`.
+
+| Cell (T0, zero_shot, transferable) | n | families | MdAPE [95% interval] | P90 |
+|---|---|---|---|---|
+| all kinds, `instr_match` same | 44 | 13 | 11.5% [9.0%, 16.3%] | 63.6% |
+| gemm | 41 | 12 | 13.5% [10.6%, 16.5%] | 64.5% |
+| copy | 3 | 1 | INSUFFICIENT (n=3, families=1), do not trust | |
+| all kinds, `instr_match` unknown | 11 | 7 | INSUFFICIENT (n=11, families=7), do not trust | |
+
+- **INSUFFICIENT rule:** a cell with n < 30 records or fewer than 5 workload families prints `INSUFFICIENT (n=..., families=...), do not trust`. It never prints a bare percentage. It never enters this README or a go-bar check.
+- The intervals are over workloads on one chip. They are not intervals over chips.
+- The full report has 6 cells. 4 are INSUFFICIENT and 2 are not. The table above shows 4 of the 6. Read the full report on the `ledger` branch: `git show origin/ledger:reports/v0.1-rtx4090.md`.
+- `eff_transfer`, the rough-prior predictor, never appears in a tier table. It has made no in-slice prediction yet.
+
+## Contributing
+
+- Build phase: the maintainer commits straight to `main`. There are no issues or pull requests yet.
+- After `v0.1.0`: open an issue, open a draft pull request, wait for CI (`gate`, `acceptance`), get an independent review, then the maintainer approves with a comment `/approve <head sha>` and merges. The flow is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Run `make gate` before every commit. Never edit an existing test and never weaken a gate. Files listed in `gates/protected_paths.txt` change only through a reviewed change.
+- Today `gates/check_attribution.py` accepts only the maintainer identity `modimorph` as author and committer. Opening the repository to other authors needs a change to that gate. This is an open item in [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+- How to add a card, a workload, a predictor or a source row: [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md).
+
+## License
+
+Apache-2.0. See `LICENSE`. Upstream copyright notices are in `NOTICE`. Licenses and pinned refs of every upstream are in `UPSTREAMS.md`.
+
+## Documents
+
+- [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md): every tool, step by step, with troubleshooting
+- [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md): the repository against the plan, the go/no-go bar and the risks
+- [docs/IDEAS.md](docs/IDEAS.md): what can be built next, and what the evidence says
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams of the data flow, branches, trust chain and pull request flow
+- [docs/upstream-reading.md](docs/upstream-reading.md): notes on the upstream code we read
+- [DECISIONS.md](DECISIONS.md): the decision log

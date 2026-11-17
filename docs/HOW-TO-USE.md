@@ -1,0 +1,540 @@
+# How to use chipcast
+
+Step-by-step use of every tool in the repository. Each step has a purpose, the exact command, the output shape to expect and what a failure looks like.
+
+**Run status labels.** Every command block ends with one label.
+- `ran (repo)`: run in the repository on 18 Nov 2026. The output shape below is real.
+- `ran (sandbox)`: run in a throwaway clone whose `origin` was a local bare repository. The real sigstore service and the real OpenTimestamps calendars were used. The real `ledger` branch was not touched. Numbers in sandbox output are not results.
+- `not run`: not run here. The reason follows the label (needs a GPU, needs Modal, needs the PC).
+
+**Terms.** *Freeze*: write predictions, stamp them, push them to the `ledger` branch. *Manifest*: the file that lists the frozen prediction files and their hashes. *TSA*: the RFC 3161 timestamp authority at `timestamp.sigstore.dev`. *OTS*: OpenTimestamps, a second witness anchored in Bitcoin. *Settle*: compare a measurement with its frozen prediction and run six checks. *Held out*: the chip and workload were not measured before the freeze. *Tier*: T0 own machine, T1 Hopper, T2 Blackwell. *Cell*: one row of a report table.
+
+Run every command from the repository root. The `chipcast` command reads `cards/` and `suites/` from the current directory.
+
+## Contents
+1. [Before you start](#1-before-you-start)
+2. [The `chipcast` command](#2-the-chipcast-command)
+3. [A full loop on the own RTX 4090](#3-a-full-loop-on-the-own-rtx-4090)
+4. [Bench kit](#4-bench-kit)
+5. [Runners](#5-runners)
+6. [Witness: TSA and OpenTimestamps](#6-witness-tsa-and-opentimestamps)
+7. [Spend and the 4090-first rule](#7-spend-and-the-4090-first-rule)
+8. [Gates](#8-gates)
+9. [CI workflows](#9-ci-workflows)
+10. [Hooks](#10-hooks)
+11. [Source scripts](#11-source-scripts)
+12. [How to add things](#12-how-to-add-things)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Known broken or rough](#14-known-broken-or-rough)
+
+## 1. Before you start
+
+| Tool | Version | Needed for | Check |
+|---|---|---|---|
+| `uv` | 0.11.16 | everything | `uv --version` |
+| Python | 3.12 | everything (uv fetches it) | `cat .python-version` |
+| `git` | any recent | everything | `git --version` |
+| `gitleaks` | exactly 8.30.1 | `make gate`, the secret gate, the pre-commit hook | `gitleaks version` |
+| `ots` (opentimestamps-client) | 0.8.0 | the OTS stamp in `freeze` and `store-run`; if it fails, the stamp is skipped and `ots_ok=False` is printed | `ots --version` |
+| `modal` client | 1.6.2 | a real Modal launch and the provider-time read in `settle` | `modal --version` |
+| `ssh` alias `pc`, WSL Ubuntu-24.04 with a torch 2.14.1 venv | maintainer's setup | `runners/pc4090.sh` | not checkable by others |
+| `gh` | any recent | reading CI runs | `gh --version` |
+
+`gitleaks` is a binary. Download v8.30.1 from the gitleaks releases page and check it against the release's checksums file. `ots` installs with `uv tool install opentimestamps-client==0.8.0`. `modal` is not a project dependency.
+
+```bash
+gitleaks version        # 8.30.1
+ots --version           # v0.8.0
+modal --version         # modal client version: 1.6.2
+uv sync --frozen        # Checked 27 packages in 7ms
+```
+Run status: ran (repo).
+
+Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (made by `modal token new`) and CI secrets. Never put one in a tracked file. The secret gate fails the commit if you do.
+
+## 2. The `chipcast` command
+
+`uv run --frozen chipcast --help` lists six commands. `python -m chipcast.cli ...` does the same.
+
+```bash
+uv run --frozen chipcast --help
+```
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,report} ...` and one help line per command.
+Run status: ran (repo).
+
+### 2.1 `card lint`
+Purpose: check every hardware card against the schema. Rules: the file name equals `chip`; every non-null field has a source and a real past date; a `spec` source is an http(s) URL; null fields carry no source; numbers are positive.
+
+```bash
+uv run --frozen chipcast card lint                # all of cards/*.yaml
+uv run --frozen chipcast card lint cards/rtx4090.yaml
+```
+Expected output:
+```
+OK   cards/b200.yaml (10 sourced fields, 3 null)
+...
+5 of 5 cards pass
+```
+Exit code 0. A failure prints `FAIL cards/x.yaml` and one `  - field: problem` line per problem, then `N of M cards pass`, exit code 1.
+Run status: ran (repo).
+
+### 2.2 `predict` (dry run)
+Purpose: count what `freeze` would predict. Writes nothing.
+
+```bash
+uv run --frozen chipcast predict --chip rtx4090
+```
+Expected:
+```
+55 predictions, 1 abstentions (nothing written)
+  abstain spec_roofline launch.empty: launch has no FLOPs and no bytes; a roofline does not apply
+```
+Options: `--suite` (default `v0`), `--predictors` (default `spec_roofline`), `--version` (label for the dry run). Today only `spec_roofline` can predict: `eff_transfer` and `wave_scaling` need a source measurement on another chip and exit 1 with `predict: eff_transfer needs a source measurement on another chip; only spec_roofline can predict the first 4090 loop`. An unknown `--chip` prints a Python traceback ending in `FileNotFoundError ... cards/<chip>.yaml` (see section 14).
+Run status: ran (repo).
+
+### 2.3 `freeze`
+Purpose: predict, stamp and push. This is the step that fixes your predictions in time.
+
+```bash
+uv run --frozen chipcast freeze --chip rtx4090
+```
+Expected, one line:
+```
+freeze_id=v0.rtx4090.20261117T221743 predictions=55 abstentions=1 tsa_gen_time=2026-11-17T22:17:43Z ots_ok=True ledger_commit=75c0169cec9cc46928e141f1beea1ffaaa2d2388
+```
+Steps inside: write prediction files and manifest; RFC 3161 stamp (fatal on failure: "no stamp, no freeze"); OTS stamp (not fatal); commit and push to `ledger`; then write the stamped abstentions in a second ledger commit. The predictor `version` is the first 12 hex characters of `HEAD`.
+
+Preconditions, each with its real refusal message:
+- The working tree must be clean: `freeze: the working tree is not clean; commit before you freeze`.
+- `HEAD` must be on `origin/main`: `freeze: HEAD e2a8e3b8e6cd is not on origin/main; push before you freeze`.
+- The sigstore service must answer: `freeze: no stamp, no freeze: network error for https://timestamp.sigstore.dev/api/v1/timestamp: ...`. A refused freeze leaves the ledger worktree clean and a retry works.
+
+Never run `freeze` twice to "try it" on the real ledger. Every freeze is permanent and must be settled or reported as unsettled. Use a sandbox clone to practise (section 3).
+Run status: ran (sandbox).
+
+### 2.4 `store-run`
+Purpose: stamp the exact bytes of a measurement file and store it on `ledger`.
+
+```bash
+uv run --frozen chipcast store-run --chip rtx4090 --run-id rtx4090-20261118a --file runs/rtx4090-20261118a/measurements.jsonl
+```
+Expected: `stored run rtx4090-20261118a: tsa_gen_time=2026-11-17T22:17:59Z ots_ok=True`. It stores `<run_id>.jsonl`, `.tsr` and `.ots` under `ledger/measurements/<chip>/` and commits. An empty file, or a failed TSA call, stops with `store-run: ...` and exit 1. A missing `--file` path prints a traceback (section 14).
+Run status: ran (sandbox).
+
+### 2.5 `settle`
+Purpose: score one run against one freeze with six checks.
+
+```bash
+uv run --frozen chipcast settle --freeze-id v0.rtx4090.20261117T221743 --run-id sbx-run-a
+```
+Expected:
+```
+settled 55 records, ok=55, not ok=0
+order_witness: ['self'] tier: ['T0']
+unsettled predictions: 0
+```
+If a check fails, an extra line `failed checks: {'name': count}` appears. The checks are `prediction_hashes`, `manifest_tsa`, `order`, `measurement_tsa`, `workload_env` and `bookkeeping_ancestry`. Settling the same pair again prints `settled 0 records` (already settled; nothing is added). A wrong run id prints `settle: measurement file for run nope not found`, exit 1. A wrong freeze id prints `settle: manifest nofreeze not found`.
+
+For a rented chip, `settle` fetches the provider job record with `modal app list --json`. Run it right after the app stops, because the retention time of a stopped app is not verified.
+Run status: ran (sandbox).
+
+### 2.6 `report`
+Purpose: score the whole ledger and write `reports/<name>.md` and `.json` on `ledger`.
+
+```bash
+uv run --frozen chipcast report --name my-report --title "My report title"
+```
+Expected: `wrote reports/my-report.md ledger_commit=<40 hex>`. Each call writes a new ledger commit, so use a new name. The report starts with the bootstrap line (`2000 resamples, seed 20261117`), then one table per tier, then the rough-prior section. Every cell with n < 30 or fewer than 5 families prints `INSUFFICIENT (n=..., families=...), do not trust` and no number.
+Run status: ran (sandbox).
+
+### 2.7 `card update`
+Purpose: store measured numbers next to the datasheet numbers. It writes into `cards/<chip>.yaml` and does not commit. The spec `value`, `provenance`, `source` and `date` are never changed. The best achieved bandwidth (copy workloads) and dense bf16 and fp8 peaks (square GEMMs) go into each field's `measured` sub-key.
+
+```bash
+uv run --frozen chipcast card update rtx4090 --from runs/rtx4090-20261118a/measurements.jsonl --run-id rtx4090-20261118a --source "ledger/measurements/rtx4090/rtx4090-20261118a.jsonl@bbdc557264aa"
+```
+Expected:
+```
+updated mem_bandwidth_gb_s: spec 1008, measured 918.6 (copy.1GiB)
+updated peak_tflops.bf16: spec 165.2, measured 165.1 (gemm_bf16.8192x8192x8192)
+updated peak_tflops.fp8: spec 330.3, measured 337.0 (gemm_fp8.4096x4096x4096)
+3 fields updated
+```
+Running it again for the same run id prints `0 fields updated`. Options: `--note FIELD=TEXT` (repeatable), `--cards-dir`. Commit the card yourself afterwards, and run `card lint`. The `--source` value names the stored run and the ledger commit.
+Run status: ran (sandbox).
+
+## 3. A full loop on the own RTX 4090
+
+Order matters. A measurement may calibrate only a freeze made after it.
+
+1. Commit and push all code. The tree must be clean and `HEAD` must be on `origin/main`.
+2. `uv run --frozen chipcast freeze --chip rtx4090` and note the `freeze_id`.
+3. Measure (needs the PC and a GPU; runs about 1 minute):
+   ```bash
+   mkdir -p runs && nohup bash runners/pc4090.sh <freeze_id> <run_id> > runs/<run_id>.log 2>&1 &
+   ```
+   Result: `runs/<run_id>/measurements.jsonl` (56 lines) and `runs/<run_id>/notes.log`.
+4. `uv run --frozen chipcast store-run --chip rtx4090 --run-id <run_id> --file runs/<run_id>/measurements.jsonl`
+5. `uv run --frozen chipcast settle --freeze-id <freeze_id> --run-id <run_id>`
+6. `uv run --frozen chipcast report --name <name> --title "<title>"`
+7. Optional: `chipcast card update ...`, then `card lint`, `make gate`, commit.
+
+Steps 2 and 4 to 7 ran in a sandbox clone with a copy of the first real measurement file whose `freeze_id` and `freeze_sha` were relabeled to the sandbox freeze. Step 3 needs the PC.
+Run status: step 3 not run (needs the maintainer's PC and an RTX 4090); the rest ran (sandbox).
+
+To practise safely, make a sandbox: `git clone --bare . /tmp/x/origin.git && git clone /tmp/x/origin.git /tmp/x/work`, set `user.name` and `user.email` in `/tmp/x/work`, then run the loop there. The ledger commits go to the local bare repository.
+Run status: ran (sandbox).
+
+## 4. Bench kit
+
+Purpose: time every workload of suite v0 the same way on every chip. It needs `pyyaml` and, for a real run, torch and a GPU. It does not import `chipcast`.
+
+### 4.1 Dry run (no GPU, no torch)
+```bash
+uv run --frozen python bench/run_suite.py --dry-run | wc -l
+uv run --frozen python bench/run_suite.py --dry-run --only copy.64MiB,launch.empty
+```
+Expected: stderr says `dry run: 56 workloads` (`2` with `--only`). Stdout has one JSON line per workload with `workload_id`, `kind`, `dtype`, `flops`, `bytes` and an empty `kernels` list. `wc -l` prints `56`.
+Run status: ran (repo).
+
+### 4.2 Real run
+```bash
+python bench/run_suite.py --suite suites/v0.yaml --chip rtx4090 --card cards/rtx4090.yaml \
+  --provider pc4090 --run-id R --freeze-id F --freeze-sha S
+```
+Measurement JSONL goes to stdout and notes to stderr. Per workload: 10 warm-up calls and 50 timed calls (CUDA events, one process run), then one untimed profiler pass for the kernel names and launch shapes. Profiler time never enters a timed number.
+
+Missing arguments: `run_suite.py: error: a real run needs: --chip, --card, --provider, --run-id, --freeze-id, --freeze-sha`. On a machine without torch the run stops with `ModuleNotFoundError: No module named 'torch'` (checked on the Mac). Do not install torch on a laptop for this.
+
+Stderr notes:
+- `SKIP {json}`: the workload cannot run on this torch or chip (for example fp8). No measurement line is written. Never fake one.
+- `ENVINFO {json}`: arch list and backend flags.
+- `STOP ...` and exit code 3: the smoke gate failed. The 1 GiB copy reached under 70% of the card bandwidth, or the 8192 bf16 GEMM reached under 50% of the dense peak. That line carries `anomaly`, and `settle` fails `workload_env` for it. Fix the machine (clocks, power limit, another process on the GPU) and measure again under a new freeze.
+Run status: not run (needs a GPU and torch 2.14.1+cu130). The argument error and the torch error were run on the Mac.
+
+## 5. Runners
+
+A runner refuses to start unless the freeze is valid. The shared gate is `chipcast.runner_gate`.
+
+### 5.1 The launch gate
+```bash
+uv run --frozen python -m chipcast.runner_gate check --freeze-id v0.rtx4090.20261117T214513 --chip rtx4090
+```
+Expected: one JSON line with `app_name`, `chip`, `freeze_id`, `freeze_sha`, `manifest_sha256`, `t_freeze_tsa`. Exit 0. It fetches `origin/ledger`, verifies the manifest token offline against the pinned root, and checks that the manifest is on `origin/ledger`.
+Failure: `REFUSED: v0.rtx4090.20990101T000000: manifest or token missing`, exit 2. A freeze of another chip prints `REFUSED: ... is not a freeze of chip ...`.
+Run status: ran (repo).
+
+### 5.2 `runners/pc4090.sh` (own RTX 4090)
+Usage: `runners/pc4090.sh <freeze_id> <run_id> [--dry-run] [-- extra run_suite.py args]`.
+
+Steps: (1) the launch gate; (2) the hotspot guard `net_guard.ps1` on the PC; (3) copy `bench/`, the suite and the card (a few KB) to `C:\cluster\chipcast` on the PC; (4) run `bench/run_suite.py` in WSL; (5) write `runs/<run_id>/measurements.jsonl` and `notes.log`. Nothing is downloaded on the PC or the Mac.
+
+```bash
+bash runners/pc4090.sh v0.rtx4090.20261117T214513 my-dry-run --dry-run
+```
+Expected: `gate ok: {...}`, then three `would ...` lines (hotspot guard and copy; the WSL command; the two output files), exit 0. Nothing is contacted and `runs/my-dry-run` is not created.
+Failures: `gate refused the run`, exit 2; `net guard refused the run`, exit 99 (the phone-hotspot adapter is up or carries the default route; see section 13); exit 97 or 98: the SSH or copy step failed. Windows ends WSL when the last `wsl.exe` exits, so start runs over 10 minutes under `nohup`. The script assumes the maintainer's setup (SSH alias `pc`, adapter names, `~/plan40-sglang`); other members must adapt it.
+Run status: dry run ran (repo); the real run not run (needs the PC and the GPU).
+
+### 5.3 `runners/modal_app.py` (rented chips on Modal)
+Chips with a Modal route in `config/chips.yaml`: `h100_sxm` (`H100!`), `h200`, `b200`. B300 has no route (the pinned torch has no `sm_103`).
+
+```bash
+uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm
+```
+Expected: a JSON plan (GPU string, timeout 1200 s, image pins `torch==2.14.1+cu130`, `pyyaml==6.0.3`, `rfc3161-client==1.0.9`, container checks, the provider-time field) and the line `provider-time field it will read: created_at (...)`. It contacts nothing and costs nothing. `--chip rtx4090` prints `rtx4090 has no Modal route in config/chips.yaml`, exit 2.
+Run status: ran (repo).
+
+Launch, in order (the gates run before any money moves):
+```bash
+uv run python runners/modal_app.py --launch --chip h100_sxm --freeze-id <F> --run-id <R> \
+  --question "<why this chip is needed, at least 20 characters>"
+# add --yes-spend only after you read the estimate
+```
+- Without `--yes-spend`: prints `checks passed: estimate $1.71 for <R> on h100_sxm; app chipcast-<16 hex>` and `not launched: add --yes-spend ...`, exit 0 (ran in a sandbox).
+- No `--freeze-id`: `REFUSED: a launch needs --freeze-id`, exit 2. No question: `REFUSED by the spend gate: 4090 first: ...`, exit 3. A timeout above 1200 s: `REFUSED: timeout 5000 s is outside (0, 1200] s`, exit 2.
+- With `--yes-spend`: appends the run to `ledger/runs.jsonl` and pushes, then imports `modal`, builds the image, runs the function and stores the measurement. The image build and the function body have never run against Modal. The in-container TSA stamp over Modal's network is also untested.
+- Afterwards: run `settle` at once, then close the run with the real bill: `uv run python runners/modal_app.py --close-run <R> --billed-usd <amount from the Modal dashboard>`. An open run counts at its estimate against the $5 cap until you close it.
+- Authenticate Modal with `modal token new`. The token goes to `~/.modal.toml`, never into the repository.
+Run status: refusals and the estimate ran (sandbox); `--launch --yes-spend` against Modal not run (needs Modal and spends money); `--close-run` ran in a sandbox with a run that never launched.
+
+## 6. Witness: TSA and OpenTimestamps
+
+These are internal steps of `freeze` and `store-run`. You rarely call them by hand.
+
+### 6.1 TSA (RFC 3161)
+`freeze` and `store-run` send the sha256 of the file (32 bytes, never the content) to `https://timestamp.sigstore.dev/api/v1/timestamp` and save the token as `<name>.tsr`. The signing chain is archived once per date in `ledger/witness/tsa-chain/sigstore-<date>.crt`. Verification pins the SHA-256 of the sigstore root certificate and the exact leaf subject in `src/chipcast/witness.py`. A chain with no pinned root is refused, and nothing in the ledger can add a trust anchor.
+
+Check that the live service and the pinned trust still work (sends one hash of a test file):
+```bash
+uv run --frozen pytest tests/test_witness_network.py -m network -q
+```
+Expected: `1 passed`. `make gate` skips this test on purpose, because CI must not depend on a third party.
+Run status: ran (repo).
+
+### 6.2 OpenTimestamps
+`ots stamp` runs inside `freeze` and `store-run` and writes `<name>.ots`. The proof is pending for hours until a Bitcoin block confirms it. A failed OTS stamp is logged and prints `ots_ok=False`; it does not stop the freeze in v0.1. Go-bar item 1 needs every headline manifest to carry an upgraded proof before publication.
+
+Inspect and upgrade a proof on a copy (never edit the file on the ledger branch):
+```bash
+git show origin/ledger:ledger/manifests/<freeze_id>.json > /tmp/m.json
+git show origin/ledger:ledger/manifests/<freeze_id>.ots  > /tmp/m.json.ots
+ots info /tmp/m.json.ots       # File sha256 hash: 69cb64f0..., then the calendar tree
+ots upgrade /tmp/m.json.ots    # Pending confirmation in Bitcoin blockchain  (normal for hours)
+```
+Expected today for the first freeze: `Calendar https://alice.btc.calendar.opentimestamps.org: Timestamped by transaction ...; waiting for 6 confirmations`, then `Failed! Timestamp not complete`, exit 1. That is "pending", not an error. The file sha256 printed by `ots info` equals the manifest hash in the `app_name` of the launch gate.
+
+No chipcast command stores an upgraded proof back on the ledger. `witness.ots_upgrade` exists as a library function and nothing calls it (section 14).
+Run status: ran (repo) on copies in a scratch folder; no `ots upgrade` result that is complete has been seen yet.
+
+## 7. Spend and the 4090-first rule
+
+Principle: use the 4090 for everything it can do. Rent a chip only when the question needs that chip. Never rent to use up a budget. Dry runs, bench development, predictor development and smoke tests happen on the 4090 or on the CPU.
+
+`src/chipcast/spend.py` is a library, with no `chipcast spend` command. `runners/modal_app.py --launch` calls it. Caps are in `config/budget.yaml`: per run $15, per day $40, per month $500, alert at 80% of the month, and the v0.1 cap of $5 for all rented providers together. The estimate is `timeout hours x price per hour x 1.3`. For 1200 s on `h100_sxm` at $3.95 that is $1.71.
+
+`check` refuses, in this order: a rented chip with no `question` of at least 20 characters; an estimate over the per-run cap; day or month cap overruns; rented total over the v0.1 cap; spend that reaches 80% of the month cap without an explicit yes. Only provider `pc4090` is free. Any other provider string counts as rented.
+
+Try the gate without spending (reads the ledger worktree, writes nothing):
+```bash
+uv run --frozen python - <<'EOF'
+import datetime as dt
+from pathlib import Path
+from chipcast.ledger import Ledger
+from chipcast.runner_gate import load_routes
+from chipcast.spend import RunRequest, SpendRefused, check, load_budget
+led = Ledger.open(Path("."))
+routes = load_routes(Path("config/chips.yaml")); b = load_budget(Path("config/budget.yaml"))
+now = dt.datetime.now(dt.UTC)
+for q in (None, "settle freeze X on H100 because the 4090 cannot run wgmma kernels"):
+    try:
+        print("OK estimate $%.2f" % check(led, RunRequest("r1", "f1", "h100_sxm", q, 1200), routes["h100_sxm"], b, now))
+    except SpendRefused as e:
+        print("REFUSED:", e)
+EOF
+```
+Expected: `REFUSED: 4090 first: a rented launch on h100_sxm needs a `question` ...` then `OK estimate $1.71`.
+Run status: ran (sandbox).
+
+Not built: the reaper (a scheduled task that kills stray rented instances; v2 section 5.3 layer 2) and a monthly "spent vs needed" report. Today the only kill switch is the Modal function timeout (at most 1200 s) and the caps in code.
+
+## 8. Gates
+
+`make gate` runs ruff, `ruff format --check`, pytest and seven gates. It takes about 3 minutes.
+
+```bash
+make gate
+```
+Expected tail:
+```
+536 passed, 1 deselected in 182.15s (0:03:02)
+OK   check_protected
+OK   check_sources
+OK   check_no_secrets
+OK   check_trust_pin
+OK   check_diff_budget
+OK   check_attribution
+OK   replay
+
+7 of 7 gates pass
+```
+Exit 0. Needs `gitleaks` 8.30.1 and a fetched `origin` (the diff gates compare with `origin/main`; set `BASE=<ref>` to change it). One deselected test is the sigstore network test.
+Run status: ran (repo and a fresh clone).
+
+`make gate-build` is `make gate` plus `--build-phase`. While the tag `v0.1.0` is absent on `origin`, it turns protected-path and diff-budget findings into `ALLOWED (build phase)` lines. It does nothing once the tag exists, or when `origin` cannot be reached. Attribution, secrets, trust-pin, sources and replay have no relief. Log every use in `DECISIONS.md`.
+Run status: ran (repo).
+
+You can run one gate alone. All take `--base`, `--head`, `--root`, `--build-phase`, `--history`.
+
+| Gate | Purpose | Command | Failure looks like |
+|---|---|---|---|
+| `check_protected` | No change to a path in `gates/protected_paths.txt`; `[append-only]` files only grow | `uv run --frozen python gates/check_protected.py --base origin/main` | `FAIL check_protected` / `  - gates/_common.py: modified (protected path)` |
+| `check_sources` | `research/sources.jsonl` is canonical, append-only, unique per (id, status); `SOURCES.view.md` equals a fresh render; `UPSTREAMS.md` rules (license allowlist, "Adapted from" headers match a row) | `uv run --frozen python gates/check_sources.py` | `  - research/SOURCES.view.md is stale: it differs from a fresh render` |
+| `check_no_secrets` | gitleaks 8.30.1 on `base..HEAD` (`--history`: all history); secret-looking file names; Modal, LiteLLM and GitHub token shapes and key blocks in tracked text | `uv run --frozen python gates/check_no_secrets.py --base origin/main` | `  - notes.txt:1: looks like a GitHub token (value not printed)` |
+| `check_trust_pin` | `trust=` and `tsa_trust=` in production code may only forward the ledger's own value | `uv run --frozen python gates/check_trust_pin.py` | a line naming the file and the keyword |
+| `check_diff_budget` | At most 400 changed lines outside `research/` and `uv.lock`, at most 1 new runtime dependency | `uv run --frozen python gates/check_diff_budget.py --base origin/main` | `  - 452 changed lines outside research/ (budget 400)` |
+| `check_attribution` | Author and committer of every commit in `base..HEAD` are `modimorph`; no attribution trailer, `@anthropic.com` address, "Generated with" line or `claude.ai/` link | `uv run --frozen python gates/check_attribution.py --base origin/main` | `  - 4ea8bd2f57: author is someone <s@example.com>, not modimorph` |
+| `replay` | Re-predicts every settled record with the tree's code; fails on a predictor exception or when the reference predictor's MdAPE rises more than 0.5 percentage points in a chip tier | `uv run --frozen python gates/replay.py --base origin/main` | a line naming the tier and the change |
+
+Each prints `OK   <name>` or `FAIL <name>`, with note lines in brackets. Run status of all seven alone: ran (repo); the failure lines for `check_protected`, `check_no_secrets`, `check_attribution`, `check_diff_budget` and the stale view were reproduced in a sandbox.
+
+Gates outside `make gate`:
+
+```bash
+uv run --frozen python gates/check_ledger.py --root .ledger              # OK   check_ledger
+uv run --frozen python gates/check_approval.py --comments-file c.json --sha <40 hex>
+uv run --frozen python gates/acceptance.py --base origin/main            # markdown table of criteria
+uv run --frozen python gates/release_check.py --before <sha>             # noop: version 0.1.0 is not released ...
+```
+- `check_ledger` checks the ledger branch: hash chains, the prefix property against `--prev <ref>`, every manifest and measurement token, and that each settlement re-derives from the stored files. Failure: `FAIL check_ledger` / `  - chain: settled.jsonl line 1: hash does not match the body (tampered)` / `  - settled.jsonl line 1: abs_pct_error does not re-derive`.
+- `check_approval` passes only for a comment by `modimorph` whose body is exactly `/approve <40 hex head sha>`. Failures: `no approval for 6be86a6373: 1 earlier /approve comment(s) name another sha`, or `head sha 'abc' is not 40 lowercase hex characters`. With a pull request, use `--repo OWNER/NAME --pr N --sha <sha>` instead of `--comments-file`. The `comments-file` is the GitHub issue-comments JSON list.
+- `acceptance` builds criteria from the diff only: cards, predictors, sources, adapted code, version bump, secrets. Offline, criteria that need a web page show `manual`. `--online` fetches every cited card source and looks for the value and unit (needs `pdftotext` for PDFs). With no diff it prints `Path classes in the diff: none`.
+- `release_check` decides whether `release.yml` creates a tag (section 9).
+Run status: `check_ledger`, `check_approval` (with fixture files), `acceptance` (offline) and `release_check` ran (repo); the `check_ledger` failure ran (sandbox); `acceptance --online` not run (no card diff to check).
+
+## 9. CI workflows
+
+All run on GitHub Actions. No workflow holds a Modal or provider secret. The only token is the default `GITHUB_TOKEN`. Actions are pinned by commit and gitleaks by checksum.
+
+| Workflow (job) | Runs on | What it does |
+|---|---|---|
+| `gate` | pull request (any base); push to `main` | `make gate`. On a pull request: strict, `--history`, no relief. On a push to `main`: `--history --build-phase` |
+| `acceptance` | pull request | `gates/acceptance.py --online`; posts or updates one PR comment headed `<!-- chipcast-acceptance diff_sha256=... -->`; fails when a mechanical criterion fails |
+| `approval` | pull request; issue comment | Runs `check_approval.py` from the default branch and posts the commit status `approval` on the PR head: `success`, or `pending` ("waiting for /approve ...") |
+| `ledger` | push to `ledger` | Checks out `ledger` and `main`; runs `main`'s `check_ledger.py` on the ledger checkout |
+| `release` | push to `main` | `release_check.py`: creates the lightweight tag `v<version>` only when `CHANGELOG.md` has the heading `## <version>` |
+
+See recent runs:
+```bash
+gh run list --limit 12
+gh run list --workflow gate --limit 3
+```
+Expected: rows such as `completed  success  <commit subject>  gate  main  push  <id>  1m15s  <time>`. Open a failed run with `gh run view <id> --log-failed`.
+Run status: `gh run list` ran (repo); `gh run view --log-failed` not run (no failing run today).
+
+Status on 18 Nov 2026: `gate` and `release` are green on `main`; `ledger` ran once on the first ledger push and passed; `acceptance` and `approval` ran only on a throwaway pull request (#1, closed unmerged) and have not run on a real one.
+
+## 10. Hooks
+
+### 10.1 commit-msg
+Purpose: strip attribution forms from a commit message. Install in each clone:
+```bash
+cp scripts/commit-msg.sh .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+```
+It deletes a `Co-Authored-By:` trailer naming Claude or Anthropic, any `@anthropic.com` address, "Generated with Claude" lines and `claude.ai/` or `claude.com/` links. The bare words stay. After a commit check: `git log -1 --format='%an <%ae>%n%B'`.
+Do not use `pre-commit install --hook-type commit-msg`: it overwrites this hook with its own shim.
+Run status: ran (sandbox): a message with a trailer and a "Generated with" line was committed and both lines were gone.
+
+### 10.2 pre-commit
+```bash
+uv run --frozen pre-commit install
+```
+Expected: `pre-commit installed at .git/hooks/pre-commit`. Hooks, all local, no download: refuse secret-looking file names (`.env*`, `*.pem`, `*.key`, `*.p12`, `.modal.toml`, `credentials*`), gitleaks 8.30.1 on staged changes, and `ruff check`. A refused `.env` prints `secret-looking file name is not allowed in a commit (see .gitignore)`.
+Run status: ran (sandbox).
+
+### 10.3 Commit identity
+Set the identity inside the repository, never globally. Today only the maintainer identity `modimorph` (the noreply address in `pyproject.toml`) passes `check_attribution`. Check with `git log main --format='%an %cn' | sort -u`, which must print `modimorph modimorph`.
+Run status: ran (repo).
+
+## 11. Source scripts
+
+### 11.1 `dedupe.py`
+Purpose: compute the exact dedupe key (`id`) of a URL, and self-test the key rules. Ids are stored forever, so the rules are frozen.
+```bash
+uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py https://arxiv.org/abs/2405.05465v2 https://github.com/Microsoft/Vidur.git
+uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py --self-test
+```
+Expected: `arxiv:2405.05465<TAB>https://arxiv.org/abs/2405.05465v2` and `gh:microsoft/vidur<TAB>...`. The self-test prints `golden vectors: 17, failures: 0`, `150 rows, exact-key duplicates: 0` and a list of 61 `same_idea_pairs` candidates (informational; nothing is dropped). No arguments exits 2. The script's own docstring says `KEY URL...`; the real usage is `URL...`.
+Run status: ran (repo).
+
+### 11.2 `render_sources_view.py`
+Purpose: print `research/SOURCES.view.md` from `sources.jsonl` (the last line per `id` wins). The gate fails if the committed view differs.
+```bash
+uv run --frozen python scripts/render_sources_view.py > research/SOURCES.view.md
+uv run --frozen python scripts/render_sources_view.py | diff - research/SOURCES.view.md && echo identical
+```
+Run status: ran (repo; the diff printed nothing).
+
+### 11.3 `convert_sources.py`
+Purpose: one-time converter from the archived markdown table to `sources.jsonl`. It refuses to overwrite.
+```bash
+uv run --frozen python scripts/convert_sources.py           # refusing to overwrite .../research/sources.jsonl (append-only), exit 1
+uv run --frozen python scripts/convert_sources.py research/archive/FINAL-SOURCES-2026-11-17.md /tmp/conv.jsonl   # wrote 150 lines
+cmp /tmp/conv.jsonl research/sources.jsonl && echo reproduced
+```
+Run status: ran (repo); the output file is byte-identical to `research/sources.jsonl`.
+
+## 12. How to add things
+
+After the tag `v0.1.0`, each of these goes through a pull request. Run `make gate` first. Add new test files; never edit an existing test.
+
+### 12.1 A source row
+Purpose: record a scored source in `research/sources.jsonl`. The file is append-only and event-style: a status change is a new line with the same `id`; the last line per `id` wins.
+1. Get the id: `uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py <url>`. If the id is already in the file, do not add a duplicate; append a status line only.
+2. Append one canonical line (fixed key order, from the schema class):
+   ```bash
+   uv run --frozen python - "arxiv:2999.12345" >> research/sources.jsonl <<'EOF'
+   import sys
+   from chipcast.schema import SourceRow
+   print(SourceRow(id=sys.argv[1], score=70, summary="One sentence.", year=2026, label="paper",
+                   language="English", link="https://arxiv.org/abs/2999.12345", status="seed",
+                   added_date="2026-11-18", source_run="my-run").to_line())
+   EOF
+   ```
+   `status` is one of `seed`, `adopted`, `superseded`, `withdrawn`.
+3. Re-render the view: `uv run --frozen python scripts/render_sources_view.py > research/SOURCES.view.md`.
+4. `uv run --frozen python gates/check_sources.py` must print `OK   check_sources` and `research/sources.jsonl: 151 lines` (one more than before).
+Skipping step 3 gives `research/SOURCES.view.md is stale`.
+Run status: ran (sandbox) with a made-up row that was discarded.
+
+### 12.2 A hardware card
+1. Copy a card in `cards/` to `cards/<chip>.yaml`. The file name must equal `chip`.
+2. For every number: a `source` URL read from the vendor page, a `date` (the day you read it), `provenance: spec`, and a `note` that shows any derivation (for example "sparse value / 2"). Leave a field `null` when you read no source; never type a number from memory. Null fields carry no source or date.
+3. `uv run --frozen chipcast card lint cards/<chip>.yaml`.
+4. To measure it, add a route in `config/chips.yaml` (provider, arch, price with its source and date, `modal_gpu`, `expect_device`) and add the chip to `CHIP_TIER` in `src/chipcast/settle.py`. `settle.py` is a protected path, so this needs a reviewed change. The chip also needs an entry for its `arch` in the instruction-class table in `src/chipcast/predictors/preconditions.py` (also protected) for `eff_transfer` to ever predict it.
+5. `chipcast predict --chip <chip>` must print `55 predictions, ...`.
+Run status: steps 1 to 3 and 5 ran for the five existing cards; adding a sixth card was not run.
+
+### 12.3 A workload
+Suite v0 is generated. Do not edit `suites/v0.yaml` by hand.
+1. Add the workload in `v0_workloads()` in `src/chipcast/workloads.py`. A new workload of an existing kind (`gemm`, `copy`, `gemv`, `attn_decode`, `launch`) needs a unique id and a `family` (the unit for the bootstrap). A new kind needs the `Kind` literal in `src/chipcast/schema.py`, an analytic cost in `workloads.analytic`, a bench implementation in `bench/`, and a row in the instruction-class table.
+2. Regenerate: `uv run --frozen python -m chipcast.workloads suites/v0.yaml`. Expected: `wrote suites/v0.yaml (56 workloads)` (the count changes by your additions).
+3. The bench keeps its own copy of the cost model, and a test checks it equals `chipcast.workloads.analytic` for every workload. Add the same formula to `bench/common.py`.
+4. A changed suite changes every future freeze. Existing freezes keep their own prediction files.
+Run status: regeneration ran (sandbox) and is byte-identical to the committed file; adding a workload was not run.
+
+### 12.4 A predictor
+1. Write a class with `name`, `tier` and `predict(ctx)` in `src/chipcast/predictors/`. It returns `(Estimate, None)` or `(None, Abstention)`. Start from `spec_roofline.py`.
+2. `tier` is `candidate` for anything new. `baseline` is `spec_roofline`. `rough_prior` is `eff_transfer`. The schema refuses `rough_prior` as `default`, and `eff_transfer` only in slice. A promotion to `default` is a separate reviewed change. The plan requires 10% lower MdAPE than the default on at least 30 later held-out records; no code enforces that number yet.
+3. Register the class in `PREDICTORS` in `src/chipcast/loop.py`. Today `loop.predict` refuses every predictor except `spec_roofline`; extend it for a predictor that needs a source measurement.
+4. If you copy code from a project, add a header `Adapted from <name>@<commit>` that matches exactly one row in `UPSTREAMS.md` (role `adapted code`, license MIT, Apache-2.0, BSD-2-Clause or BSD-3-Clause, same commit), and add the upstream's notice to `NOTICE`. A project with no license file is `idea-only` and its code may not be copied.
+5. Add a new test file. Run `make gate`; `replay` must stay flat for the reference predictor.
+Run status: not run (no predictor was added); the steps come from the code and tests.
+
+### 12.5 A provider
+Add the provider string to `RENTED_PROVIDERS` in `src/chipcast/runner_gate.py` and to `RENTED` in `src/chipcast/settle.py` (protected; the two sets differ today: `settle` knows only `modal` and `runpod`), then write the provider-time reader in `witness.py` (protected). Without a server-side start time, records settle with `order_witness: self` and fail go-bar item 1.
+Run status: not run.
+
+## 13. Troubleshooting
+
+Each row comes from a real failure recorded in `DECISIONS.md`, or from a refusal reproduced for this document.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `gate.yml` fails at 0 s and no job starts | A step name held `: ` and the YAML did not parse (S11) | Quote the step name. `tests/test_workflows.py` now parses every workflow |
+| `ledger.yml` never runs on a ledger push | A push trigger reads the workflow file of the pushed branch, and the orphan branch had none (S13) | Fixed: the CLI copies the file from `main` on the first ledger commit. If it is missing, check `git ls-tree origin/ledger .github/workflows` |
+| `pc4090.sh` exits 98, "The string is missing the terminator" | Windows reads `\"` as an escaped quote, so a trailing backslash inside `powershell -Command "..."` broke the copy step (S13) | Fixed in `pc4090.sh` (no trailing backslash). Test: `tests/test_review_s13_ssh_quoting.py` |
+| `pc4090.sh` exits 99, `net guard refused the run` | The phone-hotspot adapter is up, or it carries the default route (`HOTSPOT UP: abort` or `DEFAULT ROUTE IS HOTSPOT: abort`) | Disconnect the hotspot adapter and use the home link. Never measure over the hotspot |
+| `gate refused the run` / `REFUSED: ... manifest or token missing` | The freeze id is wrong, the manifest is not on `origin/ledger`, or the token does not verify | `git fetch origin ledger`; check the id with `git ls-tree origin/ledger ledger/manifests/` |
+| `check_attribution` fails on a path such as `.claude/skills/...` in a commit body | The first version matched the bare word (CI run on S14 failed) | Fixed on 18 Nov 2026: only real attribution forms fail. Update to current `main` |
+| `freeze: the working tree is not clean; commit before you freeze` | Uncommitted tracked changes | Commit, push, run again |
+| `freeze: HEAD ... is not on origin/main; push before you freeze` | A prediction must be reproducible from a pushed commit | `git push origin main` (build phase) |
+| `freeze: no stamp, no freeze: network error ...` | The sigstore TSA is unreachable | Retry later. No freeze is created and the ledger worktree stays clean |
+| A ledger commit is refused by a hook | The orphan `ledger` branch had no `.pre-commit-config.yaml`, and `*.pem` archives tripped the secret-file hook (S3-S5 review) | Fixed: the CLI writes the config on the first ledger commit, and archived chains are `*.crt` |
+| `need gitleaks 8.30.1` or a secret gate failure with no finding | A missing or different gitleaks version fails closed | Install exactly v8.30.1 |
+| `research/SOURCES.view.md is stale` | `sources.jsonl` changed and the view was not re-rendered | `uv run --frozen python scripts/render_sources_view.py > research/SOURCES.view.md` |
+| `FAIL check_protected ... modified (protected path)` | The commit edits a path in `gates/protected_paths.txt` | During the build phase use `make gate-build` and log the relief in `DECISIONS.md`. After `v0.1.0` there is no relief |
+| `check_diff_budget` fails: over 400 lines | Large diff outside `research/` | Split the change, or in the build phase use `make gate-build` |
+| `settle`: `order` fails for a rented chip | No usable provider record, the app name does not carry `chipcast-<16 hex of the manifest sha256>`, or the record is not stamped | Run `settle` right after the app stops. See `witness.app_name_for_manifest` |
+| A record settles `ok` but is missing from the report | The report excludes records that are not held out, were `precondition_violated`, were order-`self` on a rented chip, or repeat an already scored prediction. The report lists the counts under "Excluded records" | Read that section. Repeat runs belong in a provider-variance table, never in n |
+| `ots upgrade` ends with `Failed! Timestamp not complete` | The proof is pending until Bitcoin confirms it (hours) | Wait and try again. Not an error |
+| `modal app list` shows no app after a run | The retention of a stopped app is not verified | Run `settle` immediately after the run |
+| A launch asked for an H100 and got an H200 | Modal may upgrade `H100` to `H200` at the same price | `config/chips.yaml` uses `H100!`, and the container checks the device name |
+| `launch` exits 4 `modal is not importable here` | `modal` is not a project dependency, and the run was already appended to `runs.jsonl` and pushed | Run with `uv run --with modal==1.6.2 ...`. Close the empty run: `--close-run <R> --billed-usd 0` |
+| `ModuleNotFoundError: No module named 'torch'` | A real bench run on a machine without torch | Run on the GPU machine. Use `--dry-run` elsewhere |
+| A long WSL job dies with the SSH session | Windows ends WSL when the last `wsl.exe` exits | Start the run under `nohup` |
+| `FileNotFoundError ... cards/<name>.yaml` | The `chipcast` command was run outside the repository root, or the chip name has no card | `cd` to the repository root; check `ls cards/` |
+
+## 14. Known broken or rough
+
+Found while writing this document. Not fixed: this change touches documentation only. Each is a candidate issue after `v0.1.0`.
+
+1. `chipcast predict --chip <unknown>` and `chipcast store-run --file <missing>` print a Python traceback instead of a one-line error. Exit code 1.
+2. `modal_app.py --launch --yes-spend` books the run in `runs.jsonl` and pushes it before it imports `modal`. If the import fails, the run stays open at its estimate and counts against the $5 cap until it is closed by hand.
+3. No command stores an upgraded `.ots` proof on the `ledger` branch, and no command checks it. Go-bar item 1 needs this before publication.
+4. There is no `chipcast score`, `chipcast spend` or `chipcast verify` command. Spend is a library plus `modal_app.py`.
+5. `RENTED` in `settle.py` (`modal`, `runpod`) and `RENTED_PROVIDERS` in `runner_gate.py` (seven names) differ.
+6. `dedupe.py` documents `KEY URL...` in its docstring; the real usage is `URL...`.
+7. Only `spec_roofline` can freeze today. A `calibrated` prediction mode and a predictor that reads the measured card fields do not exist.
+8. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist. `release.yml` needs the changelog heading to create `v0.1.0`.
+9. The reaper and the monthly spend report are not built (section 7).
