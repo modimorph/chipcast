@@ -1,0 +1,152 @@
+{
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 20261117
+  },
+  "cells": [
+    {
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 51,
+        "coverage": {
+          "ci95": [
+            0.6055915019158504,
+            0.8542593391931426
+          ],
+          "n": 44,
+          "point": 0.75
+        },
+        "mdape_ci95_pct": [
+          8.96426573577505,
+          16.33082498699111
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 13 (chip, family) clusters, 2000 resamples, seed 20261117",
+        "mdape_pct": 11.498965942055,
+        "p90_abs_pct": 63.59972558808474,
+        "rank_accuracy": {
+          "ci95": [
+            0.9665996642397298,
+            0.9872032769791995
+          ],
+          "pairs": 772,
+          "point": 0.9792746113989638
+        },
+        "signed_bias_pct": -11.498965942055
+      },
+      "n": 44,
+      "n_chips": 1,
+      "n_families": 13,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "copy",
+      "label": "INSUFFICIENT (n=3, families=1), do not trust",
+      "n": 3,
+      "n_chips": 1,
+      "n_families": 1,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 51,
+        "coverage": {
+          "ci95": [
+            0.5806617472399707,
+            0.8430519471866331
+          ],
+          "n": 41,
+          "point": 0.7317073170731707
+        },
+        "mdape_ci95_pct": [
+          10.571328270879746,
+          16.487192032895486
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 (chip, family) clusters, 2000 resamples, seed 20261117",
+        "mdape_pct": 13.496618658310869,
+        "p90_abs_pct": 64.54028135582409,
+        "rank_accuracy": {
+          "ci95": [
+            0.9664704138130443,
+            0.9871532006507734
+          ],
+          "pairs": 769,
+          "point": 0.9791937581274383
+        },
+        "signed_bias_pct": -13.496618658310869
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "all",
+      "label": "INSUFFICIENT (n=11, families=7), do not trust",
+      "n": 11,
+      "n_chips": 1,
+      "n_families": 7,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "attn_decode",
+      "label": "INSUFFICIENT (n=6, families=2), do not trust",
+      "n": 6,
+      "n_chips": 1,
+      "n_families": 2,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "gemv",
+      "label": "INSUFFICIENT (n=5, families=5), do not trust",
+      "n": 5,
+      "n_chips": 1,
+      "n_families": 5,
+      "predictor": "spec_roofline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    }
+  ],
+  "eff_transfer_abstentions": 0,
+  "excluded": {},
+  "headline_cells": [],
+  "n_chips_per_tier": {
+    "T0": 1
+  },
+  "one_chip_sentence": "These intervals are over workloads on one chip. They are not intervals over chips.",
+  "title": "chipcast v0.1: RTX 4090, suite v0, spec_roofline"
+}
