@@ -356,3 +356,12 @@ Files: `gates/check_attribution.py`, `gates/check_sources.py`, `scripts/commit-m
 - **S12 P1-2.** `UPSTREAMS.md` is event-style: the last row per name wins for every rule. A bump after the tag is a new appended row.
 - **P2s.** NOTICE lines 1-6 (the S1 placeholder) removed. The ots exemption needs the exact name `opentimestamps-client`, role `tool` and license `LGPL-3.0-or-later`; no other name is exempt. A row with the wrong cell count, an empty Name/Role/Pinned/License cell, or a `|` line outside a recognized table is an error.
 - **Not done (reviewer's other P2s, outside the lead's list):** scan-set widening (P2-3), `crit_adapted` noise (P2-4), `HEADER_SCAN_SKIP` anchoring (P2-5), NOTICE in the wheel (P2-8), the modal row (P2-12), test-content hardening (P2-11).
+
+## S13: first 4090 loop, glue code (18 Nov 2026, straight to `main`, no PR: build phase)
+- Finding: S6-S9 built the parts but no command ran them (`cli.py` had only `card lint`; the Makefile has no `predict`/`freeze`/`settle` targets). Added `src/chipcast/loop.py` and the subcommands `chipcast predict|freeze|store-run|settle|report` and `card update` in `cli.py` (new code, tests in `tests/test_loop.py`, 6 tests). The Makefile is protected, so no make targets were added; the commands are `uv run --frozen python -m chipcast.cli ...`.
+- `freeze` refuses a dirty tree or a HEAD that is not on `origin/main`; the predictor `version` is the 12-hex HEAD. Predictors: only `spec_roofline` (the other two need a source measurement on another chip).
+- Abstentions (`launch.empty`: no FLOPs, no bytes) are listed in the stamped manifest, then written to `ledger/abstentions.jsonl` in a second ledger commit.
+- `store-run` stamps the exact bytes of the measurement file (RFC 3161, fatal if it fails; OTS, not fatal) and stores `.jsonl`, `.tsr`, `.ots`.
+- `card update` sets bandwidth and the dense bf16/fp8 peaks to the best achieved number (copy.* for bandwidth, `*.square` GEMMs for peaks), `provenance: measured`, source = ledger path@commit; the spec value and its source move into the field's `note`.
+- `loop.py` has no `subprocess` import: an existing gate test allows only `witness.py` and `ledger.py` to touch it, so git runs through `Ledger._git`.
+- Build-phase relief used: `make gate-build` (diff budget 538 > 400 lines; `check_diff_budget` ALLOWED line). No protected path edited.

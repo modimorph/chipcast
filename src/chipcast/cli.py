@@ -91,6 +91,124 @@ def card_lint(paths: list[Path]) -> int:
     return 1 if bad else 0
 
 
+def _repo() -> Path:
+    return Path.cwd()
+
+
+def cmd_predict(args: argparse.Namespace) -> int:
+    from chipcast.loop import LoopError, predict
+
+    try:
+        preds, abst = predict(
+            _repo(),
+            args.chip,
+            args.suite,
+            tuple(args.predictors.split(",")),
+            version=args.version,
+        )
+    except LoopError as e:
+        print(f"predict: {e}", file=sys.stderr)
+        return 1
+    print(f"{len(preds)} predictions, {len(abst)} abstentions (nothing written)")
+    for a in abst:
+        print(f"  abstain {a.predictor} {a.workload_id}: {a.reasons[0]}")
+    return 0
+
+
+def cmd_freeze(args: argparse.Namespace) -> int:
+    from chipcast.freeze import FreezeError
+    from chipcast.ledger import Ledger
+    from chipcast.loop import LoopError, freeze_chip
+    from chipcast.witness import RealNet
+
+    led = Ledger.open(_repo())
+    try:
+        res, n, na = freeze_chip(
+            led,
+            RealNet(),
+            _repo(),
+            args.chip,
+            args.suite,
+            tuple(args.predictors.split(",")),
+        )
+    except (LoopError, FreezeError) as e:
+        print(f"freeze: {e}", file=sys.stderr)
+        return 1
+    print(
+        f"freeze_id={res.freeze_id} predictions={n} abstentions={na} "
+        f"tsa_gen_time={res.t_freeze_tsa:%Y-%m-%dT%H:%M:%SZ} ots_ok={res.ots_ok} "
+        f"ledger_commit={res.commit}"
+    )
+    return 0
+
+
+def cmd_store_run(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger
+    from chipcast.loop import LoopError, store_run
+    from chipcast.witness import RealNet
+
+    led = Ledger.open(_repo())
+    try:
+        t_end, ots_ok = store_run(led, RealNet(), args.chip, args.run_id, args.file)
+    except LoopError as e:
+        print(f"store-run: {e}", file=sys.stderr)
+        return 1
+    print(
+        f"stored run {args.run_id}: tsa_gen_time={t_end:%Y-%m-%dT%H:%M:%SZ} ots_ok={ots_ok}"
+    )
+    return 0
+
+
+def cmd_settle(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger
+    from chipcast.settle import SettleError, settle_run, unsettled
+    from chipcast.witness import RealNet
+
+    led = Ledger.open(_repo())
+    try:
+        out = settle_run(led, args.freeze_id, args.run_id, net=RealNet())
+    except SettleError as e:
+        print(f"settle: {e}", file=sys.stderr)
+        return 1
+    ok = [s for s in out if s.ok]
+    print(f"settled {len(out)} records, ok={len(ok)}, not ok={len(out) - len(ok)}")
+    print(
+        f"order_witness: {sorted({s.order_witness for s in out})} tier: {sorted({s.tier for s in out})}"
+    )
+    bad: dict[str, int] = {}
+    for s in out:
+        for c in s.checks:
+            if not c.ok:
+                bad[c.name] = bad.get(c.name, 0) + 1
+    if bad:
+        print(f"failed checks: {bad}")
+    print(f"unsettled predictions: {len(unsettled(led, args.freeze_id))}")
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger
+    from chipcast.report import write_report
+
+    led = Ledger.open(_repo())
+    mp, _jp = write_report(led, args.name, args.title)
+    sha = led.commit_and_push(f"report: {args.name}")
+    print(f"wrote {mp.relative_to(led.root)} ledger_commit={sha}")
+    return 0
+
+
+def cmd_card_update(args: argparse.Namespace) -> int:
+    from chipcast.loop import card_update
+
+    changed = card_update(
+        args.cards_dir / f"{args.chip}.yaml", args.source_file, source=args.source
+    )
+    for line in changed:
+        print(f"updated {line}")
+    print(f"{len(changed)} fields updated")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="chipcast")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -102,10 +220,50 @@ def main(argv: list[str] | None = None) -> int:
     )
     lint.add_argument("files", nargs="*", type=Path)
     lint.add_argument("--cards-dir", type=Path, default=Path("cards"))
+    upd = card.add_parser(
+        "update",
+        help="set bandwidth and dense peaks from a stored run (caller commits)",
+    )
+    upd.add_argument("chip")
+    upd.add_argument("--from", dest="source_file", type=Path, required=True)
+    upd.add_argument("--source", required=True, help="ledger path@commit of the run")
+    upd.add_argument("--cards-dir", type=Path, default=Path("cards"))
+
+    for name, fn, help_ in (
+        ("predict", cmd_predict, "dry run: count predictions, write nothing"),
+        ("freeze", cmd_freeze, "predict, stamp (TSA + OTS) and push to ledger"),
+    ):
+        sp = sub.add_parser(name, help=help_)
+        sp.add_argument("--chip", required=True)
+        sp.add_argument("--suite", default="v0")
+        sp.add_argument("--predictors", default="spec_roofline")
+        if name == "predict":
+            sp.add_argument("--version", default="dryrun")
+        sp.set_defaults(fn=fn)
+    sr = sub.add_parser(
+        "store-run", help="stamp and store a measurement file on ledger"
+    )
+    sr.add_argument("--chip", required=True)
+    sr.add_argument("--run-id", required=True)
+    sr.add_argument("--file", type=Path, required=True)
+    sr.set_defaults(fn=cmd_store_run)
+    st = sub.add_parser("settle", help="settle a stored run against its freeze")
+    st.add_argument("--freeze-id", required=True)
+    st.add_argument("--run-id", required=True)
+    st.set_defaults(fn=cmd_settle)
+    rp = sub.add_parser("report", help="score the ledger, write reports/<name>.md")
+    rp.add_argument("--name", required=True)
+    rp.add_argument("--title", required=True)
+    rp.set_defaults(fn=cmd_report)
+
     args = ap.parse_args(argv)
     if args.cmd == "card" and args.card_cmd == "lint":
         files = args.files or sorted(args.cards_dir.glob("*.yaml"))
         return card_lint(files)
+    if args.cmd == "card" and args.card_cmd == "update":
+        return cmd_card_update(args)
+    if getattr(args, "fn", None):
+        return args.fn(args)
     return 2
 
 
