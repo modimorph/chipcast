@@ -26,12 +26,12 @@ jobs:
           # the PR head itself, not the synthetic merge commit (attribution checks real commits)
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: ./.github/actions/setup-chipcast
-      - name: make gate (pull request: strict, no build-phase relief)
+      - name: "make gate (pull request, strict, no build-phase relief)"
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: make gate BASE="origin/${BASE_REF}" GATE_FLAGS="--history"
-      - name: make gate (push to main: build-phase relief only while v0.1.0 is untagged)
+      - name: "make gate (push to main, build-phase relief only while v0.1.0 is untagged)"
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
