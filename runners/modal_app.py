@@ -5,9 +5,13 @@
         Prints the plan and the provider-time field that settle will read. It contacts
         nothing: no Modal call, no image build, no spend.
 
-    uv run python runners/modal_app.py --launch ...
-        Needs the freeze gate AND the spend gate (S9). Until S9 wires the spend gate this
-        refuses to start. v0.1 build steps S6-S9 never launch anything.
+    uv run python runners/modal_app.py --launch --freeze-id F --question "..." [--yes-spend]
+        Needs the freeze gate, then the spend gate (`spend.check`: question, caps, v0.1 cap).
+        Without `--yes-spend` it stops after the checks and prints the estimate. With it, it
+        appends the run to `ledger/runs.jsonl`, launches, stores the measurement and records
+        the estimate as spend. UNTESTED against Modal (no spend in build steps S6-S9). `modal`
+        is not a project dependency: S15 decides how to run it (for example
+        `uv run --with modal==<version>`).
 
 Design:
 - The Modal app is named `chipcast-<first 16 hex of the manifest sha256>` (review P1-1 b).
@@ -141,6 +145,77 @@ def build_app(routes: dict[str, ChipRoute], app_name: str):
     return app, fns
 
 
+def launch(args, route, routes, gate) -> int:
+    """Spend gate, then (only with --yes-spend) the real launch. Not exercised in tests."""
+    import base64
+    import datetime as dt
+
+    from chipcast.ledger import Ledger
+    from chipcast.spend import (
+        RunRequest,
+        SpendRefused,
+        authorize,
+        check,
+        load_budget,
+        record_spend,
+    )
+
+    led = Ledger.open(Path(args.repo))
+    budget = load_budget(ROOT / "config" / "budget.yaml")
+    now = dt.datetime.now(dt.UTC)
+    run_id = args.run_id or f"run-{now:%Y%m%dT%H%M%S}"
+    req = RunRequest(run_id, gate.freeze_id, route.chip, args.question, args.timeout_s)
+    try:
+        est = check(led, req, route, budget, now, owner_ok=args.owner_ok)
+    except SpendRefused as e:
+        print(f"REFUSED by the spend gate: {e}", file=sys.stderr)
+        return 3
+    print(
+        f"checks passed: estimate ${est:.2f} for {run_id} on {route.chip}; app {gate.app_name}"
+    )
+    if not args.yes_spend:
+        print("not launched: add --yes-spend to start (this spends money)")
+        return 0
+    authorize(led, req, route, budget, now, owner_ok=args.owner_ok)
+    led.commit_and_push(f"runs: {run_id} ({route.chip})")
+    try:
+        import modal
+    except ImportError:
+        print(
+            "REFUSED: `modal` is not importable here (not a project dependency)",
+            file=sys.stderr,
+        )
+        return 4
+    app, fns = build_app(routes, gate.app_name)
+    with modal.enable_output(), app.run():
+        res = fns[route.chip].remote(
+            {
+                "run_id": run_id,
+                "freeze_id": gate.freeze_id,
+                "freeze_sha": gate.freeze_sha,
+                "app_id": app.app_id,
+            }
+        )
+    led.store_measurement(
+        route.chip,
+        run_id,
+        base64.b64decode(res["jsonl_b64"]),
+        base64.b64decode(res["tsr_b64"]),
+    )
+    record_spend(
+        led,
+        run_id,
+        est,
+        dt.datetime.now(dt.UTC),
+        "estimate (timeout x price x factor); read the Modal bill",
+    )
+    led.commit_and_push(f"measurement: {run_id} ({route.chip})")
+    print(
+        f"done: rc={res['rc']}; now run settle immediately (the provider record must be fetched while the app is listed)"
+    )
+    return int(res["rc"])
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -149,7 +224,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--launch", action="store_true")
     ap.add_argument("--freeze-id", default="")
-    ap.add_argument("--run-id", default="<run-id>")
+    ap.add_argument("--run-id", default="")
+    ap.add_argument(
+        "--question", default="", help="why THIS chip is needed (4090 first)"
+    )
+    ap.add_argument("--timeout-s", type=float, default=CONTAINER_TIMEOUT_S)
+    ap.add_argument(
+        "--yes-spend", action="store_true", help="actually launch (spends money)"
+    )
+    ap.add_argument(
+        "--owner-ok", action="store_true", help="the owner said yes past the 80% alert"
+    )
     ap.add_argument("--repo", default=str(ROOT))
     ap.add_argument("--config", default=str(ROOT / "config" / "chips.yaml"))
     args = ap.parse_args(argv)
@@ -191,12 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nprovider-time field it will read: {pf['start_key']} ({pf['reads']})")
         return 0
 
-    # --launch: the spend gate (S9) is not wired yet, so a launch is refused.
-    print(
-        "REFUSED: the spend gate (S9) is not wired; v0.1 build steps never launch Modal",
-        file=sys.stderr,
-    )
-    return 3
+    return launch(args, route, routes, gate)
 
 
 if __name__ == "__main__":

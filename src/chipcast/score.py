@@ -1,0 +1,384 @@
+"""Scoring (v3 S9). Pure functions over joined settled records; no ledger access except `load_records`.
+
+A cell is one (tier, class, instr_match, slice, kind, predictor, transfer_mode). The same
+cells are also built with kind="all" (every kind of that group together), which is the headline
+view; rank pairs are always formed inside one (chip, kind).
+
+Each sufficient cell carries:
+- n and n_families (workload families: kind x shape family);
+- MdAPE with a 95% interval: cluster bootstrap over (chip, family) clusters, 2000 resamples,
+  seed fixed (BOOTSTRAP_SEED is printed in every report);
+- P90 absolute error and signed bias (median signed error), as in v2;
+- interval coverage and rank accuracy, each with a 95% Wilson interval;
+- for calibrated cells: k and the line "calibration points chosen in the manifest, excluded
+  from the test set".
+
+A cell with n < 30 or n_families < 5 is INSUFFICIENT: it carries `status`, n and families only,
+never a metric, and `headline_cells` never returns it (B300 may use n >= 20 only when the chip
+is passed in `supply_limited`, and the cell is then labelled).
+
+Rank accuracy comes from the absolute predictions only (there is no ranking predictor).
+Pairs whose measured gap is under 10% are "close calls": counted, excluded from the bar.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from itertools import combinations
+from typing import Any
+
+from chipcast.ledger import Ledger
+from chipcast.schema import Manifest, Prediction, Settlement
+from chipcast.workloads import family as workload_family
+from chipcast.workloads import v0_workloads
+
+BOOTSTRAP_SEED = 20261117
+BOOTSTRAP_RESAMPLES = 2000
+MIN_N = 30
+MIN_FAMILIES = 5
+MIN_N_SUPPLY_LIMITED = 20
+CLOSE_CALL_GAP = 0.10
+Z95 = 1.96
+ONE_CHIP_SENTENCE = (
+    "These intervals are over workloads on one chip. They are not intervals over chips."
+)
+CALIBRATION_LINE = (
+    "calibration points chosen in the manifest, excluded from the test set"
+)
+
+
+@dataclass(frozen=True)
+class Rec:
+    """One settled, joined record."""
+
+    pred_id: str
+    chip: str
+    chip_tier: str
+    klass: str
+    instr_match: str
+    slice: str
+    kind: str
+    predictor: str
+    predictor_tier: str
+    transfer_mode: str
+    held_out: bool
+    family: str
+    workload_id: str
+    point: float
+    measured: float
+    signed_pct_error: float
+    abs_pct_error: float
+    in_interval: bool
+    ok: bool = True
+    order_witness: str = "provider"
+    precondition_violated: bool = False
+    calib_k: int = 0
+
+
+CellKey = tuple[str, str, str, str, str, str, str]
+
+
+@dataclass
+class Cell:
+    key: CellKey
+    n: int
+    n_families: int
+    n_chips: int
+    status: str  # "ok" or "INSUFFICIENT"
+    label: str  # human line for an insufficient cell, empty otherwise
+    supply_limited: bool = False
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def sufficient(self) -> bool:
+        return self.status == "ok"
+
+    def as_dict(self) -> dict[str, Any]:
+        tier, klass, im, sl, kind, pred, mode = self.key
+        d: dict[str, Any] = {
+            "tier": tier,
+            "class": klass,
+            "instr_match": im,
+            "slice": sl,
+            "kind": kind,
+            "predictor": pred,
+            "transfer_mode": mode,
+            "n": self.n,
+            "n_families": self.n_families,
+            "n_chips": self.n_chips,
+            "status": self.status,
+        }
+        if self.supply_limited:
+            d["supply_limited"] = True
+        if self.sufficient:
+            d["metrics"] = self.metrics
+        else:
+            d["label"] = self.label  # no percentage anywhere in an insufficient cell
+        return d
+
+
+# ------------------------------------------------------------------ statistics
+
+
+def quantile(sorted_vals: list[float], q: float) -> float:
+    pos = q * (len(sorted_vals) - 1)
+    lo, hi = math.floor(pos), math.ceil(pos)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
+
+
+def median(vals: list[float]) -> float:
+    return quantile(sorted(vals), 0.5)
+
+
+def wilson(successes: int, n: int, z: float = Z95) -> tuple[float, float, float] | None:
+    """(point, low, high) of a Wilson score interval, or None when n is 0."""
+    if n <= 0:
+        return None
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return p, max(0.0, centre - half), min(1.0, centre + half)
+
+
+def cluster_bootstrap_ci(
+    clusters: dict[Any, list[float]],
+    stat,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = BOOTSTRAP_SEED,
+) -> tuple[float, float]:
+    """95% percentile interval of `stat(values)` resampling whole clusters with replacement."""
+    keys = sorted(clusters, key=repr)
+    rng = random.Random(seed)
+    out: list[float] = []
+    for _ in range(resamples):
+        vals: list[float] = []
+        for _ in keys:
+            vals.extend(clusters[keys[rng.randrange(len(keys))]])
+        out.append(stat(vals))
+    out.sort()
+    return quantile(out, 0.025), quantile(out, 0.975)
+
+
+def rank_pairs(recs: list[Rec]) -> tuple[int, int, int]:
+    """(correct, counted, close_calls) over unordered pairs inside one (chip, kind).
+
+    A pair with a measured gap under 10% is a close call and is not counted. A pair is
+    correct when the predicted order equals the measured order; equal predictions are wrong.
+    """
+    correct = counted = close = 0
+    groups: dict[tuple[str, str], list[Rec]] = defaultdict(list)
+    for r in recs:
+        groups[(r.chip, r.kind)].append(r)
+    for rs in groups.values():
+        for a, b in combinations(rs, 2):
+            lo, hi = sorted((a.measured, b.measured))
+            if lo <= 0 or (hi - lo) / lo < CLOSE_CALL_GAP:
+                close += 1
+                continue
+            counted += 1
+            if (a.point - b.point) * (a.measured - b.measured) > 0:
+                correct += 1
+    return correct, counted, close
+
+
+# ------------------------------------------------------------------ eligibility and cells
+
+
+def exclusion_reason(r: Rec) -> str | None:
+    """Why a settled record is not scored (None: scored). Counted in the report, never hidden."""
+    if not r.ok:
+        return "settlement not valid"
+    if r.precondition_violated:
+        return "precondition violated (excluded from eff_transfer scoring)"
+    if r.chip_tier != "T0" and r.order_witness != "provider":
+        return "order not proven by the provider (order_witness=self on a rented chip)"
+    if r.transfer_mode == "calibrated" and not r.held_out:
+        return "calibrated but not held out (in-sample)"
+    return None
+
+
+def split_eligible(recs: Iterable[Rec]) -> tuple[list[Rec], dict[str, int]]:
+    keep: list[Rec] = []
+    dropped: dict[str, int] = defaultdict(int)
+    for r in recs:
+        why = exclusion_reason(r)
+        if why is None:
+            keep.append(r)
+        else:
+            dropped[why] += 1
+    return keep, dict(dropped)
+
+
+def _key(r: Rec, kind: str) -> CellKey:
+    return (
+        r.chip_tier,
+        r.klass,
+        r.instr_match,
+        r.slice,
+        kind,
+        r.predictor,
+        r.transfer_mode,
+    )
+
+
+def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -> Cell:
+    families = {(r.chip, r.family) for r in recs}
+    n_fam = len({r.family for r in recs})
+    chips = {r.chip for r in recs}
+    limited = bool(chips) and chips <= supply_limited_chips
+    min_n = MIN_N_SUPPLY_LIMITED if limited else MIN_N
+    if len(recs) < min_n or n_fam < MIN_FAMILIES:
+        return Cell(
+            key,
+            len(recs),
+            n_fam,
+            len(chips),
+            "INSUFFICIENT",
+            f"INSUFFICIENT (n={len(recs)}, families={n_fam}), do not trust",
+            supply_limited=limited,
+        )
+    abs_err = [r.abs_pct_error for r in recs]
+    clusters: dict[Any, list[float]] = defaultdict(list)
+    for r in recs:
+        clusters[(r.chip, r.family)].append(r.abs_pct_error)
+    lo, hi = cluster_bootstrap_ci(clusters, median)
+    sorted_abs = sorted(abs_err)
+    cov = wilson(sum(r.in_interval for r in recs), len(recs))
+    correct, counted, close = rank_pairs(recs)
+    rank = wilson(correct, counted)
+    m: dict[str, Any] = {
+        "mdape_pct": median(abs_err),
+        "mdape_ci95_pct": [lo, hi],
+        "mdape_ci_basis": f"cluster bootstrap over {len(families)} (chip, family) clusters, "
+        f"{BOOTSTRAP_RESAMPLES} resamples, seed {BOOTSTRAP_SEED}",
+        "p90_abs_pct": quantile(sorted_abs, 0.90),
+        "signed_bias_pct": median([r.signed_pct_error for r in recs]),
+        "coverage": {"point": cov[0], "ci95": [cov[1], cov[2]], "n": len(recs)}
+        if cov
+        else None,
+        "rank_accuracy": (
+            {"point": rank[0], "ci95": [rank[1], rank[2]], "pairs": counted}
+            if rank
+            else None
+        ),
+        "close_calls": close,
+    }
+    if key[6] == "calibrated":
+        m["k"] = max(r.calib_k for r in recs)
+        m["calibration_line"] = CALIBRATION_LINE
+    return Cell(
+        key, len(recs), n_fam, len(chips), "ok", "", supply_limited=limited, metrics=m
+    )
+
+
+def score(
+    recs: Iterable[Rec], supply_limited: Iterable[str] = ()
+) -> tuple[list[Cell], dict[str, int]]:
+    """All cells (per kind and kind="all") for the eligible records, and the exclusion counts."""
+    keep, dropped = split_eligible(recs)
+    limited = frozenset(supply_limited)
+    groups: dict[CellKey, list[Rec]] = defaultdict(list)
+    for r in keep:
+        groups[_key(r, r.kind)].append(r)
+        groups[_key(r, "all")].append(r)
+    cells = [_cell(k, rs, limited) for k, rs in sorted(groups.items())]
+    return cells, dropped
+
+
+def headline_cells(cells: Iterable[Cell]) -> list[Cell]:
+    """What the README and the go-bar checks may use: sufficient cells only, never eff_transfer."""
+    return [
+        c
+        for c in cells
+        if c.sufficient and c.key[5] != "eff_transfer" and c.key[0] != "T0"
+    ]
+
+
+def bar_status(
+    point: float, low: float, high: float, bar: float, *, at_most: bool
+) -> str:
+    """`pass` when the point meets the bar, `pass (fragile)` when the interval crosses it too."""
+    meets = point <= bar if at_most else point >= bar
+    if not meets:
+        return "fail"
+    crosses = high > bar if at_most else low < bar
+    return "pass (fragile)" if crosses else "pass"
+
+
+# ------------------------------------------------------------------ loading from the ledger
+
+
+def load_records(led: Ledger) -> list[Rec]:
+    """Join every settlement with its prediction, measurement value and workload family."""
+    families = {w.workload_id: workload_family(w) for w in v0_workloads()}
+    path = led.path("ledger", "settled.jsonl")
+    if not path.exists():
+        return []
+    preds: dict[str, Prediction] = {}
+    calib_k: dict[str, int] = {}
+    mdir = led.path("ledger", "manifests")
+    for mf in sorted(mdir.glob("*.json")):
+        manifest = Manifest.model_validate_json(mf.read_text(encoding="utf-8"))
+        for f in manifest.files:
+            for d in json.loads(
+                led.path(*f.path.split("/")).read_text(encoding="utf-8")
+            ):
+                p = Prediction.model_validate(d, context={"skip_id_check": True})
+                preds[p.pred_id] = p
+                calib_k[p.pred_id] = len(manifest.calibrated_from)
+    out: list[Rec] = []
+    values: dict[tuple[str, str, str], float] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line:
+            continue
+        s = Settlement.model_validate_json(line)
+        p = preds.get(s.pred_id)
+        if p is None:
+            continue
+        key = (s.measurement.chip, s.measurement.run_id, s.measurement.workload_id)
+        if key not in values:
+            mp = led.path(
+                "ledger",
+                "measurements",
+                s.measurement.chip,
+                f"{s.measurement.run_id}.jsonl",
+            )
+            for ml in mp.read_text(encoding="utf-8").splitlines():
+                if ml:
+                    md = json.loads(ml)
+                    values[
+                        (s.measurement.chip, s.measurement.run_id, md["workload_id"])
+                    ] = float(md["value"])
+        out.append(
+            Rec(
+                pred_id=s.pred_id,
+                chip=s.measurement.chip,
+                chip_tier=s.tier,
+                klass=p.klass,
+                instr_match=p.instr_match,
+                slice=p.slice,
+                kind=p.kind,
+                predictor=p.predictor.name,
+                predictor_tier=p.predictor.tier,
+                transfer_mode=p.transfer_mode,
+                held_out=s.held_out,
+                family=families.get(p.workload_id, p.kind),
+                workload_id=p.workload_id,
+                point=p.point,
+                measured=values[key],
+                signed_pct_error=s.signed_pct_error,
+                abs_pct_error=s.abs_pct_error,
+                in_interval=s.in_interval,
+                ok=s.ok,
+                order_witness=s.order_witness,
+                precondition_violated=s.precondition_violated,
+                calib_k=calib_k.get(s.pred_id, 0),
+            )
+        )
+    return out
