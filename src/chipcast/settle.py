@@ -391,7 +391,11 @@ def settle_run(
         )
 
         # 3 (the core check)
-        if m.provider in RENTED:
+        if m.provider in RENTED and m.chip == "rtx4090":
+            ok3, d3 = False, f"rented provider {m.provider} cannot measure the rtx4090"
+        elif m.provider == "pc4090" and m.chip != "rtx4090":
+            ok3, d3 = False, f"pc4090 measures only the rtx4090, not {m.chip}"
+        elif m.provider in RENTED:
             if m.claimed_witness == "provider" and witness != "provider":
                 ok3, d3 = (
                     False,
@@ -488,7 +492,8 @@ def settle_run(
             abs_pct_error=abs(signed),
             in_interval=p.low <= m.value <= p.high,
             held_out=p.held_out and held_out,
-            tier=chip_tier,  # type: ignore[arg-type]
+            # the own machine is never better than T0, whatever the freeze's chip says
+            tier="T0" if m.provider == "pc4090" else chip_tier,  # type: ignore[arg-type]
             t_freeze_tsa=_utc(t_freeze),
             t_start_provider=_utc(t_start),
             t_end_tsa=_utc(t_end),

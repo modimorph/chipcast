@@ -107,3 +107,7 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 - "Earlier manifest" means the timestamp in its freeze_id (`calibration.earlier_calibration_points`). A manifest added later with an older name is review item P2-8 (not fixed).
 - Freeze does not check `history_cutoff_utc` (settle does, against the TSA time). The `calibrated_from` runs are only checked for existence at freeze time; their stamps are checked at settle.
 - Existing tests edited: none (`tests/ledger_support.py` `World.freeze` takes `calibrated_from`).
+
+### P1-3: pc4090 only on the rtx4090
+- Schema: `provider == "pc4090"` if and only if `chip == "rtx4090"` (`Measurement`). Settle: `order` fails for a rented provider on `rtx4090` and for `pc4090` on any other chip; the tier is forced to `T0` whenever the provider is `pc4090`. No deviation from the review.
+- Existing tests edited: none.

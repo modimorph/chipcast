@@ -301,6 +301,11 @@ class Measurement(_Strict):
             raise ValueError("provider and provider_job.provider differ")
         if self.provider == "pc4090" and self.order_witness != "self":
             raise ValueError("pc4090 records are order_witness=self")
+        if (self.provider == "pc4090") != (self.chip == "rtx4090"):
+            raise ValueError(
+                "provider pc4090 and chip rtx4090 go together (the own machine is "
+                "the only rtx4090, and it measures nothing else)"
+            )
         if self.value <= 0:
             raise ValueError("value must be positive")
         return self
