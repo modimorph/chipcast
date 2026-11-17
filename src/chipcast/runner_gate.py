@@ -52,6 +52,19 @@ class GateError(Exception):
     pass
 
 
+def validate_timeout(timeout_s: float) -> float:
+    """The one timeout used for the spend estimate AND the Modal function (review S9 P1-6).
+
+    Above CONTAINER_TIMEOUT_S the estimate would be a lie about the cap; at or below 0 it is
+    meaningless. The caller passes this same value to the estimate and to `build_app`.
+    """
+    if not 0 < timeout_s <= CONTAINER_TIMEOUT_S:
+        raise GateError(
+            f"timeout {timeout_s:g} s is outside (0, {CONTAINER_TIMEOUT_S}] s"
+        )
+    return float(timeout_s)
+
+
 @dataclass(frozen=True)
 class ChipRoute:
     chip: str
@@ -137,7 +150,11 @@ def container_preflight(
 
 
 def modal_plan(
-    route: ChipRoute, app_name: str, freeze_id: str, run_id: str
+    route: ChipRoute,
+    app_name: str,
+    freeze_id: str,
+    run_id: str,
+    timeout_s: float = CONTAINER_TIMEOUT_S,
 ) -> dict[str, Any]:
     """What a Modal launch would do. Printed by `--dry-run`; nothing is contacted."""
     return {
@@ -146,7 +163,7 @@ def modal_plan(
         "run_id": run_id,
         "app_name": app_name,
         "gpu": route.modal_gpu,
-        "timeout_s": CONTAINER_TIMEOUT_S,
+        "timeout_s": validate_timeout(timeout_s),
         "image": {
             "base": "debian_slim, python 3.12",
             "pip": [

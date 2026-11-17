@@ -8,8 +8,9 @@
     uv run python runners/modal_app.py --launch --freeze-id F --question "..." [--yes-spend]
         Needs the freeze gate, then the spend gate (`spend.check`: question, caps, v0.1 cap).
         Without `--yes-spend` it stops after the checks and prints the estimate. With it, it
-        appends the run to `ledger/runs.jsonl`, launches, stores the measurement and records
-        the estimate as spend. UNTESTED against Modal (no spend in build steps S6-S9). `modal`
+        appends the run to `ledger/runs.jsonl`, launches and stores the measurement. The run
+        stays open and counts at its estimate (an upper bound: the Modal function timeout is
+        the timeout the estimate used). `--close-run RUN_ID --billed-usd X` books the real bill. UNTESTED against Modal (no spend in build steps S6-S9). `modal`
         is not a project dependency: S15 decides how to run it (for example
         `uv run --with modal==<version>`).
 
@@ -50,6 +51,7 @@ from chipcast.runner_gate import (
     container_preflight,
     load_routes,
     modal_plan,
+    validate_timeout,
 )
 
 
@@ -108,9 +110,18 @@ def run_bench_in_container(payload: dict, route: ChipRoute) -> dict:
     }
 
 
-def build_app(routes: dict[str, ChipRoute], app_name: str):
-    """Build the Modal app and one function per Modal chip. Imports `modal` (launch only)."""
+def build_app(
+    routes: dict[str, ChipRoute],
+    app_name: str,
+    timeout_s: float = CONTAINER_TIMEOUT_S,
+):
+    """Build the Modal app and one function per Modal chip. Imports `modal` (launch only).
+
+    `timeout_s` is the same number the spend gate used for its estimate (review S9 P1-6).
+    """
     import modal
+
+    timeout_s = validate_timeout(timeout_s)
 
     image = (
         modal.Image.debian_slim(python_version="3.12")
@@ -138,7 +149,7 @@ def build_app(routes: dict[str, ChipRoute], app_name: str):
         fns[chip] = app.function(
             image=image,
             gpu=route.modal_gpu,
-            timeout=CONTAINER_TIMEOUT_S,
+            timeout=int(timeout_s),
             serialized=True,
             name=f"bench_{chip}",
         )(make(route))
@@ -157,14 +168,18 @@ def launch(args, route, routes, gate) -> int:
         authorize,
         check,
         load_budget,
-        record_spend,
     )
 
+    try:
+        timeout_s = validate_timeout(args.timeout_s)
+    except GateError as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
     led = Ledger.open(Path(args.repo))
     budget = load_budget(ROOT / "config" / "budget.yaml")
     now = dt.datetime.now(dt.UTC)
     run_id = args.run_id or f"run-{now:%Y%m%dT%H%M%S}"
-    req = RunRequest(run_id, gate.freeze_id, route.chip, args.question, args.timeout_s)
+    req = RunRequest(run_id, gate.freeze_id, route.chip, args.question, timeout_s)
     try:
         est = check(led, req, route, budget, now, owner_ok=args.owner_ok)
     except SpendRefused as e:
@@ -186,7 +201,7 @@ def launch(args, route, routes, gate) -> int:
             file=sys.stderr,
         )
         return 4
-    app, fns = build_app(routes, gate.app_name)
+    app, fns = build_app(routes, gate.app_name, timeout_s)
     with modal.enable_output(), app.run():
         res = fns[route.chip].remote(
             {
@@ -202,25 +217,57 @@ def launch(args, route, routes, gate) -> int:
         base64.b64decode(res["jsonl_b64"]),
         base64.b64decode(res["tsr_b64"]),
     )
-    record_spend(
-        led,
-        run_id,
-        est,
-        dt.datetime.now(dt.UTC),
-        "estimate (timeout x price x factor); read the Modal bill",
-    )
+    # The estimate is a reservation, not spend: the run stays open in runs.jsonl and counts at
+    # its estimate (an upper bound, because the function timeout equals the estimated timeout)
+    # until the real bill closes it with --close-run (review S9 P1-6).
     led.commit_and_push(f"measurement: {run_id} ({route.chip})")
     print(
-        f"done: rc={res['rc']}; now run settle immediately (the provider record must be fetched while the app is listed)"
+        f"done: rc={res['rc']}; run {run_id} stays open at its estimate ${est:.2f}. "
+        "Run settle immediately (the provider record must be fetched while the app is listed). "
+        f"Close the run from the Modal bill: --close-run {run_id} --billed-usd <amount>"
     )
     return int(res["rc"])
+
+
+def close_run(args) -> int:
+    """Book the real provider bill for an open run (replaces the estimate)."""
+    import datetime as dt
+
+    from chipcast.ledger import Ledger
+    from chipcast.spend import SpendRefused, record_spend
+
+    if args.billed_usd is None:
+        print(
+            "REFUSED: --close-run needs --billed-usd (read the Modal bill)",
+            file=sys.stderr,
+        )
+        return 2
+    led = Ledger.open(Path(args.repo))
+    try:
+        record_spend(
+            led,
+            args.close_run,
+            args.billed_usd,
+            dt.datetime.now(dt.UTC),
+            "provider bill (read by hand from the Modal dashboard)",
+        )
+    except SpendRefused as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 3
+    led.commit_and_push(f"spend: {args.close_run} billed")
+    print(f"closed {args.close_run} at ${args.billed_usd:.2f}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--chip", required=True)
+    ap.add_argument("--chip", default="")
+    ap.add_argument(
+        "--close-run", default="", help="run id to close with the real bill"
+    )
+    ap.add_argument("--billed-usd", type=float, default=None)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--launch", action="store_true")
     ap.add_argument("--freeze-id", default="")
@@ -238,6 +285,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", default=str(ROOT))
     ap.add_argument("--config", default=str(ROOT / "config" / "chips.yaml"))
     args = ap.parse_args(argv)
+    if args.close_run:
+        return close_run(args)
+    if not args.chip:
+        ap.error("--chip is required")
     if args.dry_run == args.launch:
         ap.error("give exactly one of --dry-run and --launch")
 
