@@ -94,3 +94,8 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 - Deviation: `Ledger.store_measurement` still accepts a raw answer with no token (an existing test stores one). The refusal is in settle, which is the gate that matters.
 - NOT done, left to S8 (Modal field names are unverified, R16): the runner names the app `chipcast-<manifest sha256[:16]>` and settle requires the provider record's app name to carry that hash (review P1-1 b: an empty app started after the freeze, citing the real job id). Until then this attack is open. Residual risk R13/R16 stays: Modal does not sign its answers, and nothing proves the numbers came from that job.
 - Existing tests edited: none. `tests/ledger_support.py` (`World.measure`) stamps the raw record and stores its token.
+
+### P1-4: freeze_id in the prediction path
+- Prediction files are `ledger/predictions/<yyyy-mm>/<freeze_id>.<predictor>.json`, as the review proposed. Two freezes in one month on one chip and predictor now work. The same freeze_id (same second) is still refused as append-only.
+- Commit order: P1-4 landed before P1-2 because the P1-2 tests need two freezes in one month.
+- Existing tests edited: `test_freeze_writes_manifest_stamp_and_pushes` (new expected path) and `test_a_frozen_file_is_never_overwritten` (it asserted the P1-4 bug: a second freeze one hour later had to fail; now the refusal is tested with the same freeze_id). No refusal was removed.

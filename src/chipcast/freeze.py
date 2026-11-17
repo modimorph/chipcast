@@ -98,7 +98,7 @@ def freeze(
     manifest_path = led.path("ledger", "manifests", f"{freeze_id}.json")
     try:
         for name in sorted(by_predictor):
-            rel = f"ledger/predictions/{month}/{suite}.{chip}.{name}.json"
+            rel = f"ledger/predictions/{month}/{freeze_id}.{name}.json"
             target = led.path(rel)
             if target.exists():
                 raise FreezeError(f"{rel} already exists; the ledger is append-only")

@@ -29,7 +29,10 @@ def test_freeze_writes_manifest_stamp_and_pushes():
     assert m.calibration_points == ["gemm_bf16.1024x1024x1024"]
     (entry,) = m.files
     pred_file = w.led.path(*entry.path.split("/"))
-    assert entry.path == "ledger/predictions/2026-11/v0.h100_sxm.spec_roofline.json"
+    assert (
+        entry.path
+        == "ledger/predictions/2026-11/v0.h100_sxm.20261117T120000.spec_roofline.json"
+    )
     assert sha256_hex(pred_file.read_bytes()) == entry.sha256
     assert [
         Prediction.model_validate(d).pred_id for d in json.loads(pred_file.read_text())
@@ -105,7 +108,7 @@ def test_a_frozen_file_is_never_overwritten():
     w = World()
     w.freeze(T0)
     with pytest.raises(FreezeError, match="append-only"):
-        w.freeze(T0 + dt.timedelta(hours=1))
+        w.freeze(T0)  # same second = same freeze_id = same files
     assert sh(w.led.root, "git", "status", "--porcelain") == ""
 
 
