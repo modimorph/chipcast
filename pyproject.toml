@@ -33,3 +33,5 @@ dev = [
 [tool.pytest.ini_options]
 markers = ["network: talks to a third party (sigstore); outside `make gate`, run with -m network"]
 addopts = "-m 'not network'"
+# gates/ is a folder of scripts, not a package; the gate tests import them by file name
+pythonpath = ["gates"]

@@ -1,0 +1,39 @@
+# Protected paths (v3 S10). `check_protected.py` fails any modification, deletion or rename of a
+# path under [protected], and any NEW file there except under [new-files-allowed].
+# An entry ending in `/` is a directory; any other entry is one exact file.
+# Not listed here, on purpose: `ledger/` (it lives on its own branch since v3).
+
+[protected]
+# v2 list (without ledger/)
+tests/
+gates/
+.github/
+config/budget.yaml
+src/chipcast/ledger.py
+src/chipcast/freeze.py
+src/chipcast/settle.py
+src/chipcast/score.py
+.claude/skills/chipcast-reinforce/
+LICENSE
+# v3 additions (acceptance.py, check_approval.py, check_no_secrets.py are inside gates/)
+src/chipcast/witness.py
+src/chipcast/version.py
+src/chipcast/predictors/preconditions.py
+.claude/settings.json
+.gitleaks.toml
+.pre-commit-config.yaml
+# Build-phase additions by the S10 worker (17 Nov 2026), not in v3. Without them an agent
+# could switch the gate off through the files that run it. DECISIONS.md "S10 deviations".
+Makefile
+.claude/hooks/
+
+[new-files-allowed]
+# a new test file is the way to change tests
+tests/
+
+[append-only]
+# the old bytes must stay a prefix of the new bytes; deletion fails
+NOTICE
+UPSTREAMS.md
+research/sources.jsonl
+CHANGELOG.md
