@@ -138,12 +138,11 @@ def test_another_author_or_committer_fails():
     assert any("committer is bot" in p for p in attribution(r2))
 
 
-def test_claude_or_anthropic_text_fails_anywhere_in_the_message():
+def test_claude_or_anthropic_attribution_fails_in_the_message():
     for msg in (
         "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
         "fix\n\nGenerated with Claude Code",
         "fix\n\nsee https://claude.ai/code/session_1",
-        "fix with ANTHROPIC help",
     ):
         r = GateRepo({"a": "1"})
         commit_as(r, msg)

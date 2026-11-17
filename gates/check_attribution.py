@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Attribution gate (lead decision, 17 Nov 2026). Every commit in `base..HEAD` has author and
-committer `modimorph <101812544+modimorph@users.noreply.github.com>` and no Claude or Anthropic
-text in its message (a `Co-Authored-By` trailer, a "Generated with" line, a session link).
+committer `modimorph <101812544+modimorph@users.noreply.github.com>`, and the message holds no
+real Claude/Anthropic attribution. Narrowed on 18 Nov 2026 (lead decision, DECISIONS.md): the bare
+words "Claude" and "Anthropic" are fine (a path such as `.claude/hooks/guard.py`, "the Claude Code
+guard hook"). Only these forms fail: a `Co-Authored-By:` trailer naming Claude or Anthropic, any
+`@anthropic.com` address, "Generated with Claude" / "Generated with [Claude Code", and a
+`claude.ai/` or `claude.com/` link. The author and committer checks are unchanged.
 
 One exception: the committer `GitHub <noreply@github.com>` on a commit whose AUTHOR is modimorph.
 GitHub writes that committer when the owner squash-merges in the web UI. It is never accepted as author.
@@ -18,7 +22,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import AUTHOR_EMAIL, AUTHOR_NAME, Ctx, git, run_main
 
 WEB_COMMITTER = ("GitHub", "noreply@github.com")
-BAD_TEXT = re.compile(r"claude|anthropic", re.IGNORECASE)
+# (label, pattern). Each form is matched anywhere in the message, case-insensitively.
+ATTRIBUTION_FORMS = (
+    (
+        "Co-Authored-By trailer naming Claude/Anthropic",
+        re.compile(
+            r"^[ \t]*co-authored-by:[^\n]*(claude|anthropic)",
+            re.IGNORECASE | re.MULTILINE,
+        ),
+    ),
+    ("@anthropic.com address", re.compile(r"@anthropic\.com", re.IGNORECASE)),
+    (
+        "'Generated with Claude' line",
+        re.compile(r"generated with \[?claude", re.IGNORECASE),
+    ),
+    ("claude.ai / claude.com link", re.compile(r"claude\.(ai|com)/", re.IGNORECASE)),
+)
 SEP = "\x1e"
 
 
@@ -49,11 +68,9 @@ def problems_for(c: dict) -> list[str]:
         )
         if not web:
             out.append(f"{s}: committer is {c['cn']} <{c['ce']}>, not {AUTHOR_NAME}")
-    for field in ("an", "ae", "cn", "ce", "body"):
-        if BAD_TEXT.search(c[field]):
-            out.append(
-                f"{s}: Claude/Anthropic text in {field if field != 'body' else 'the message'}"
-            )
+    for label, pat in ATTRIBUTION_FORMS:
+        if pat.search(c["body"]):
+            out.append(f"{s}: Claude/Anthropic text in the message ({label})")
     return out
 
 

@@ -4,10 +4,10 @@ Plan: `SIM-PLATFORM-PLAN-V3.md` and `SIM-PLATFORM-PLAN-V2.md` (outside this repo
 
 ## Commit identity (the owner, 17 Nov 2026)
 - The only author and committer is `modimorph <101812544+modimorph@users.noreply.github.com>`, set with `git config` inside this repo, never globally.
-- Never add `Co-Authored-By:`, "Generated with Claude Code", a session link or any Claude/Anthropic text to a commit, PR title, PR body or issue.
+- Never add Claude/Anthropic attribution to a commit, PR title, PR body or issue. These forms are attribution: a `Co-Authored-By:` trailer naming Claude or Anthropic, any `@anthropic.com` address, "Generated with Claude" / "Generated with [Claude Code", a `claude.ai/` or `claude.com/` link. The words "Claude" and "Anthropic" and paths such as `.claude/hooks/guard.py` are fine in text. `gates/check_attribution.py` checks exactly these forms.
 - Never use a bot or second identity.
 - After each commit run `git log -1 --format='%an <%ae>%n%B'`. It must show only modimorph and no Claude line.
-- The `.git/hooks/commit-msg` hook strips Claude trailers. Re-install it in a fresh clone (`.claude/rules` text is in `DECISIONS.md`).
+- The `.git/hooks/commit-msg` hook strips the same forms. Re-install it in a fresh clone: `cp scripts/commit-msg.sh .git/hooks/commit-msg`.
 
 ## Build phase (the owner, 17 Nov 2026)
 - Until the tag `v0.1.0` exists on origin, commit and push straight to `main`. No issues, no PRs, no approval step.
