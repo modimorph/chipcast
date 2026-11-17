@@ -39,3 +39,19 @@ Dependency pins (rule: newest release at least 14 days old on 17 Nov 2026; PyPI 
   #!/bin/sh
   grep -viE '^(Co-Authored-By:.*(Claude|anthropic)|.*Generated with \[?Claude Code)' "$1" > "$1.tmp"; mv "$1.tmp" "$1"
   ```
+
+## S1: repo, branches, branch-protection probe (17 Nov 2026, 18:2x UTC)
+- `gh api user --jq .login` printed `modimorph`. Repo `modimorph/chipcast` created private. `main` holds only commit 8b26803 (S1 scaffold). Default branch set to `main`. Orphan `ledger` branch (commit 77d0281, `ledger/.keep`) pushed. All other commits go on `build/v0.1`.
+- Mistake, fixed: a hook test left the local branch named `scratch-test`, so `gh repo create --push` first pushed it as the remote default branch. Local branch was renamed to `main`, `main` was pushed, the default branch was set to `main`, and the remote `scratch-test` branch was deleted. The commit sha is unchanged.
+- `ots --version` printed `v0.8.0` (`uv tool install opentimestamps-client==0.8.0`, approved in (g)).
+- Branch-protection probe on `main` (PUT /repos/modimorph/chipcast/branches/main/protection; body: required checks `gate`, `acceptance`, `approval`; 0 required approving reviews; enforce admins; no force-push; no deletion). Raw answer:
+  - `HTTP/2.0 403 Forbidden`
+  - `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","documentation_url":"https://docs.github.com/rest/branches/branch-protection#update-branch-protection","status":"403"}`
+- Same PUT for `ledger` (no required checks, enforce admins, no force-push, no deletion): the same `403 Forbidden` and the same message. `GET /repos/modimorph/chipcast/rulesets`: the same `403`.
+- Meaning: platform protection is unavailable on this plan while the repo is private. `check_approval.py`, the PreToolUse hook and the `gate` attribution guard are the only enforcement until the repo is public or the plan is upgraded (risk R15). The lead and the owner decide whether to upgrade. The probe body is kept to re-run later: required checks `gate`, `acceptance`, `approval`, `required_approving_review_count` 0, `enforce_admins` true.
+- Checks run on 17 Nov 2026: `uv run python -c "import chipcast"` exit 0; gitleaks 0 leaks; a fake `.env` committed with `git add -f` was refused by the pre-commit hook `forbid-secret-files` and by gitleaks (both rules `modal-token-id` and `modal-token-secret` fired); a fake token in `notes.txt` was refused by gitleaks.
+
+## S2: upstream reading (17 Nov 2026)
+- Files fetched by pinned ref with `gh api .../contents/<path>?ref=<ref>`; no clone. Notes: `docs/upstream-reading.md`.
+- plan40 has no remote ref. The pin is the file sha256 (in the notes).
+- `net_guard.ps1` was added to the plan40 list because `gpu_run.sh` and `net_guard.sh` call it.
