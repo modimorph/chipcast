@@ -1,0 +1,22 @@
+# Local hooks only: no download on the Mac (hotspot rule). Needs gitleaks v8.30.1 on PATH
+# (checked by the first hook) and uv.
+repos:
+  - repo: local
+    hooks:
+      - id: forbid-secret-files
+        name: refuse secret-looking file names
+        language: fail
+        entry: "secret-looking file name is not allowed in a commit (see .gitignore)"
+        files: '(^|/)(\.env(\..+)?|[^/]*\.(pem|key|p12)|\.modal\.toml|credentials[^/]*)$'
+        exclude: '(^|/)\.env\.example$'
+      - id: gitleaks
+        name: gitleaks v8.30.1 (staged)
+        language: system
+        entry: sh -c 'gitleaks version | grep -qx 8.30.1 || { echo "need gitleaks 8.30.1"; exit 1; }; exec gitleaks git --pre-commit --staged --redact --no-banner --verbose'
+        pass_filenames: false
+        always_run: true
+      - id: ruff
+        name: ruff
+        language: system
+        entry: uv run --frozen ruff check
+        types: [python]

@@ -1,0 +1,33 @@
+# secrets: never tracked (v3 section 4.1)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.modal.toml
+credentials*
+*secret*
+# the secret gate and its test are named *secret*; they must be tracked
+!gates/check_no_secrets.py
+!tests/test_no_secrets.py
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# ledger data lives on the orphan ledger branch, never on main
+ledger/
+.ledger/
+
+# Claude Code local state (git-commits.md)
+.claude/settings.local.json
+.claude/sessions/
+.claude/conversations/
+CLAUDE.local.md
