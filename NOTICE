@@ -3,3 +3,51 @@ Copyright 2026 modimorph
 
 This product includes adapted code from upstream projects.
 The list of upstreams, licenses and pinned refs is added in step S12 (UPSTREAMS.md).
+
+chipcast is licensed under the Apache License, Version 2.0 (see LICENSE).
+Copyright 2026 modimorph
+
+UPSTREAMS.md lists every upstream with its license and pinned ref. The blocks below carry the
+attribution for the code that chipcast adapts. Ideas, papers and tools that are only read or
+called as separate programs are listed in UPSTREAMS.md only.
+
+--------------------------------------------------------------------------------
+geoffxy/habitat
+URL:      https://github.com/geoffxy/habitat
+Commit:   5f01e523a1dc30dbfbaaa39cf4880a534c7781a2 (2022-11-26)
+License:  Apache-2.0 (LICENSE blob d9a10c0d8e868ebf8da0b3dc95bb0be634c34bfe, sha256 a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9)
+Used in:  src/chipcast/predictors/wave_scaling.py, adapted from
+          analyzer/habitat/analysis/wave_scaling/{roofline,resimplified,common}.py.
+          The file header lists the changes. Only the permissively licensed Python files named
+          here were used; nothing from the repository's NVIDIA-licensed CUDA files.
+
+Upstream NOTICE, copied unchanged (Apache-2.0 section 4(d)):
+
+    Copyright 2021 Geoffrey Yu
+    Copyright 2021 Yubo Gao
+    Copyright 2021 Pavel Golikov
+    Copyright 2021 Gennady Pekhimenko
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this project except in compliance with the License.
+    You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+--------------------------------------------------------------------------------
+plan40/harness/gpu_run.sh
+plan40/harness/run_wsl.ps1
+plan40/harness/net_guard.ps1
+Source:   local files of the repository owner (gpu-inference-study/plan40/harness/, no git repository)
+Pin:      sha256 76b2e15d3a2547761836e6035c8cd3fdd44bba66121daa48c511a6bd4d292715 (gpu_run.sh),
+          2c4c5257d1ddc069f7be48d1e32f904e5b27a03c0801860bd62c8559c152ec66 (run_wsl.ps1),
+          e00b96f44351cfe48ac1fd6e656ef4a5ed143961af0bc730ca7a0a2ccfbf125b (net_guard.ps1)
+License:  Apache-2.0 (own code; relicensed by its owner, as v2 section 4.6 records)
+Used in:  runners/pc4090.sh, runners/run_wsl.ps1, runners/net_guard.ps1
+Copyright 2026 modimorph

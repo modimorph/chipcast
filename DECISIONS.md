@@ -313,3 +313,20 @@ Workflows in `.github/workflows/`: `gate.yml`, `acceptance.yml`, `approval.yml`,
   - `approval  pending  waiting for /approve 63715e4e7b from modimorph` (expected: nobody approved; the commit status works)
 - The acceptance comment was posted by `github-actions` with the fingerprint line (`diff_sha256=88892de9...`); the version criterion read `skipped` (tag v0.1.0 absent). PR #1 was closed unmerged and its branch deleted.
 - `ledger.yml` and `release.yml`'s tag step were not exercised: no push to `ledger` happened, and `release_check` answered `noop` on every build push (release run green). The first real tag is `v0.1.0` at S17.
+
+## S12: UPSTREAMS.md and NOTICE (17 Nov 2026)
+Files: `UPSTREAMS.md` (29 rows, the v2 section 4.6 columns, v2 initial rows plus the v3 section 4.6 rows), `NOTICE`, test `tests/test_upstreams_real_tree.py` (9 tests: versions equal `uv.lock`, runner and workflow pins equal their rows, every header names a commit equal to its row, ots is role `tool`, upstream copyright lines in NOTICE).
+
+### Licenses and pins, checked at the pinned ref (`gh api repos/<r>/license?ref=<ref>`, PyPI JSON of the exact version), not copied from the plan
+- Differences from the plan: pydantic is **2.14.2** (plan said 2.14.3), ruff **0.17.3** (plan 0.17.5), the Modal client is **1.6.2** (plan 1.6.4; it is a `uv tool` on the Mac, not a dependency), torch **2.14.1** (the 4090's torch; the PyPI license expression is a composite, the project LICENSE is BSD-3-Clause), checkout is v7.0.1 and setup-uv v10.3.3 (from the workflows). Licenses all matched the plan.
+- `maxxfuu/Ridgeline` has no LICENSE file at `90dea3b0178f`; `karpathy/autoresearch` has none at `228791fb499a` (its README says MIT). Both are `idea-only`, license "none: idea only".
+- **Correction of S2:** `geoffxy/habitat` HAS a `NOTICE` file (four copyright lines). S2 wrote that none exists. Apache-2.0 section 4(d) requires carrying it, so `NOTICE` copies it unchanged. The S2 note also had one transposed character in the LICENSE blob id; both are fixed in `docs/upstream-reading.md`.
+- The `plan40` files are local code with no git commit. The "Adapted from" headers (and the rows) use the file's sha256 as the pin: `Adapted from plan40/harness/<file>@<sha256>`. The gate regex takes the first 40 hex characters; the headers carry all 64. `runners/net_guard.ps1` was an unchanged copy without a header; it has one now (one added comment line).
+- `rapidfuzz` is declared but nothing imports it yet (S14 `dedupe.py`). The row says so.
+- StasBekman table: role is `idea-only (data ...)`. A role `data` row would need an allowlisted license, and a cited fact table has none. No gate change for this.
+- `ots` appears once, role `tool`, license LGPL-3.0-or-later (verified on PyPI and in the upstream LICENSE header).
+
+### Build-phase relief used (protected path `gates/check_sources.py`)
+- The UPSTREAMS rules switch on when the file exists, and it does now. Turning them on exposed one defect: `check_sources.py` scanned itself, and its docstring, regex and messages contain "Adapted from", so the gate flagged itself 12 times. Fix: `HEADER_SCAN_SKIP = {"gates/check_sources.py"}` (one exact file; every other file is still scanned) and an updated docstring. No rule was weakened; the new test `test_the_gate_does_not_flag_its_own_adapted_from_text` covers it.
+- I did NOT turn "UPSTREAMS.md absent" into a failure. The existing test `test_without_upstreams_md_the_rules_are_skipped_loudly` asserts the skip, and CLAUDE.md forbids editing existing tests. Deleting the file is caught by the append-only gate instead, and the new test `test_upstreams_and_notice_exist_in_the_tree` fails if it is missing. Lead may veto: the alternative is a new gate branch plus a test edit.
+- This commit edits `gates/check_sources.py` (protected). It passes `make gate-build` (the `ALLOWED (build phase)` line is logged) and the strict `make gate` after the push, when the diff against `origin/main` is empty.

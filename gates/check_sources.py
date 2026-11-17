@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Source and license gate (v3 S10, as v2 with the v3 changes).
 
-UPSTREAMS.md (skipped with a loud note while the file does not exist; S12 creates it):
+UPSTREAMS.md (enforced since S12 created the file; the skip branch below only covers a tree that
+has no UPSTREAMS.md at all, and `UPSTREAMS.md` is append-only, so it cannot be deleted later):
 - every dependency in `pyproject.toml` (runtime and dev groups) has a row;
 - every "Adapted from <name>[@<commit>]" header in a tracked source file has a row, and NOTICE
   names it;
@@ -35,6 +36,8 @@ ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"}
 ADAPTED = re.compile(r"Adapted from\s+([^\s@]+)(?:@([0-9a-f]{7,40}))?")
 SOURCE_SUFFIXES = (".py", ".sh", ".ps1", ".yaml", ".yml", ".toml")
 SOURCE_DIRS = ("src/", "runners/", "bench/", "scripts/", "gates/")
+# This file quotes the phrase "Adapted from" in its docstring, regex and messages. It adapts nothing.
+HEADER_SCAN_SKIP = frozenset({"gates/check_sources.py"})
 
 
 def norm_name(s: str) -> str:
@@ -146,6 +149,8 @@ def upstream_problems(
 def adapted_headers(ctx: Ctx) -> list[tuple[str, str, str | None]]:
     found = []
     for f in tracked_files(ctx):
+        if f in HEADER_SCAN_SKIP:
+            continue
         if f.startswith(SOURCE_DIRS) and f.endswith(SOURCE_SUFFIXES):
             p = ctx.root / f
             if not p.is_file():

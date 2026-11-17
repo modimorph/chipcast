@@ -1,6 +1,7 @@
 #!/bin/bash
-# Run suite v0 on the own RTX 4090 (PC -> WSL Ubuntu-24.04). Adapted from plan40/harness/gpu_run.sh
-# (the owner's own code; sha256 76b2e15d... in docs/upstream-reading.md).
+# Run suite v0 on the own RTX 4090 (PC -> WSL Ubuntu-24.04).
+# Adapted from plan40/harness/gpu_run.sh@76b2e15d3a2547761836e6035c8cd3fdd44bba66121daa48c511a6bd4d292715 (sha256; plan40 has no git commit;
+# The owner's own code, see UPSTREAMS.md).
 #
 # Usage: runners/pc4090.sh <freeze_id> <run_id> [--dry-run] [-- extra run_suite.py args]
 #
