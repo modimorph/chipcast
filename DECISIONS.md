@@ -111,3 +111,7 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 ### P1-3: pc4090 only on the rtx4090
 - Schema: `provider == "pc4090"` if and only if `chip == "rtx4090"` (`Measurement`). Settle: `order` fails for a rented provider on `rtx4090` and for `pc4090` on any other chip; the tier is forced to `T0` whenever the provider is `pc4090`. No deviation from the review.
 - Existing tests edited: none.
+
+### P1-6: rough_prior precondition fails closed
+- `Prediction` refuses `predictor.tier == "rough_prior"` without `inputs.expected_instr_class`. Settle sets `precondition_violated` when the observed class is anything but `same` (so `unknown` counts). No deviation from the review.
+- Existing test edited: `test_rough_prior_can_never_be_default` builds a rough_prior prediction, so its fixture now carries `expected_instr_class` (the tier checks it asserts are unchanged).

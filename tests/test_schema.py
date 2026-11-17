@@ -75,6 +75,13 @@ def test_rough_prior_can_never_be_default():
         "slice": "in",
         "instr_match": "same",
         "precondition_reasons": [],
+        # P1-6: a rough_prior prediction must state the class it expects
+        "inputs": {
+            "src_card": "a",
+            "dst_card": "b",
+            "history_cutoff_utc": "2026-11-17T10:00:00Z",
+            "expected_instr_class": "mma_sync",
+        },
     }
     assert make_pred(**ok).predictor.tier == "rough_prior"
     for tier in ("default", "candidate", "baseline"):

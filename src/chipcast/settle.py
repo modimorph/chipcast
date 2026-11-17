@@ -500,8 +500,9 @@ def settle_run(
             order_witness=witness,  # type: ignore[arg-type]
             instr_match_observed=observed,
             slice=p.slice,
+            # fail closed: for a rough prior only an observed "same" keeps the precondition
             precondition_violated=p.predictor.tier == "rough_prior"
-            and observed == "differs",
+            and observed != "same",
             provider_raw_sha256=prov.sha256 if witness == "provider" else None,
             prev_sha256="0" * 64,
             sha256="0" * 64,

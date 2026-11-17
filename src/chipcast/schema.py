@@ -223,6 +223,14 @@ class Prediction(_Strict):
             raise ValueError(
                 "eff_transfer abstains outside the slice; it cannot write a record"
             )
+        if (
+            self.predictor.tier == "rough_prior"
+            and self.inputs.expected_instr_class is None
+        ):
+            raise ValueError(
+                "a rough_prior prediction must state inputs.expected_instr_class "
+                "(without it the precondition can never be checked)"
+            )
         skip = (info.context or {}).get("skip_id_check")
         if not skip and self.pred_id != self.compute_id():
             raise ValueError("pred_id does not match the canonical body")
