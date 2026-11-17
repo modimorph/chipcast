@@ -236,3 +236,27 @@ Source: `chip-sim-research/review-S3-S5.md`, section "Re-review". Lead scope: N1
 ### P2-4: `none` helper kernels (17 Nov 2026)
 - Small, so fixed. `settle.observed_instr_match` ignores kernels of class `none` when at least one compute kernel exists. If every kernel is `none` they are compared as they are (the 4090's `gemvx` is really `none`). `unknown` still wins. Test: `tests/test_review_p2_4_helper_kernels.py` (4).
 - Left open from the same review (not in scope): P2-8 only for ordering (closed by N1); N4 (`trust=` gate line, S10).
+
+## Review S9 fixes (17 Nov 2026; review: `chip-sim-research/review-S9.md`)
+Every item has a regression test in `tests/test_review_s9_*.py`. No existing test was edited. P2 items stay open.
+
+### P0-1: one record per prediction (the reviewer's proposal, logged as the rule)
+- `score.split_eligible` scores the first eligible settlement of each `pred_id` in ledger order. Later eligible ones are counted under "repeat measurement of an already-scored prediction" in "Excluded records". An invalid (`ok=false`) first settlement does not hide a later valid one.
+- Repeat runs of one freeze (a re-run after a crash, a second provider, a variance run) belong in the provider-variance table (v3 §7 week 5-8), never in n. v3 itself did not say how repeats count; this is the rule now.
+
+### P1-2 to P1-4 (scoring and report)
+- `headline_cells` keeps only class `transferable`. Tier tables have a `class` column; the rough-prior table has a `tier` column.
+- A record with `held_out=false` is excluded in every mode ("not held out (chip+workload measured before the freeze)"), except T0 (the own machine measures the same workloads on purpose). The calibrated-not-held-out reason text is unchanged. This follows lead decision N2 and is live now: settle keeps `ok=true` and sets `held_out=false` for a repeated zero-shot workload.
+
+### P1-5: spend gate fails closed
+- Free only when `route.provider in OWN_PROVIDERS = {"pc4090"}`. Any other string is rented, whatever its spelling. `load_routes` rejects a provider outside `OWN_PROVIDERS | RENTED_PROVIDERS` (modal, runpod, vast, lambda, lium, hyperstack, jarvislabs) and a rented provider with price 0.
+- Deviation (conservative): the v0.1 $5 cap, approved by the owner for Modal, now counts every rented provider together (it summed Modal only before). No other rented provider is approved in v0.1.
+
+### P1-6: one timeout, and the estimate is a reservation
+- `runner_gate.validate_timeout`: `0 < timeout_s <= 1200`. `launch` passes the same value to `spend.check` and to `build_app(timeout_s=...)`, so the Modal function timeout equals the estimated timeout (a launch with `--timeout-s 60` can no longer run 1200 s).
+- `launch` no longer books the estimate as spend. The run stays open in `runs.jsonl` and counts at its estimate (an upper bound on the GPU price). `modal_app.py --close-run RUN_ID --billed-usd X` books the real bill by hand. Not exercised against Modal (no spend in the build).
+- Still open (P2-12): the estimate covers the GPU price only; compare with the real bill in S15.
+
+### P1-7: statistics tests
+- `tests/test_review_s9_p1_7_statistics.py` (6 tests): the cluster interval equals the hand-enumerated 6^6 interval [7.5, 27.5] (a record-level bootstrap gives [12.5, 22.5]); mixed-sign fixture with bias -5.5 against an abs-error median of 7.5; under- and over-prediction signs; `2000 resamples` in the basis, the header and the JSON.
+- Mutation check (probe `mutate.py`, new file as target): record-level bootstrap, bias from abs error, flipped bias sign, 200 resamples: all four FAIL (caught). Before: all passed.
