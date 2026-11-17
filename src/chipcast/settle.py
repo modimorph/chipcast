@@ -5,7 +5,10 @@
 1. `prediction_hashes`: file hashes match the manifest; `pred_id` matches the body.
 2. `manifest_tsa`: the manifest token verifies against an archived chain -> t_freeze_tsa.
 3. `order` (the core check): for rented chips `t_freeze_tsa + 60 s < t_start_provider`,
-   from the stored raw provider answer. For `pc4090` the witness is `self` (T0 only).
+   from the stored raw provider answer. The raw answer counts only when its own RFC 3161
+   token verifies for the exact bytes (a missing record is fetched through `net` and
+   stamped by settle), and the token time is not before the start time it reports.
+   The Settlement carries `provider_raw_sha256`. For `pc4090` the witness is `self` (T0 only).
 4. `measurement_tsa`: the measurement file's token verifies (t_end_tsa) and
    `t_start_provider <= t_end_tsa`; `t_freeze_tsa <= t_end_tsa` for every record.
 5. `workload_env`: ids match, env fields present, run belongs to this freeze, no anomaly,
@@ -39,9 +42,12 @@ from chipcast.schema import (
 )
 from chipcast.witness import (
     TSA_CHAIN_DIR,
+    NetIO,
     ProviderTimeUnavailable,
     WitnessError,
     parse_provider_start,
+    provider_start,
+    tsa_stamp,
     verify_with_archive,
 )
 
@@ -158,6 +164,66 @@ def _load_predictions(
     return preds, problems
 
 
+@dataclass
+class _ProviderRecord:
+    """The stored raw provider answer of a run, and whether it is bound to a stamp."""
+
+    text: str | None = None
+    sha256: str | None = None
+    t_stamp: dt.datetime | None = None  # TSA time of the raw file; None = unbound
+    err: str = ""
+
+    @property
+    def bound(self) -> bool:
+        return self.text is not None and self.t_stamp is not None
+
+
+def _provider_record(
+    led: Ledger,
+    net: NetIO | None,
+    run_id: str,
+    measurements: list[_Meas],
+    chain_dir: Path,
+) -> _ProviderRecord:
+    """Load the raw provider answer for `run_id`; fetch and stamp it when it is missing.
+
+    A raw file with no token, or a token that does not verify for the exact bytes, is
+    unbound: it proves nothing (v3 section 4.1: the record is fetched by settle and stored
+    raw; the author must not be able to write or edit it).
+    """
+    raw_path = led.path("ledger", "witness", "provider", f"{run_id}.json")
+    tsr_path = raw_path.with_suffix(".tsr")
+    if not raw_path.exists():
+        claims = [m for m in measurements if m.claimed_witness == "provider"]
+        rented = [m for m in claims if m.provider in RENTED]
+        if net is None or not rented:
+            return _ProviderRecord()
+        first = rented[0]
+        try:
+            fetched = provider_start(net, first.provider, first.job_id)
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_path.write_text(fetched.raw, encoding="utf-8")
+            tsa_stamp(net, raw_path, out=tsr_path)
+        except WitnessError as e:  # includes ProviderTimeUnavailable
+            raw_path.unlink(missing_ok=True)
+            tsr_path.unlink(missing_ok=True)
+            return _ProviderRecord(err=f"could not fetch the provider record: {e}")
+    data = raw_path.read_bytes()
+    rec = _ProviderRecord(
+        text=data.decode("utf-8", errors="replace"), sha256=sha256_hex(data)
+    )
+    if not tsr_path.exists():
+        rec.err = "stored provider record has no TSA token (unbound)"
+        return rec
+    try:
+        rec.t_stamp = verify_with_archive(
+            raw_path, tsr_path, chain_dir, trust=led.tsa_trust
+        )
+    except (WitnessError, OSError) as e:
+        rec.err = f"stored provider record is not bound to its token: {e}"
+    return rec
+
+
 def settle_run(
     led: Ledger,
     freeze_id: str,
@@ -166,6 +232,7 @@ def settle_run(
     remote_ref: str = "origin/ledger",
     tier: str | None = None,
     publish: bool = True,
+    net: NetIO | None = None,
 ) -> list[Settlement]:
     """Settle every prediction of `freeze_id` that has a measurement in `run_id`."""
     led.assert_on_ledger()
@@ -210,12 +277,7 @@ def settle_run(
     except (WitnessError, OSError) as e:
         end_err = str(e)
 
-    provider_raw_path = led.path("ledger", "witness", "provider", f"{run_id}.json")
-    raw_text = (
-        provider_raw_path.read_text(encoding="utf-8")
-        if provider_raw_path.exists()
-        else None
-    )
+    prov = _provider_record(led, net, run_id, measurements, chain_dir)
 
     manifest_commit = led.commit_for_path(manifest_rel)
     ancestry_ok = bool(
@@ -244,12 +306,17 @@ def settle_run(
         t_start: dt.datetime | None = None
         start_err = ""
         witness = "self"
-        if m.provider in RENTED and raw_text is not None:
-            try:
-                t_start = parse_provider_start(m.provider, m.job_id, raw_text)
-                witness = "provider"
-            except ProviderTimeUnavailable as e:
-                start_err = str(e)
+        if m.provider in RENTED and prov.text is not None:
+            if not prov.bound:
+                start_err = prov.err
+            else:
+                try:
+                    t_start = parse_provider_start(m.provider, m.job_id, prov.text)
+                    witness = "provider"
+                except ProviderTimeUnavailable as e:
+                    start_err = str(e)
+        elif m.provider in RENTED:
+            start_err = prov.err
 
         checks: list[CheckResult] = []
 
@@ -293,6 +360,9 @@ def settle_run(
                     gap = (t_start - t_freeze).total_seconds()
                     ok3 = gap > ORDER_SKEW_S
                     d3 = f"t_start_provider - t_freeze_tsa = {gap:.0f} s, need > {ORDER_SKEW_S} s"
+                    if prov.t_stamp is not None and prov.t_stamp < t_start:
+                        ok3 = False
+                        d3 += "; the provider record is stamped before its own start time (forged)"
             else:
                 ok3 = m.claimed_witness == "self"
                 d3 = "order_witness=self (no provider record); not eligible for go-bar item 1"
@@ -363,6 +433,7 @@ def settle_run(
             slice=p.slice,
             precondition_violated=p.predictor.tier == "rough_prior"
             and observed == "differs",
+            provider_raw_sha256=prov.sha256 if witness == "provider" else None,
             prev_sha256="0" * 64,
             sha256="0" * 64,
         )

@@ -165,6 +165,8 @@ class World:
         claimed: str | None = None,
         provider: str = "modal",
         kernels: list[dict[str, Any]] | None = None,
+        store_raw: bool = True,
+        raw_stamp_at: dt.datetime | None = None,
     ) -> None:
         values = values or {"gemm_bf16.4096x4096x4096": 1.1}
         witness = claimed or ("provider" if provider_start is not None else "self")
@@ -193,12 +195,17 @@ class World:
         tmp.write_bytes(blob)
         self.tsa.set_time(end)
         tsr = tsa_stamp(self.net, tmp)
-        raw = None
+        raw = raw_tsr = None
         if provider_start is not None:
             self.net.modal_apps = [
                 {"App ID": job_id, "Created at": provider_start.isoformat()},
                 {"App ID": "ap-other", "Created at": "2020-01-01T00:00:00+00:00"},
             ]
-            raw = self.net.run(["modal", "app", "list", "--json"]).stdout.encode()
-        self.led.store_measurement(chip, run_id, blob, tsr.read_bytes(), raw)
+            if store_raw:
+                raw = self.net.run(["modal", "app", "list", "--json"]).stdout.encode()
+                rtmp = tmp.with_name(f"{run_id}.provider.json")
+                rtmp.write_bytes(raw)
+                self.tsa.set_time(raw_stamp_at or end)
+                raw_tsr = tsa_stamp(self.net, rtmp).read_bytes()
+        self.led.store_measurement(chip, run_id, blob, tsr.read_bytes(), raw, raw_tsr)
         self.led.commit_and_push(f"measurement: {chip} {run_id}")

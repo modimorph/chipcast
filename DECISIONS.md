@@ -86,3 +86,11 @@ Each finding is one commit on `build/v0.1`. Every deviation from the review's pr
 - Only pinned roots become trust anchors. A foreign self-signed cert in a chain file is ignored. `archive_chain` refuses a fetched chain with no pinned root (no trust on first use).
 - Archived chains are now `sigstore-<date>.crt` (needed for P1-5). Nothing was archived yet on the real `ledger` branch, so no migration.
 - Existing tests edited (no assertion weakened): `test_witness.py` and `test_freeze.py` pass `trust=` and read `*.crt` instead of `*.pem`; `tests/ledger_support.py` opens the ledger with the fake TSA's trust.
+
+### P1-1: provider record bound and stamped (part that does not depend on Modal)
+- The raw provider answer is stored with its own RFC 3161 token (`ledger/witness/provider/<run_id>.json` + `.tsr`). `settle_run(..., net=)` fetches a missing record through `provider_start(net, ...)`, stores it and stamps it. A raw file with no token, or a token that does not verify for the exact bytes, is unbound: `order` fails and the witness stays `self`.
+- `order` also fails when the record's token time is before the start time the record reports (a start time in the future of its own stamp is a forgery).
+- `Settlement.provider_raw_sha256` stores the sha256 of the raw file that proved the start (None when no provider proof was used).
+- Deviation: `Ledger.store_measurement` still accepts a raw answer with no token (an existing test stores one). The refusal is in settle, which is the gate that matters.
+- NOT done, left to S8 (Modal field names are unverified, R16): the runner names the app `chipcast-<manifest sha256[:16]>` and settle requires the provider record's app name to carry that hash (review P1-1 b: an empty app started after the freeze, citing the real job id). Until then this attack is open. Residual risk R13/R16 stays: Modal does not sign its answers, and nothing proves the numbers came from that job.
+- Existing tests edited: none. `tests/ledger_support.py` (`World.measure`) stamps the raw record and stores its token.

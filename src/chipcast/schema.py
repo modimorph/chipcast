@@ -369,6 +369,8 @@ class Settlement(_Strict):
     instr_match_observed: InstrMatch
     slice: Slice
     precondition_violated: bool = False
+    # sha256 of the stored raw provider answer that proved the start time (None: no such proof)
+    provider_raw_sha256: Sha256Hex | None = None
     prev_sha256: Sha256Hex
     sha256: Sha256Hex
 

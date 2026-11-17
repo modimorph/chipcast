@@ -261,8 +261,16 @@ class Ledger:
         jsonl: bytes,
         tsr: bytes,
         provider_raw: bytes | None = None,
+        provider_raw_tsr: bytes | None = None,
     ) -> list[str]:
-        """Write a measurement file, its stamp and (if any) the raw provider answer."""
+        """Write a measurement file, its stamp and (if any) the raw provider answer.
+
+        The raw provider answer should come with its own RFC 3161 token
+        (`provider_raw_tsr`). `settle_run` treats a raw answer with no valid token as
+        unbound and refuses it as proof of the start time.
+        """
+        if provider_raw is None and provider_raw_tsr is not None:
+            raise LedgerError("a provider TSA token needs the raw provider answer")
         rels = [
             f"ledger/measurements/{chip}/{run_id}.jsonl",
             f"ledger/measurements/{chip}/{run_id}.tsr",
@@ -271,6 +279,9 @@ class Ledger:
         if provider_raw is not None:
             rels.append(f"ledger/witness/provider/{run_id}.json")
             data.append(provider_raw)
+            if provider_raw_tsr is not None:
+                rels.append(f"ledger/witness/provider/{run_id}.tsr")
+                data.append(provider_raw_tsr)
         for rel in rels:
             if self.path(rel).exists():
                 raise LedgerError(f"{rel} already exists; the ledger is append-only")
