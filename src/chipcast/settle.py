@@ -153,10 +153,17 @@ def _read_measurements(path: Path) -> list[_Meas]:
 
 
 def observed_instr_match(kernel_classes: list[str], expected: str | None) -> InstrMatch:
-    """Compare the measured kernel classes with the class the predictor expected."""
+    """Compare the measured kernel classes with the class the predictor expected.
+
+    Helper kernels of class `none` (memset, elementwise) next to a real compute kernel
+    are ignored (review P2-4). If every kernel is `none`, they are compared as they are
+    (a CUDA-core gemv really is `none`).
+    """
     if expected is None or not kernel_classes or "unknown" in kernel_classes:
         return "unknown"
-    return "same" if all(c == expected for c in kernel_classes) else "differs"
+    compute = [c for c in kernel_classes if c != "none"]
+    classes = compute or kernel_classes
+    return "same" if all(c == expected for c in classes) else "differs"
 
 
 def _load_predictions(

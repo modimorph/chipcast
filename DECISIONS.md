@@ -232,3 +232,7 @@ Source: `chip-sim-research/review-S3-S5.md`, section "Re-review". Lead scope: N1
 - Not enforced: a manifest-listed abstention that is missing from the jsonl (hides an abstention from the report count). `replay.py` (S10) should recompute and compare.
 - Existing test edit: `test_write_abstentions_appends_to_the_chained_file` now freezes first (a manifest must exist); its two assertions are unchanged. `tests/ledger_support.py::World.freeze` gained an `abstentions` pass-through.
 - Test: `tests/test_review_abstentions.py` (6).
+
+### P2-4: `none` helper kernels (17 Nov 2026)
+- Small, so fixed. `settle.observed_instr_match` ignores kernels of class `none` when at least one compute kernel exists. If every kernel is `none` they are compared as they are (the 4090's `gemvx` is really `none`). `unknown` still wins. Test: `tests/test_review_p2_4_helper_kernels.py` (4).
+- Left open from the same review (not in scope): P2-8 only for ordering (closed by N1); N4 (`trust=` gate line, S10).
