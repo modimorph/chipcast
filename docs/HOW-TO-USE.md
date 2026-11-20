@@ -26,6 +26,7 @@ Run every command from the repository root. The `chipcast` command reads `cards/
 12. [How to add things](#12-how-to-add-things)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Known broken or rough](#14-known-broken-or-rough)
+15. [After v0.1.0: how a change lands](#15-after-v010-how-a-change-lands)
 
 ## 1. Before you start
 
@@ -59,7 +60,7 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-stamp,ots-upgrade,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,ots-stamp,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
 Run status: ran (repo).
 
 Errors: an expected failure prints one line, `error: <reason>` on stderr, and exits 1: a missing file, an unknown chip (`error: cannot read cards/nochip.yaml: no such file (unknown chip? the cards are in cards/)`), a ledger or settle refusal. A traceback means a bug. `predict`, `freeze`, `store-run` and `settle` keep their own `predict:`, `freeze:` prefixes for the refusals they already explained.
@@ -168,8 +169,8 @@ Purpose: month spend, open runs and the room under the caps, read from `ledger/r
 ```bash
 uv run --frozen chipcast spend [--month YYYY-MM] [--budget config/budget.yaml]
 ```
-Expected on 20 Nov 2026 (no rented run yet): `month total: $0.00 (billed $0.00, open estimates $0.00); month cap $500.00, remaining $500.00`, `v0.1 cap: rented total $0.00 of $5.00, remaining $5.00 (no end date)` and `open runs: 0`. With runs it lists each open run with its estimate and question, then every run counted in the month with its estimate and billed amount. A billed run counts at its bill, an open run at its estimate, the same way `check` counts them. The report (`report`, `score`) carries the same numbers as the section "Spend: spent vs needed" when the repository has `config/budget.yaml`.
-Run status: ran (repo, real ledger, no rented run); the numbers with runs ran in unit tests only.
+Expected on 20 Nov 2026 (two H100 runs billed): `month total: $0.06 (billed $0.06, open estimates $0.00); month cap $500.00, remaining $499.94`, `v0.1 cap: rented total $0.06 of $5.00, remaining $4.94 (no end date)`, `open runs: 0` and the two runs counted in the month. With an open run it lists each open run with its estimate and question, then every run counted in the month with its estimate and billed amount. A billed run counts at its bill, an open run at its estimate, the same way `check` counts them. The report (`report`, `score`) carries the same numbers as the section "Spend: spent vs needed" when the repository has `config/budget.yaml`.
+Run status: ran (repo, real ledger, 20 Nov 2026: two billed H100 runs, $0.06 of the $5.00 v0.1 cap).
 
 ### 2.9 `card update`
 Purpose: store measured numbers next to the datasheet numbers. It writes into `cards/<chip>.yaml` and does not commit. The spec `value`, `provenance`, `source` and `date` are never changed. The best achieved bandwidth (copy workloads) and dense bf16 and fp8 peaks (square GEMMs) go into each field's `measured` sub-key.
@@ -219,6 +220,24 @@ Thin wrappers of the commands above, with the arguments of the plan. `make -n <t
 
 A missing required variable stops make with `<VAR> is required`.
 Run status: `make -n` ran (repo); no target was run for real.
+
+### 2.13 `ots-stamp`
+Purpose: add the OpenTimestamps proof to a stored manifest that has none. `freeze` writes the manifest and the TSA token first; when too few OpenTimestamps calendars answer that minute, it logs the failure and the manifest has no `.ots` file. This command stamps the stored manifest later and stores the proof on `ledger`. It never changes a manifest.
+
+```bash
+uv run --frozen chipcast ots-stamp --freeze-id v0.rtx4090.20261120T150226
+```
+Expected: `ots-stamp: proof added; ledger_commit=<sha>`, or `ots-stamp: <freeze id> already has a proof` (exit 0, nothing written). An unknown freeze id gives `error: manifest <id> not found`, exit 1.
+Run status: ran (repo, real calendars, 20 Nov 2026: second 4090 freeze and H100 freeze). The "already has a proof" line was not run.
+
+### 2.14 `sync-workflow`
+Purpose: `ledger.yml` runs from the workflow file of the pushed branch. After a change to `ledger.yml` on `main`, this command copies it to the `ledger` branch once.
+
+```bash
+uv run --frozen chipcast sync-workflow
+```
+Expected: `ledger_commit=<sha>`, or `ledger.yml on ledger already matches main`. A refusal prints `sync-workflow: <reason>` and exits 1.
+Run status: not run here (read from the code).
 
 ## 3. A full loop on the own RTX 4090
 
@@ -598,7 +617,7 @@ Each row comes from a real failure recorded in `DECISIONS.md`, or from a refusal
 | `gate refused the run` / `REFUSED: ... manifest or token missing` | The freeze id is wrong, the manifest is not on `origin/ledger`, or the token does not verify | `git fetch origin ledger`; check the id with `git ls-tree origin/ledger ledger/manifests/` |
 | `check_attribution` fails on a path such as `.claude/skills/...` in a commit body | The first version matched the bare word (CI run on S14 failed) | Fixed on 18 Nov 2026: only real attribution forms fail. Update to current `main` |
 | `freeze: the working tree is not clean; commit before you freeze` | Uncommitted tracked changes | Commit, push, run again |
-| `freeze: HEAD ... is not on origin/main; push before you freeze` | A prediction must be reproducible from a pushed commit | `git push origin main` (build phase) |
+| `freeze: HEAD ... is not on origin/main; push before you freeze` | A prediction must be reproducible from a pushed commit | The change must be merged to `main` first (issue, pull request, the maintainer's `/approve <head sha>`, merge). Before the tag `v0.1.0` the maintainer pushed to `main` directly |
 | `freeze: no stamp, no freeze: network error ...` | The sigstore TSA is unreachable | Retry later. No freeze is created and the ledger worktree stays clean |
 | A ledger commit is refused by a hook | The orphan `ledger` branch had no `.pre-commit-config.yaml`, and `*.pem` archives tripped the secret-file hook (S3-S5 review) | Fixed: the CLI writes the config on the first ledger commit, and archived chains are `*.crt` |
 | `need gitleaks 8.30.1` or a secret gate failure with no finding | A missing or different gitleaks version fails closed | Install exactly v8.30.1 |
@@ -626,5 +645,17 @@ Found while writing this document (18 Nov 2026). Items 1 to 6 are closed (issues
 5. (Closed 20 Nov 2026: `settle.RENTED` is `runner_gate.RENTED_PROVIDERS`.)
 6. (Closed 20 Nov 2026: the `dedupe.py` usage line and `--help` read `URL...`.)
 7. `wave_scaling` and `eff_transfer` can freeze for a chip other than the 4090 (issue 2); a `calibrated` prediction mode and a predictor that reads the measured card fields do not exist.
-8. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist. `release.yml` needs the changelog heading to create `v0.1.0`.
+8. `.github/PULL_REQUEST_TEMPLATE.md` does not exist. (`CHANGELOG.md` exists since 20 Nov 2026. Its first heading is `## v0.1.0 (2026-11-20)`, not `## 0.1.0`, so that `release.yml` did not tag by itself; the tag was made by hand. From `0.1.1` on, a version change adds `## <version>` and `release.yml` creates the tag.)
 9. The reaper is not built (section 7). The monthly view exists: `chipcast spend`.
+
+## 15. After v0.1.0: how a change lands
+
+The tag `v0.1.0` (20 Nov 2026) ended the build phase. Nobody pushes to `main` any more. The guard hook blocks a push to `main` in agent sessions (it asks `git ls-remote --tags origin v0.1.0`; it also blocks when `origin` cannot be reached). GitHub branch protection is not available on this plan, so the hook, the gates and the review are the only enforcement.
+
+1. **Issue.** One issue per topic, with a checklist. A new finding is a checklist line in the matching issue.
+2. **Pull request.** Branch from `main`, run `make gate` (strict: build-phase relief is off after the tag, `make gate-build` does nothing), open a draft PR as `modimorph`. CI runs `gate` and `acceptance`; `acceptance` builds the criteria from the diff.
+3. **Approval.** The maintainer reads the diff and posts a comment on the PR whose body is exactly `/approve <head sha>` (the current head commit). `approval.yml` runs `gates/check_approval.py` and sets the commit status `approval`. A push after the approval changes the head, so the approval no longer matches.
+4. **Merge.** Only the maintainer merges. Agents never run `gh pr review`, `gh pr merge` or post `/approve`; the hook blocks them.
+5. **Version.** A merge that changes the version carries a `CHANGELOG.md` heading `## <version> (<date>)` and a bumped `pyproject.toml`. `release.yml` then creates the tag `v<version>` with the default token (`gates/release_check.py` decides). The bump must equal the one `version.py` computes from the diff.
+
+Run status: not run (the first pull request after the tag has not been opened).

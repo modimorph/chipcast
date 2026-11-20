@@ -1,10 +1,10 @@
 # Plan status
 
-How the repository performs against its plan, as of 20 Nov 2026 (`main` at `a777444` and the documentation commit after it, `ledger` at `23a149d`). The plan is the v3 design (with v2 for the unchanged parts); `docs/PLAN-ERRATA-V3.md` lists where the build chose differently. Sections 1 to 3 and the go/no-go table were written on 18 Nov and re-read on 20 Nov: where a later commit changed a fact, the line says so. Every claim below is true of the code at that commit or of the ledger at that commit.
+How the repository performs against its plan, as of 20 Nov 2026 at the release commit that carries the tag `v0.1.0` (`ledger` at the commit named in the README table marker). The plan is the v3 design (with v2 for the unchanged parts); `docs/PLAN-ERRATA-V3.md` lists where the build chose differently. Sections 1 to 3 and the go/no-go table were written on 18 Nov and re-read on 20 Nov: where a later commit changed a fact, the line says so. Every claim below is true of the code at that commit or of the ledger at that commit.
 
-**Summary.** The build steps S0 to S14 are done, including the first real loop on the RTX 4090. S15 (first rented chip) and S17 (version tag) are open; S16 (research workflow scaffold) is done on 20 Nov 2026 with one dry-run report. No target chip has been measured, so every accuracy bar of the go/no-go list is "not measurable yet". The repository is in the build phase: version `0.1.0` is set in `pyproject.toml`, the tag `v0.1.0` does not exist on `origin`.
+**Summary.** Build steps S0 to S17 are done. Version `0.1.0` is tagged (`v0.1.0`, 20 Nov 2026) and the build phase is over: a change to `main` now needs an issue, a pull request, the owner's `/approve <head sha>` comment, a merge and a version. Two chips are measured: the own RTX 4090 (two loops, tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). There is **no headline**: go-bar item 1 prints FAIL because run `h100-20261120a` (110 rows, `order_witness: self`, a launch bug fixed in `4d253df`) stays on the append-only ledger beside the scored run `h100-20261120b`. The H100 predictors miss the 20% bar (MdAPE 29.1% for `wave_scaling` gemm, 31.6% for `spec_roofline`). The tag was set with some lines still open in issues 2, 7, 17 and 33 (the owner's decision, 20 Nov 2026); they carry to v0.1.1 and are listed in `CHANGELOG.md`.
 
-Checks run for this document: `make gate-build` green on `main` on 20 Nov 2026 (732 passed, 2 deselected, 8 of 8 gates; the build phase allows protected-path edits and a diff over 400 lines); `gate` and `release` green on the last push; `check_ledger` green; `gitleaks` found no leak in the 51 commits of both branches on 18 Nov. Issues 17, 7 and 33 (20 Nov) hardened the ledger checks, the report, the spend gate, the CLI and the gates; each issue lists its open lines.
+Checks run for this document: `make gate-build` green on the release commit (the build phase allowed protected-path edits; `make gate` cannot pass on a commit that edits a protected path); CI `gate` and `release` green on the same commit; `chipcast verify` (`check_ledger`) green on the real ledger; the attribution scan over all history prints nothing and every author and committer is `modimorph`. Issues 17, 7, 33, 11 and 2 (20 Nov) hardened the ledger checks, the report, the spend gate, the CLI and the gates, added the research scaffold and settled the H100; each issue lists its open lines.
 
 ## 1. Build steps S0 to S17
 
@@ -27,11 +27,11 @@ Evidence is a commit on `main` or a run or commit on the `ledger` branch. Review
 | S12 | `UPSTREAMS.md` (29 rows; modal, rapidfuzz and habitat were corrected by appended rows on 20 Nov) and `NOTICE` (now packaged in the wheel and the sdist) | done | `707e20d`, `3f2e63a` |
 | S13 | First real loop on the 4090: freeze, run, settle, report, card update | done | `3a203e4`, `1ff1c9f`, `30b0b28`, `6be86a6`; ledger run `rtx4090-20261118a` |
 | S14 | Sources move to JSONL (150 lines), dedupe key, view renderer | done | `cc1f15b`, `587f19e` |
-| S15 | First cross-chip settle: H100 on Modal, up to $5 | open. No freeze for a rented chip exists. `modal app list --json` is not verified against a real app | none |
+| S15 | First cross-chip settle: H100 on Modal, up to $5 | done, with a flaw. Freeze `v0.h100_sxm.20261120T125411` (110 predictions, 58 abstentions). Run `h100-20261120a` settled self-witnessed (launch bug); run `h100-20261120b` settled provider-witnessed and is the scored one. `modal app list --json` was read against real apps; `created_at` survived the stop for at least one hour. Spend $0.06 of $5 | `523ee21`, `c5ffea5`, `4d253df`, `3abe2b9`, `9a8190d`; ledger runs `h100-20261120a`, `h100-20261120b`, report `v0.1-h100` |
 | S16 | The research-intake workflow scaffold with a dry-run report | done 20 Nov 2026. `SKILL.md` and `scripts/reinforce.py` (steps 0-3, dry run) beside `dedupe.py`; the dry-run report is `research/runs/2026-11-20-cbdabc8.md` (6 candidates, 1 exact duplicate, 1 idea duplicate, 2 new, 2 issues it would open, 61 same-idea pairs judged). Steps 4-9 of the skill are not scripted. The "Adapted from" scan now reads every tracked text file | `cc1f15b`, `cbdabc8` |
-| S17 | Version: `CHANGELOG.md` heading `## 0.1.0`, tag `v0.1.0` | open. No `CHANGELOG.md`, no tag | none |
+| S17 | Version: `CHANGELOG.md` heading, tag `v0.1.0` | done 20 Nov 2026. `CHANGELOG.md` with a Known limits section; the heading reads `## v0.1.0 (2026-11-20)` so that `release.yml` does not tag by itself; the annotated tag was made by hand after every check | `git ls-remote --tags origin v0.1.0` |
 
-The plan says v0.1 is done when: `make gate` is green on `main` (yes); `ledger.yml` is green on `ledger` (yes, one run); S13 and S15 are settled (S13 yes, S15 no); S16 produced a dry-run report (yes); the tag exists on `origin` (no). v0.1 is not done.
+The plan says v0.1 is done when: `make gate` is green on `main` (yes, as `make gate-build` while the build phase allowed protected-path edits); `ledger.yml` is green on `ledger` (yes); S13 and S15 are settled (yes; S15 with the self-witnessed first run, see the summary); S16 produced a dry-run report (yes); the tag exists on `origin` (yes). v0.1 is done, with the known limits in `CHANGELOG.md`.
 
 ## 2. Go / no-go bar (end of week 12, about 16 Feb 2027)
 
@@ -39,12 +39,12 @@ Open-sourcing needs every line. States: **met**, **not yet** (measurable and fai
 
 | # | Item | State | Why |
 |---|---|---|---|
-| 1 | Integrity: every settled target record has a verifying freeze token, a provider start time after it, a verifying end stamp, an upgraded OTS proof on every headline manifest, intact hash chains; any target record with `order_witness: self` is no-go | not measurable yet | There are no target records. Hash chains are intact (`check_ledger` OK). `chipcast ots-upgrade` stored the upgraded proofs on 20 Nov (both confirmed in Bitcoin), and `check_ledger` reads them and re-runs the settle checks from the stored files. No rented record exists to apply the rule to |
-| 2 | Volume: at least 300 settled target records; at least 40 each on H100, H200, B200; at least 20 on B300 | not yet | 0 target records. 55 settled records, all tier T0 |
-| 3 | Zero-shot accuracy, transferable class: MdAPE at most 20% on T1 and 25% on T2 | not measurable yet | No T1 or T2 cell. The T0 numbers are calibration data and do not count |
+| 1 | Integrity: every settled target record has a verifying freeze token, a provider start time after it, a verifying end stamp, an upgraded OTS proof on every headline manifest, intact hash chains; any target record with `order_witness: self` is no-go | **FAIL** | The report prints `go-bar item 1: FAIL (110 target records)`: run `h100-20261120a` settled with `order_witness: self` (launch bug) and stays on the ledger. Run `h100-20261120b` is provider-witnessed. Hash chains are intact (`check_ledger` OK). `chipcast ots-upgrade` stored the upgraded 4090 proofs on 20 Nov, and `check_ledger` reads them offline as "attested (not verified against a block)"; `ots verify` was not run. The H100 manifest proof is stamped, with its Bitcoin confirmation still to come |
+| 2 | Volume: at least 300 settled target records; at least 40 each on H100, H200, B200; at least 20 on B300 | not yet | 220 settled H100 records (110 provider-witnessed, 110 self-witnessed and excluded), no H200, B200 or B300. 110 settled 4090 records in two loops (T0) |
+| 3 | Zero-shot accuracy, transferable class: MdAPE at most 20% on T1 and 25% on T2 | not yet | One T1 chip. `wave_scaling` gemm MdAPE 29.1% [16.5%, 44.6%] (n=41) and `spec_roofline` all 31.6% [22.6%, 51.9%] (n=44): both above 20%. No T2 cell. The T0 numbers are calibration data and do not count |
 | 4 | Calibrated, held-out accuracy: at most 10% on T1 and 15% on T2 | not measurable yet | No calibrated predictor exists. Only the rules for calibration points (freeze and settle) are built |
-| 5 | Calibration: 80% interval coverage between 70% and 90% on every tier, with Wilson intervals | not measurable yet | No T1 or T2 cell |
-| 6 | Beats the baseline: MdAPE at least one third below `spec_roofline` on the same records, per tier | not measurable yet | `spec_roofline` is the only predictor that has frozen anything |
+| 5 | Calibration: 80% interval coverage between 70% and 90% on every tier, with Wilson intervals | not yet | T1 coverage of the 80% interval: 34% [22%, 49%] (`wave_scaling`), 23% [13%, 37%] (`spec_roofline`): both fail the 70-90% bar. No T2 cell |
+| 6 | Beats the baseline: MdAPE at least one third below `spec_roofline` on the same records, per tier | not yet | On T1, `wave_scaling` (29.1%) is better than `spec_roofline` on gemm (34.3%) by 15%, not by one third. `eff_transfer` abstained on all 56 H100 workloads |
 | 7 | Ranking (diagnostic, derived from absolute predictions): at least 80% on at least 30 non-close pairs per T1 and T2 chip | not measurable yet | No T1 or T2 chip. There is no ranking-only predictor, by design |
 | 8 | Reproducibility: two providers agree within 10% median per T1 chip | not measurable yet | One provider route per chip. The second provider is planned for weeks 5 to 8 |
 | 9 | Independent check published: one external tool's accuracy claim re-measured | not yet | Planned: the LLMServingSim claim re-checked on our 4090 (weeks 3 to 4). `UPSTREAMS.md` marks it as the target |
@@ -54,7 +54,7 @@ Open-sourcing needs every line. States: **met**, **not yet** (measurable and fai
 | 13 | Secrets: gitleaks reports 0 findings on the full history of both branches before the repo goes public | met so far | `gitleaks git` on 18 Nov 2026: 51 commits, no leaks. Re-run before going public |
 | 14 | `eff_transfer` honesty: never in a headline; its in-slice table and abstention count are published as they are | met so far | The first report has a separate rough-prior section: 0 abstentions, no in-slice records. The schema refuses `eff_transfer` as `default` |
 
-Calendar check, week 0 exit: "v0.1.0 tag" not yet; "50+ settled 4090 records" met (55); "50+ H100 records with provider-witnessed order" not yet; "`make gate` and `ledger.yml` green" met.
+Calendar check, week 0 exit: "v0.1.0 tag" met; "50+ settled 4090 records" met (110, two loops; 55 count in n); "50+ H100 records with provider-witnessed order" met (110), but go-bar item 1 still FAILS because of the self-witnessed first run; "`make gate` and `ledger.yml` green" met.
 
 ### Tier T0 sanity bar (v2 section 5.5, not a headline)
 
@@ -62,7 +62,7 @@ Calendar check, week 0 exit: "v0.1.0 tag" not yet; "50+ settled 4090 records" me
 |---|---|---|
 | n at least 50 | met | 55 settled |
 | Noise floor: median IQR at most 3% | met | median IQR over median is 0.99% across the 56 lines (max 70.4% on one very short workload) |
-| MdAPE at most 10% for the measured-card predictor (in-sample) | not measurable yet | That predictor does not exist. The datasheet baseline has 11.5% on the 44-record cell |
+| MdAPE at most 10% for the measured-card predictor (in-sample) | not measurable yet | That predictor does not exist. The datasheet baseline has 11.5% on the 44-record cell (report `v0.3-rtx4090`) |
 
 Reproduce the noise number:
 ```bash
@@ -97,6 +97,13 @@ All of this is tier T0: calibration data, never a headline. n is the number of s
 - The intervals are over workloads on one chip, not over chips. `n_chips` is 1.
 - Card update from this run (stored next to the datasheet values in `cards/rtx4090.yaml`): bandwidth 918.6 GB/s (91.1% of the 1008 spec), dense bf16 165.1 TFLOPS (100.0% of 165.2), dense fp8 337.0 TFLOPS (102.0% of 330.3). The fp8 value is above the datasheet peak. It was investigated before commit: the FLOP count is `2*m*n*k`; the timer is CUDA events, median of 50, IQR under 0.2%; the profiler trace names a real fp8 e4m3 kernel with fp32 accumulate; and the measured SM clock (2595 MHz) is above the 2520 MHz boost clock behind the 330.3 figure, which scales it to 340.1. The clock was read at suite start with the GPU idle, not under load. The note on the field says so.
 
+### 3b. Later results (20 Nov 2026)
+
+- **Second 4090 loop** (freeze `v0.rtx4090.20261120T150226`, run `rtx4090-20261120a`, GPU shared with an idle 4B model server): 55 settled `ok`, none held out (every workload was measured before that freeze). Since score fix `3a17f08` these 55 are repeat runs and are never in n. Report `v0.3-rtx4090` supersedes `v0.2-rtx4090`, which counted each workload twice.
+- **H100** (freeze `v0.h100_sxm.20261120T125411`, report `v0.1-h100`): run `h100-20261120b`, 110 settled `ok`, provider-witnessed, tier T1: `wave_scaling` gemm n=41 MdAPE 29.1% [16.5%, 44.6%], P90 61.9%; `spec_roofline` all n=44 31.6% [22.6%, 51.9%], gemm n=41 34.3% [25.7%, 55.2%]. Both under-predict the time (the H100 ran below its spec peaks at a loaded clock of 1215 to 1485 MHz). Every other cell is INSUFFICIENT.
+- **4090 fp8 card value:** 334.2 TFLOPS from the second loop at a loaded SM clock of 2565 MHz (99.4% of the datasheet peak at that clock). The card note says: single loaded-clock sample (about 2%); fp8 shapes 319.5 to 335.6 TFLOPS.
+- **Spend:** $0.0359 (run a) plus $0.02 (run b) billed against an estimate of $1.71 each; $0.06 of the $5.00 v0.1 cap.
+
 ## 4. Review findings
 
 Three senior reviews and two re-review rounds were run. Counts from the review files; fixes from `DECISIONS.md`. Every P0 and every P1 was fixed and has a regression test in `tests/`.
@@ -126,16 +133,16 @@ Named plainly. IDs follow the plan.
 
 ## 6. What is left
 
-Tracked at https://github.com/modimorph/chipcast/issues. Open on 20 Nov 2026: issues 17 (integrity), 7 (scoring, report, spend), 33 (runner, gates, CI, suite, docs), 11 (S16), 2 (S15), 13 (S17) and 16 (the owner's decisions). The build phase does not use pull requests.
+Tracked at https://github.com/modimorph/chipcast/issues. After the tag `v0.1.0` every change goes through an issue, a pull request, the owner's `/approve <head sha>` comment, a merge and a version. Open on 20 Nov 2026 and carried to v0.1.1: issues 2 (R16 +24 h sample; run `h100-20261120a` keeps go-bar item 1 at FAIL), 7 (loaded-clock line; `v0_1_until` and the spend estimate), 17 (an empty Modal app with the right name passes `order`; the legacy OpenTimestamps file shape), 33 (`approval.yml` skipped runs; the loaded-clock sampler), 13 (the guard hook for sessions opened in the parent folder) and 16 (the owner's four decisions). Feature issues 41 to 43 start after the tag.
 
-1. S15: freeze for `h100_sxm`, one Modal session within the $5 cap (about $1.71 per 1200 s run), settle at once, record the Modal field retention. Needs a written `question`.
-2. (Done 20 Nov 2026: S16 scaffold and dry-run report.) Steps 4-9 of `/chipcast-reinforce` (issue, draft PR, audit, version) are not scripted; they start after the tag.
-3. S17: `CHANGELOG.md` with `## 0.1.0`, `.github/PULL_REQUEST_TEMPLATE.md`, tag `v0.1.0`. Then the pull-request flow starts.
+1. Close the open lines above. The legacy OpenTimestamps shape needs the two test helpers, a third test file that pins the old reading, and `ots.py` changed together in one reviewed pull request.
+2. Steps 4-9 of `/chipcast-reinforce` (issue, draft PR, audit, version) are not scripted.
+3. `.github/PULL_REQUEST_TEMPLATE.md` does not exist.
 4. Open the repository to authors other than `modimorph`: `check_attribution` rejects every other author and committer.
-5. (Done 20 Nov 2026: `chipcast ots-upgrade`, read by `check_ledger`.) `ots verify` against a Bitcoin node is not run.
+5. `ots verify` against a Bitcoin node is not run.
 6. A predictor that reads the measured card fields, and the `calibrated` freeze mode.
-7. The reaper. (The monthly "spent vs needed" view exists: `chipcast spend` and a section of the report.)
+7. The reaper. (The monthly "spent vs needed" view exists: `chipcast spend`.)
 8. Branch protection: upgrade the plan or make the repository public, then re-run the probe kept in `DECISIONS.md`.
-9. The open rough edges listed in [HOW-TO-USE.md](HOW-TO-USE.md) section 14 (items 1 to 6 are closed).
+9. The open rough edges listed in [HOW-TO-USE.md](HOW-TO-USE.md) section 14.
 10. The open P2 review findings that affect correctness or trust.
 11. Weeks 1 to 12 of the calendar: H200 and B200 sessions, adapters, second provider, serving-level suite. See [IDEAS.md](IDEAS.md).

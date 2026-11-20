@@ -4,7 +4,7 @@
 
 chipcast is a predicted-vs-measured platform for AI chips. It writes a prediction for an LLM-inference workload on a chip, stamps it with a clock the author does not control, measures the same workload on the real chip, and scores the error with intervals. The goal is an open record of how wrong performance models are on chips their authors did not tune for.
 
-**Status:** pre-0.1.0, private repository (`modimorph/chipcast`). One chip has been measured: the RTX 4090. No rented chip has been measured yet, so chipcast has no accuracy claim about any target chip. See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+**Status:** version 0.1.0 (tag `v0.1.0`, 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
 
 ## How it works
 
@@ -43,7 +43,7 @@ uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm  # plan on
 make gate                                                  # ruff, pytest, 8 gates; about 4 minutes
 ```
 
-Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`, `ots-upgrade`, `sync-workflow`) call the sigstore timestamp service or other services and push to `origin/ledger`. `score`, `spend` and `verify` only read. An expected failure prints one line, `error: <reason>`, and exits 1. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run the writing commands.
+Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`, `ots-upgrade`, `ots-stamp`, `sync-workflow`) call the sigstore timestamp service or other services and push to `origin/ledger`. `score`, `spend` and `verify` only read. An expected failure prints one line, `error: <reason>`, and exits 1. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run the writing commands.
 
 ## Repository layout
 
@@ -70,7 +70,7 @@ Run every `chipcast` command from the repository root. The commands that write t
 
 | Branch | Holds | How it changes |
 |---|---|---|
-| `main` | Code, config, cards, gates, research, docs | Build phase: the maintainer pushes straight to `main` until the tag `v0.1.0` exists. After that: issue, pull request, approval, merge, version tag |
+| `main` | Code, config, cards, gates, research, docs | Since the tag `v0.1.0` (20 Nov 2026): issue, pull request, the maintainer's `/approve <head sha>` comment, merge, version. Before the tag the maintainer pushed straight to `main` |
 | `ledger` | `ledger/**` (predictions, manifests, stamps, measurements, settlements) and `reports/**`. It has no history in common with `main` | Only the `chipcast` commands append to it, with fast-forward pushes. Nobody edits it by hand. Force-push and deletion are forbidden by rule |
 
 GitHub branch protection is not available on this private repository (HTTP 403 on 17 Nov 2026). The rules above are enforced by gates, workflows and a local hook, not by the platform.
@@ -124,8 +124,8 @@ Settled data: two RTX 4090 loops, both calibration data for tier T0 with order w
 
 ## Contributing
 
-- Build phase: the maintainer commits straight to `main`. There are no issues or pull requests yet.
-- After `v0.1.0`: open an issue, open a draft pull request, wait for CI (`gate`, `acceptance`), get an independent review, then the maintainer approves with a comment `/approve <head sha>` and merges. The flow is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- The build phase is over (tag `v0.1.0`, 20 Nov 2026). Nobody pushes to `main` any more: the local guard hook blocks it for agent sessions, and the gates and the review flow cover the rest (GitHub branch protection is not available on this plan).
+- The flow for every change: open an issue, open a draft pull request, wait for CI (`gate`, `acceptance`), get an independent review, then the maintainer approves with a comment `/approve <head sha>` on the current head commit and merges. A merge that changes the version adds a `CHANGELOG.md` heading `## <version>`; `release.yml` then creates the tag. The flow is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), the open work in the issues (lines carried to v0.1.1 are listed in [CHANGELOG.md](CHANGELOG.md)).
 - Run `make gate` before every commit. Never edit an existing test and never weaken a gate. Files listed in `gates/protected_paths.txt` change only through a reviewed change.
 - Today `gates/check_attribution.py` accepts only the maintainer identity `modimorph` as author and committer. Opening the repository to other authors needs a change to that gate. This is an open item in [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
 - How to add a card, a workload, a predictor or a source row: [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md).
@@ -137,6 +137,7 @@ Apache-2.0. See `LICENSE`. Upstream copyright notices are in `NOTICE`. Licenses 
 ## Documents
 
 - [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md): every tool, step by step, with troubleshooting
+- [CHANGELOG.md](CHANGELOG.md): what 0.1.0 contains, its results and its known limits
 - [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md): the repository against the plan, the go/no-go bar and the risks
 - [docs/IDEAS.md](docs/IDEAS.md): what can be built next, and what the evidence says
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams of the data flow, branches, trust chain and pull request flow
