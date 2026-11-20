@@ -25,12 +25,13 @@ from chipcast.schema import ROUGH_PRIOR_NAMES
 from chipcast.score import (
     BOOTSTRAP_RESAMPLES,
     BOOTSTRAP_SEED,
+    MIN_N,
     ONE_CHIP_SENTENCE,
     Cell,
     bar_status,
     headline_cells,
     is_rough_prior,
-    load_records,
+    load_records_counted,
     order_unproven_count,
     score,
 )
@@ -54,6 +55,14 @@ BARS = {
 COVERAGE_BAND = (0.70, 0.90)
 RANK_BAR = 0.80
 RANK_MIN_PAIRS = 30
+SUPPLY_LABEL = "(insufficient supply)"
+# The rank interval is a Wilson interval over pairs. Pairs share records, so it is too narrow
+# (review S9 P2-8): the number carries this label wherever it is printed.
+RANK_WILSON_NOTE = "Wilson over pairs, optimistic"
+MULTI_CHIP_SENTENCE = (
+    "These intervals are over workload families, pooled over {n} chips ({chips}). "
+    "They are not intervals over chips."
+)
 
 
 def pct(x: float) -> str:
@@ -64,11 +73,25 @@ def frac(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
+def _supply_used(c: Cell) -> bool:
+    """The relaxed n >= 20 of a supply-limited chip was the reason this cell is scored."""
+    return c.supply_limited and c.sufficient and c.n < MIN_N
+
+
+def _k_text(m: dict[str, Any]) -> str:
+    """`k` as one number, or a range when the cell pools freezes with different k."""
+    if "k" not in m:
+        return ""
+    lo, hi = m.get("k_range", [m["k"], m["k"]])
+    return str(hi) if lo == hi else f"{lo}-{hi}"
+
+
 def _row(c: Cell, *, with_tier: bool = False) -> str:
     tier, klass, im, sl, kind, pred, mode = c.key
     lead = f"| {tier} " if with_tier else ""
+    n_text = f"{c.n} {SUPPLY_LABEL}" if _supply_used(c) else str(c.n)
     head = (
-        f"{lead}| {pred} | {mode} | {klass} | {kind} | {im} | {sl} | {c.n} | "
+        f"{lead}| {pred} | {mode} | {klass} | {kind} | {im} | {sl} | {n_text} | "
         f"{c.n_families} |"
     )
     if not c.sufficient:
@@ -82,11 +105,12 @@ def _row(c: Cell, *, with_tier: bool = False) -> str:
         else "n/a"
     )
     rank_s = (
-        f"{frac(rank['point'])} [{frac(rank['ci95'][0])}, {frac(rank['ci95'][1])}] ({rank['pairs']} pairs)"
+        f"{frac(rank['point'])} [{frac(rank['ci95'][0])}, {frac(rank['ci95'][1])}] "
+        f"({rank['pairs']} pairs; {RANK_WILSON_NOTE})"
         if rank
         else "n/a"
     )
-    k = str(m["k"]) if "k" in m else ""
+    k = _k_text(m)
     return (
         f"{head} {pct(m['mdape_pct'])} [{pct(lo)}, {pct(hi)}] | {pct(m['p90_abs_pct'])} | "
         f"{m['signed_bias_pct']:+.1f}% | {cov_s} | {rank_s} | {m['close_calls']} | {k} |"
@@ -117,11 +141,12 @@ def bars_lines(cells: list[Cell], tier: str) -> list[str]:
             out.append(f"- {label}: {c.label}")
             continue
         m = c.metrics
+        tag = f" {SUPPLY_LABEL}" if _supply_used(c) else ""
         lo, hi = m["mdape_ci95_pct"]
         st = bar_status(m["mdape_pct"], lo, hi, bars[mode], at_most=True)
         out.append(
             f"- {label}: MdAPE {pct(m['mdape_pct'])} [{pct(lo)}, {pct(hi)}], n={c.n}: "
-            f"bar <= {bars[mode]:g}%: {st}"
+            f"bar <= {bars[mode]:g}%: {st}{tag}"
         )
         cov = m["coverage"]
         if cov:
@@ -135,22 +160,53 @@ def bars_lines(cells: list[Cell], tier: str) -> list[str]:
                 st = "pass (fragile)" if crosses else "pass"
             out.append(
                 f"  - coverage {frac(cov['point'])} [{frac(cov['ci95'][0])}, {frac(cov['ci95'][1])}], n={cov['n']}: "
-                f"bar 70-90%: {st}"
+                f"bar 70-90%: {st}{tag}"
             )
-        rk = m["rank_accuracy"]
-        if rk and rk["pairs"] >= RANK_MIN_PAIRS:
-            st = bar_status(
-                rk["point"], rk["ci95"][0], rk["ci95"][1], RANK_BAR, at_most=False
-            )
-            out.append(
-                f"  - rank accuracy {frac(rk['point'])} [{frac(rk['ci95'][0])}, {frac(rk['ci95'][1])}], "
-                f"{rk['pairs']} pairs: bar >= 80%: {st}"
-            )
-        else:
-            out.append(
-                f"  - rank accuracy: fewer than {RANK_MIN_PAIRS} pairs with a measured gap of 10% or more; no bar"
-            )
+        out += _rank_lines(c, tag)
     return out
+
+
+def _rank_lines(c: Cell, tag: str) -> list[str]:
+    """The rank bar of one cell. One chip: one line. Several chips: one line per chip, because
+    go-bar item 7 needs 30 pairs on EACH chip (review S9 P2-2); pooled pairs prove nothing."""
+    m = c.metrics
+    by_chip = m.get("rank_by_chip") or {}
+    if len(c.chips) > 1 and by_chip:
+        out: list[str] = []
+        short: list[str] = []
+        for chip, v in by_chip.items():
+            if v["pairs"] >= RANK_MIN_PAIRS:
+                lo, hi = v["ci95"]
+                st = bar_status(v["point"], lo, hi, RANK_BAR, at_most=False)
+                out.append(
+                    f"  - rank accuracy on {chip} {frac(v['point'])} [{frac(lo)}, {frac(hi)}], "
+                    f"{v['pairs']} pairs: bar >= 80%: {st} ({RANK_WILSON_NOTE}){tag}"
+                )
+            else:
+                short.append(f"{chip} {v['pairs']}")
+                out.append(
+                    f"  - rank accuracy on {chip}: {v['pairs']} pairs with a measured gap of 10% "
+                    f"or more (need {RANK_MIN_PAIRS}); no bar"
+                )
+        if short:
+            out.append(
+                f"  - rank bar: NOT MET, fewer than {RANK_MIN_PAIRS} pairs on each of: "
+                + ", ".join(short)
+            )
+        return out
+    rk = m["rank_accuracy"]
+    if rk and rk["pairs"] >= RANK_MIN_PAIRS:
+        st = bar_status(
+            rk["point"], rk["ci95"][0], rk["ci95"][1], RANK_BAR, at_most=False
+        )
+        line = (
+            f"  - rank accuracy {frac(rk['point'])} [{frac(rk['ci95'][0])}, {frac(rk['ci95'][1])}], "
+            f"{rk['pairs']} pairs: bar >= 80%: {st} ({RANK_WILSON_NOTE}){tag}"
+        )
+        return [line]
+    return [
+        f"  - rank accuracy: fewer than {RANK_MIN_PAIRS} pairs with a measured gap of 10% or more; no bar"
+    ]
 
 
 def render_report(
@@ -190,12 +246,20 @@ def render_report(
     chips_per_tier: dict[str, int] = {}
     for tier in sorted(by_tier):
         tcells = [c for c in by_tier[tier] if not is_rough_prior(c)]
-        chips = max((c.n_chips for c in tcells), default=0)
+        # distinct chips over every cell of the tier (review S9 P2-3); a cell built without
+        # a chip list (an older caller) falls back to its own count
+        chip_names = sorted({ch for c in tcells for ch in c.chips})
+        chips = len(chip_names) or max((c.n_chips for c in tcells), default=0)
         chips_per_tier[tier] = chips
+        sentence = (
+            ONE_CHIP_SENTENCE
+            if chips <= 1
+            else MULTI_CHIP_SENTENCE.format(n=chips, chips=", ".join(chip_names))
+        )
         lines += [
             f"## {TIER_TITLES.get(tier, tier)}",
             "",
-            f"n_chips = {chips}. {ONE_CHIP_SENTENCE}",
+            f"n_chips = {chips}. {sentence}",
             "",
         ]
         if not tcells:
@@ -205,7 +269,7 @@ def render_report(
         calib = [c for c in tcells if c.sufficient and "calibration_line" in c.metrics]
         for c in calib:
             lines.append(
-                f"- {c.key[5]} calibrated ({c.key[4]}): k = {c.metrics['k']}; {c.metrics['calibration_line']}."
+                f"- {c.key[5]} calibrated ({c.key[4]}): k = {_k_text(c.metrics)}; {c.metrics['calibration_line']}."
             )
         close = sum(
             c.metrics["close_calls"]
@@ -272,10 +336,16 @@ def render_report(
     return md, js
 
 
-def write_report(led: Ledger, name: str, title: str) -> tuple[Path, Path]:
-    """Score the whole ledger and write `reports/<name>.md` and `.json` in the ledger worktree."""
-    recs = load_records(led)
-    cells, dropped = score(recs)
+def write_report(
+    led: Ledger, name: str, title: str, *, supply_limited: Iterable[str] = ()
+) -> tuple[Path, Path]:
+    """Score the whole ledger and write `reports/<name>.md` and `.json` in the ledger worktree.
+
+    `supply_limited` names chips that may use n >= 20 (only `b300` is honoured); their cells carry
+    the label "(insufficient supply)". Rows the loader refused are counted under "Excluded records".
+    """
+    recs, refused = load_records_counted(led)
+    cells, dropped = score(recs, supply_limited=supply_limited, prior_dropped=refused)
     ab_path = led.path("ledger", "abstentions.jsonl")
     abst = (
         [json.loads(x) for x in ab_path.read_text().splitlines() if x]

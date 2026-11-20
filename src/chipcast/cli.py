@@ -234,7 +234,9 @@ def cmd_report(args: argparse.Namespace) -> int:
     from chipcast.report import write_report
 
     led = Ledger.open(_repo())
-    mp, _jp = write_report(led, args.name, args.title)
+    mp, _jp = write_report(
+        led, args.name, args.title, supply_limited=tuple(args.supply_limited)
+    )
     sha = led.commit_and_push(f"report: {args.name}")
     print(f"wrote {mp.relative_to(led.root)} ledger_commit={sha}")
     return 0
@@ -324,6 +326,14 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("report", help="score the ledger, write reports/<name>.md")
     rp.add_argument("--name", required=True)
     rp.add_argument("--title", required=True)
+    rp.add_argument(
+        "--supply-limited",
+        action="append",
+        default=[],
+        metavar="CHIP",
+        help="chip with too little supply for n >= 30 (only b300 is honoured); its cells "
+        "may use n >= 20 and are labelled (insufficient supply)",
+    )
     rp.set_defaults(fn=cmd_report)
 
     args = ap.parse_args(argv)

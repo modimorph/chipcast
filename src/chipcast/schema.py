@@ -9,12 +9,14 @@ prediction's `pred_id` is the sha256 of the canonical body without `pred_id`.
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -33,10 +35,38 @@ MANIFEST_SCHEMA = "chipcast.manifest/v1"
 CARD_SCHEMA = "chipcast.card/v1"
 
 Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _real_utc_stamp(text: str) -> str:
+    """The regex checks the shape; this checks that the stamp is a real calendar time.
+
+    `2026-13-45T99:99:99Z` matches the shape and is refused here (issue #7, review S3-S5 P2-10).
+    """
+    try:
+        dt.datetime.fromisoformat(text)
+    except ValueError as e:
+        raise ValueError(f"{text!r} is not a real UTC time") from e
+    return text
+
+
+def _real_date(text: str) -> str:
+    try:
+        dt.date.fromisoformat(text)
+    except ValueError as e:
+        raise ValueError(f"{text!r} is not a real calendar date") from e
+    return text
+
+
 UtcStamp = Annotated[
-    str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+    str,
+    StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$"),
+    AfterValidator(_real_utc_stamp),
 ]
-DateStr = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+DateStr = Annotated[
+    str,
+    StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    AfterValidator(_real_date),
+]
 
 Klass = Literal["transferable", "feature_gap"]
 Kind = Literal["gemm", "copy", "gemv", "attn_decode", "launch"]
@@ -88,7 +118,11 @@ def sha256_hex(data: bytes) -> str:
 
 
 class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    # allow_inf_nan=False applies to every float of every record: a NaN or inf is a
+    # ValidationError, never a number that reaches a median (issue #7, review S3-S5 P2-3).
+    model_config = ConfigDict(
+        extra="forbid", populate_by_name=True, allow_inf_nan=False
+    )
 
     def dump(self) -> dict[str, Any]:
         """JSON-ready dict with the on-disk key names (aliases)."""

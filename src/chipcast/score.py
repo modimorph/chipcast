@@ -6,7 +6,8 @@ view; rank pairs are always formed inside one (chip, kind).
 
 Each sufficient cell carries:
 - n and n_families (workload families: kind x shape family);
-- MdAPE with a 95% interval: cluster bootstrap over (chip, family) clusters, 2000 resamples,
+- MdAPE with a 95% interval: cluster bootstrap over family clusters (a family on several chips is
+  one cluster), 2000 resamples,
   seed fixed (BOOTSTRAP_SEED is printed in every report);
 - P90 absolute error and signed bias (median signed error), as in v2;
 - interval coverage and rank accuracy, each with a 95% Wilson interval;
@@ -35,13 +36,17 @@ from typing import Any
 from chipcast.ledger import Ledger
 from chipcast.schema import ROUGH_PRIOR_NAMES, Manifest, Prediction, Settlement
 from chipcast.workloads import family as workload_family
-from chipcast.workloads import v0_workloads
+from chipcast.workloads import load_suite, v0_workloads
 
 BOOTSTRAP_SEED = 20261117
 BOOTSTRAP_RESAMPLES = 2000
 MIN_N = 30
 MIN_FAMILIES = 5
 MIN_N_SUPPLY_LIMITED = 20
+# Only these chips may use the relaxed n >= 20 (v3 section 5.5: "B300 may use n >= 20 only if
+# marked insufficient supply"). Any other chip passed in `supply_limited` is ignored
+# (issue #7, review S9 P2-4).
+SUPPLY_LIMITED_CHIPS: frozenset[str] = frozenset({"b300"})
 CLOSE_CALL_GAP = 0.10
 Z95 = 1.96
 ONE_CHIP_SENTENCE = (
@@ -114,6 +119,8 @@ class Cell:
     # the frozen predictor tier of the records in this cell (not part of the cell key);
     # "rough_prior" if any record carries it
     predictor_tier: str = ""
+    # the distinct chips of the records in this cell (the report counts chips per tier from these)
+    chips: tuple[str, ...] = ()
 
     @property
     def sufficient(self) -> bool:
@@ -132,6 +139,7 @@ class Cell:
             "n": self.n,
             "n_families": self.n_families,
             "n_chips": self.n_chips,
+            "chips": list(self.chips),
             "status": self.status,
             "predictor_tier": self.predictor_tier,
         }
@@ -187,6 +195,18 @@ def cluster_bootstrap_ci(
     return quantile(out, 0.025), quantile(out, 0.975)
 
 
+def rank_pairs_by_chip(recs: list[Rec]) -> dict[str, tuple[int, int, int]]:
+    """`rank_pairs` for each chip alone: {chip: (correct, counted, close_calls)}.
+
+    Go-bar item 7 needs at least 30 counted pairs on EACH chip; pooling 20 pairs on one chip with
+    15 on another would pass a 30-pair gate that neither chip meets (issue #7, review S9 P2-2).
+    """
+    by_chip: dict[str, list[Rec]] = defaultdict(list)
+    for r in recs:
+        by_chip[r.chip].append(r)
+    return {chip: rank_pairs(rs) for chip, rs in sorted(by_chip.items())}
+
+
 def rank_pairs(recs: list[Rec]) -> tuple[int, int, int]:
     """(correct, counted, close_calls) over unordered pairs inside one (chip, kind).
 
@@ -212,8 +232,21 @@ def rank_pairs(recs: list[Rec]) -> tuple[int, int, int]:
 # ------------------------------------------------------------------ eligibility and cells
 
 
+NONFINITE_REASON = "non-finite number (NaN or inf) in the record"
+
+
+def _finite(r: Rec) -> bool:
+    return all(
+        math.isfinite(x)
+        for x in (r.point, r.measured, r.signed_pct_error, r.abs_pct_error)
+    )
+
+
 def exclusion_reason(r: Rec) -> str | None:
     """Why a settled record is not scored (None: scored). Counted in the report, never hidden."""
+    if not _finite(r):
+        # one NaN would make every median and bootstrap draw wrong (issue #7, review S9 P2-5)
+        return NONFINITE_REASON
     if not r.ok:
         return "settlement not valid"
     if r.precondition_violated:
@@ -268,7 +301,6 @@ def _key(r: Rec, kind: str) -> CellKey:
 
 
 def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -> Cell:
-    families = {(r.chip, r.family) for r in recs}
     n_fam = len({r.family for r in recs})
     chips = {r.chip for r in recs}
     limited = bool(chips) and chips <= supply_limited_chips
@@ -285,20 +317,34 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
             f"INSUFFICIENT (n={len(recs)}, families={n_fam}), do not trust",
             supply_limited=limited,
             predictor_tier=ptier,
+            chips=tuple(sorted(chips)),
         )
     abs_err = [r.abs_pct_error for r in recs]
+    # A cluster is a workload FAMILY, across every chip of the cell: the same family on two chips
+    # is one cluster, not two independent ones (issue #7, review S9 P2-1). With one chip this is
+    # the same draw sequence as before.
     clusters: dict[Any, list[float]] = defaultdict(list)
     for r in recs:
-        clusters[(r.chip, r.family)].append(r.abs_pct_error)
+        clusters[r.family].append(r.abs_pct_error)
     lo, hi = cluster_bootstrap_ci(clusters, median)
     sorted_abs = sorted(abs_err)
     cov = wilson(sum(r.in_interval for r in recs), len(recs))
     correct, counted, close = rank_pairs(recs)
     rank = wilson(correct, counted)
+    rank_chips: dict[str, Any] = {}
+    for chip, (c_ok, c_n, c_close) in rank_pairs_by_chip(recs).items():
+        w = wilson(c_ok, c_n)
+        rank_chips[chip] = {
+            "point": w[0] if w else None,
+            "ci95": [w[1], w[2]] if w else None,
+            "pairs": c_n,
+            "close_calls": c_close,
+        }
     m: dict[str, Any] = {
         "mdape_pct": median(abs_err),
         "mdape_ci95_pct": [lo, hi],
-        "mdape_ci_basis": f"cluster bootstrap over {len(families)} (chip, family) clusters, "
+        "mdape_ci_basis": f"cluster bootstrap over {len(clusters)} family clusters "
+        f"(a family on several chips is one cluster), "
         f"{BOOTSTRAP_RESAMPLES} resamples, seed {BOOTSTRAP_SEED}",
         "p90_abs_pct": quantile(sorted_abs, 0.90),
         "signed_bias_pct": median([r.signed_pct_error for r in recs]),
@@ -311,9 +357,13 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
             else None
         ),
         "close_calls": close,
+        # the rank bar is read per chip (go-bar item 7); `rank_accuracy` above is the pooled view
+        "rank_by_chip": rank_chips,
     }
     if key[6] == "calibrated":
-        m["k"] = max(r.calib_k for r in recs)
+        ks = [r.calib_k for r in recs]
+        m["k"] = max(ks)
+        m["k_range"] = [min(ks), max(ks)]
         m["calibration_line"] = CALIBRATION_LINE
     return Cell(
         key,
@@ -325,15 +375,25 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
         supply_limited=limited,
         metrics=m,
         predictor_tier=ptier,
+        chips=tuple(sorted(chips)),
     )
 
 
 def score(
-    recs: Iterable[Rec], supply_limited: Iterable[str] = ()
+    recs: Iterable[Rec],
+    supply_limited: Iterable[str] = (),
+    prior_dropped: dict[str, int] | None = None,
 ) -> tuple[list[Cell], dict[str, int]]:
-    """All cells (per kind and kind="all") for the eligible records, and the exclusion counts."""
+    """All cells (per kind and kind="all") for the eligible records, and the exclusion counts.
+
+    `prior_dropped` carries the counts of rows the loader refused before they became records
+    (a non-finite number, a settlement whose prediction is in no manifest); they are added to the
+    exclusion counts so the report prints them.
+    """
     keep, dropped = split_eligible(recs)
-    limited = frozenset(supply_limited)
+    for why, n in (prior_dropped or {}).items():
+        dropped[why] = dropped.get(why, 0) + n
+    limited = frozenset(supply_limited) & SUPPLY_LIMITED_CHIPS
     groups: dict[CellKey, list[Rec]] = defaultdict(list)
     for r in keep:
         groups[_key(r, r.kind)].append(r)
@@ -381,12 +441,50 @@ def bar_status(
 # ------------------------------------------------------------------ loading from the ledger
 
 
-def load_records(led: Ledger) -> list[Rec]:
-    """Join every settlement with its prediction, measurement value and workload family."""
-    families = {w.workload_id: workload_family(w) for w in v0_workloads()}
+UNMATCHED_REASON = "settlement whose prediction is in no manifest"
+
+
+def _suite_families(led: Ledger, suite: str, cache: dict[str, dict[str, str]]):
+    """workload_id -> family for the suite a prediction names (review S9 P2-7).
+
+    Suite v0 is the code's own list. Any other suite is read from `suites/<suite>.yaml` of the
+    repo; a suite file that cannot be read gives an empty table, so every family falls back to
+    the kind (fewer families, which is the conservative side).
+    """
+    if suite not in cache:
+        if suite == "v0":
+            ws = v0_workloads()
+        else:
+            try:
+                ws = load_suite(led.repo / "suites" / f"{suite}.yaml")
+            except (OSError, ValueError, KeyError):
+                ws = []
+        cache[suite] = {w.workload_id: workload_family(w) for w in ws}
+    return cache[suite]
+
+
+def _finite_json(*vals: Any) -> bool:
+    for v in vals:
+        try:
+            if not math.isfinite(float(v)):
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
+def load_records_counted(led: Ledger) -> tuple[list[Rec], dict[str, int]]:
+    """Join every settlement with its prediction, measurement value and workload family.
+
+    Returns the records and the counts of rows that were refused on the way, by reason:
+    a non-finite number in the settlement or the measurement, and a settlement whose prediction
+    is in no manifest. Nothing is dropped silently (issue #7, review S9 P2-5 and P2-7).
+    """
     path = led.path("ledger", "settled.jsonl")
+    refused: dict[str, int] = defaultdict(int)
     if not path.exists():
-        return []
+        return [], {}
+    fam_cache: dict[str, dict[str, str]] = {}
     preds: dict[str, Prediction] = {}
     calib_k: dict[str, int] = {}
     mdir = led.path("ledger", "manifests")
@@ -404,9 +502,14 @@ def load_records(led: Ledger) -> list[Rec]:
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line:
             continue
-        s = Settlement.model_validate_json(line)
+        raw = json.loads(line)
+        if not _finite_json(raw.get("signed_pct_error"), raw.get("abs_pct_error")):
+            refused[NONFINITE_REASON] += 1
+            continue
+        s = Settlement.model_validate(raw)
         p = preds.get(s.pred_id)
         if p is None:
+            refused[UNMATCHED_REASON] += 1
             continue
         key = (s.measurement.chip, s.measurement.run_id, s.measurement.workload_id)
         if key not in values:
@@ -422,6 +525,10 @@ def load_records(led: Ledger) -> list[Rec]:
                     values[
                         (s.measurement.chip, s.measurement.run_id, md["workload_id"])
                     ] = float(md["value"])
+        if not _finite_json(values[key], p.point):
+            refused[NONFINITE_REASON] += 1
+            continue
+        families = _suite_families(led, p.suite, fam_cache)
         out.append(
             Rec(
                 pred_id=s.pred_id,
@@ -449,4 +556,9 @@ def load_records(led: Ledger) -> list[Rec]:
                 order_proven=s.order_proven,
             )
         )
-    return out
+    return out, dict(refused)
+
+
+def load_records(led: Ledger) -> list[Rec]:
+    """`load_records_counted` without the counts (the counts are printed by `write_report`)."""
+    return load_records_counted(led)[0]

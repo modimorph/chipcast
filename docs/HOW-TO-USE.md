@@ -145,7 +145,11 @@ Purpose: score the whole ledger and write `reports/<name>.md` and `.json` on `le
 uv run --frozen chipcast report --name my-report --title "My report title"
 ```
 Expected: `wrote reports/my-report.md ledger_commit=<40 hex>`. Each call writes a new ledger commit, so use a new name. The report starts with the bootstrap line (`2000 resamples, seed 20261117`), then one table per tier, then the rough-prior section. Every cell with n < 30 or fewer than 5 families prints `INSUFFICIENT (n=..., families=...), do not trust` and no number.
-Run status: ran (sandbox).
+
+What the report prints with several chips in one tier (20 Nov 2026, tested on synthetic records only, no second chip is measured yet): `n_chips` counts distinct chips; the interval is a bootstrap over workload families, where a family on two chips is one cluster; the rank bar is read per chip and prints `rank bar: NOT MET` when a chip has fewer than 30 pairs; `k` is a range when pooled freezes differ. The rank interval carries "Wilson over pairs, optimistic". Records with a NaN or inf, and settlements whose prediction is in no manifest, are counted under "Excluded records".
+
+`--supply-limited b300` lets B300 cells use n >= 20; such a row and its bars end with "(insufficient supply)". Any other chip name is ignored.
+Run status: ran (sandbox); the several-chip and supply-limited output ran in unit tests only.
 
 ### 2.7 `card update`
 Purpose: store measured numbers next to the datasheet numbers. It writes into `cards/<chip>.yaml` and does not commit. The spec `value`, `provenance`, `source` and `date` are never changed. The best achieved bandwidth (copy workloads) and dense bf16 and fp8 peaks (square GEMMs) go into each field's `measured` sub-key.
