@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +20,12 @@ import yaml
 from chipcast.cards import card_ref, load_card
 from chipcast.freeze import FreezeResult, freeze
 from chipcast.ledger import Ledger, LedgerError
-from chipcast.predictors.base import Abstention, Predictor
+from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.eff_transfer import EffTransfer
 from chipcast.predictors.records import build_records, write_abstentions
 from chipcast.predictors.spec_roofline import SpecRoofline
 from chipcast.predictors.wave_scaling import WaveScaling
-from chipcast.schema import Card, Prediction
+from chipcast.schema import Card, Kernel, Prediction, sha256_hex
 from chipcast.witness import (
     TSA_CHAIN_DIR,
     NetIO,
@@ -32,6 +34,7 @@ from chipcast.witness import (
     ots_stamp,
     tsa_stamp,
     tsa_verify,
+    verify_with_archive,
 )
 from chipcast.workloads import analytic, load_suite
 
@@ -68,6 +71,89 @@ def code_version(repo: Path) -> str:
     return head[:12]
 
 
+SOURCE_CHIP = "rtx4090"  # the chip whose measurements `wave_scaling` and `eff_transfer` start from
+
+
+@dataclass(frozen=True)
+class SourceRun:
+    """A settled measurement run on the source chip, read from the ledger and re-verified."""
+
+    run_id: str
+    sha256: (
+        str  # of the stored `.jsonl` bytes (the TSA token covers exactly these bytes)
+    )
+    chip: str
+    obs: dict[str, Observation]
+
+    def tag(self) -> str:
+        return f"run={self.run_id} sha256={self.sha256}"
+
+
+def newest_settled_run(led: Ledger, chip: str) -> str:
+    """The run id of the newest settled run on `chip`: the largest verified end stamp
+    (`t_end_tsa`) among the `ok` settlements; ties go to ledger order."""
+    path = led.path("ledger", "settled.jsonl")
+    best: tuple[str, str] | None = None
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        row = json.loads(line)
+        m = row.get("measurement") or {}
+        if not row.get("ok") or m.get("chip") != chip:
+            continue
+        key = (str(row.get("t_end_tsa")), str(m["run_id"]))
+        if best is None or key[0] >= best[0]:
+            best = key
+    if best is None:
+        raise LoopError(
+            f"no settled run on {chip} in the ledger; the 4090 loop must settle first "
+            "(or name one with --source-run)"
+        )
+    return best[1]
+
+
+def load_source_run(led: Ledger, chip: str, run_id: str | None = None) -> SourceRun:
+    """Read the measurement lines of a stored run on `chip` as predictor history.
+
+    `run_id` None: the newest settled run. The stored file must verify against its own TSA token
+    (the pinned root), so the history is the stamped bytes and nothing else. Lines with an
+    anomaly, a non-finite or non-positive time are left out.
+    """
+    run_id = run_id or newest_settled_run(led, chip)
+    path = led.path("ledger", "measurements", chip, f"{run_id}.jsonl")
+    if not path.exists():
+        raise LoopError(f"no stored run {run_id} on {chip} in the ledger")
+    try:
+        verify_with_archive(
+            path,
+            path.with_suffix(".tsr"),
+            led.path(*TSA_CHAIN_DIR.split("/")),
+            trust=led.tsa_trust,
+        )
+    except (WitnessError, OSError) as e:
+        raise LoopError(
+            f"source run {run_id}: its TSA token does not verify: {e}"
+        ) from e
+    data = path.read_bytes()
+    obs: dict[str, Observation] = {}
+    for line in data.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
+        d = json.loads(line)
+        v = d.get("value")
+        if d.get("anomaly") or not isinstance(v, int | float) or isinstance(v, bool):
+            continue
+        if not math.isfinite(v) or v <= 0 or d.get("chip") != chip:
+            continue
+        obs[d["workload_id"]] = Observation(
+            workload_id=d["workload_id"],
+            chip=chip,
+            value_ms=float(v),
+            kernels=tuple(Kernel.model_validate(k) for k in d.get("kernels", [])),
+        )
+    if not obs:
+        raise LoopError(f"source run {run_id} has no usable measurement line")
+    return SourceRun(run_id, sha256_hex(data), chip, obs)
+
+
 def predict(
     repo: Path,
     chip: str,
@@ -76,12 +162,16 @@ def predict(
     *,
     version: str,
     now: dt.datetime | None = None,
+    source_run: str | None = None,
+    led: Ledger | None = None,
 ) -> tuple[list[Prediction], list[Abstention]]:
-    """zero_shot predictions for `chip` on every workload of `suite`, from the card only.
+    """zero_shot predictions for `chip` on every workload of `suite`.
 
-    Source and target card are the same file here (spec_roofline reads the target card only).
-    `eff_transfer` and `wave_scaling` need a source measurement on another chip, so they are
-    refused here: a first-loop freeze with an empty history would only abstain.
+    `spec_roofline` reads the target card only (source and target card are the same file).
+    `wave_scaling` and `eff_transfer` start from the measurements of a settled run on the 4090
+    (`source_run`, default the newest settled one, read from the ledger and re-verified). Their
+    records name that run and the sha256 of its stored file in `inputs.src_card`. They are
+    refused for the 4090 itself: there is no other chip to start from.
     """
     card_path = repo / "cards" / f"{chip}.yaml"
     card = load_card(card_path)
@@ -89,25 +179,41 @@ def predict(
     stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     stamp_s = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
     ref = card_ref(card_path)
+    unknown = [n for n in predictors if n not in PREDICTORS]
+    if unknown:
+        raise LoopError(
+            f"unknown predictor {unknown[0]!r}; known: {sorted(PREDICTORS)}"
+        )
+    needs_source = [n for n in predictors if n != "spec_roofline"]
+    src: SourceRun | None = None
+    src_card_path = repo / "cards" / f"{SOURCE_CHIP}.yaml"
+    if needs_source:
+        if chip == SOURCE_CHIP:
+            raise LoopError(
+                f"{needs_source[0]} needs a source measurement on another chip; only "
+                "spec_roofline can predict the first 4090 loop"
+            )
+        src = load_source_run(led or Ledger.open(repo), SOURCE_CHIP, source_run)
     preds: list[Prediction] = []
     abst: list[Abstention] = []
     for name in predictors:
-        if name != "spec_roofline":
-            raise LoopError(
-                f"{name} needs a source measurement on another chip; only spec_roofline "
-                "can predict the first 4090 loop"
-            )
         predictor: Predictor = PREDICTORS[name]()  # type: ignore[assignment]
+        if name == "spec_roofline" or src is None:
+            src_card, src_ref, history = card, ref, {}
+        else:
+            src_card = load_card(src_card_path)
+            src_ref = f"{card_ref(src_card_path)} {src.tag()}"
+            history = src.obs
         p, a = build_records(
             predictor,
             workloads,
+            src_card,
             card,
-            card,
-            {},
+            history,
             version=version,
             created_utc=stamp_s,
             history_cutoff_utc=stamp_s,
-            src_ref=ref,
+            src_ref=src_ref,
             dst_ref=ref,
         )
         preds += p
@@ -122,13 +228,16 @@ def freeze_chip(
     chip: str,
     suite: str = "v0",
     predictors: tuple[str, ...] = ("spec_roofline",),
+    source_run: str | None = None,
 ) -> tuple[FreezeResult, int, int]:
     """Predict, freeze (TSA + OTS, push to `ledger`), then push the stamped abstentions.
 
     Returns (freeze result, predictions, abstentions).
     """
     version = code_version(repo)
-    preds, abst = predict(repo, chip, suite, predictors, version=version)
+    preds, abst = predict(
+        repo, chip, suite, predictors, version=version, source_run=source_run, led=led
+    )
     res = freeze(led, net, preds, suite, chip, [], abstentions=abst)
     n_abst = write_abstentions(led, abst, res.freeze_id)
     if n_abst:
@@ -144,11 +253,23 @@ def store_run(
     chip: str,
     run_id: str,
     measurements: Path,
+    *,
+    container_tsr: bytes | None = None,
+    provider_raw: bytes | None = None,
 ) -> tuple[dt.datetime, bool]:
     """Stamp the exact bytes of `measurements` (RFC 3161, then OTS), store both on `ledger`.
 
     Returns (TSA genTime, ots_ok). The TSA failure is fatal (no stamp, no stored run);
     the OTS failure is logged by the caller, not fatal.
+
+    The Modal path (issue #2) uses the same code with two extra inputs:
+    - `container_tsr`: the token the function stamped inside the provider's machine. It must
+      verify against the pinned root for the same bytes and must not be later than the host
+      stamp, or nothing is stored. It is kept as `<run_id>.container.tsr` next to the host
+      token, which stays the run's `.tsr`.
+    - `provider_raw`: the raw `modal app list --json` answer read while the app was listed. It is
+      stamped on the host and stored with its token under `ledger/witness/provider/`.
+    Every check runs before the first byte is written to the ledger worktree.
     """
     led.assert_on_ledger()
     if not measurements.read_bytes().strip():
@@ -157,14 +278,50 @@ def store_run(
     work = measurements.with_name(f"{run_id}.jsonl")
     if work != measurements:
         work.write_bytes(measurements.read_bytes())
+    raw_tsr_bytes: bytes | None = None
     try:
         tsr = tsa_stamp(net, work)
         chain_dir = led.path(*TSA_CHAIN_DIR.split("/"))
         _chain_file, _new, chain = archive_chain(net, chain_dir, trust=led.tsa_trust)
         t_end = tsa_verify(work, tsr, chain, trust=led.tsa_trust)
+        if container_tsr is not None:
+            ctsr = work.with_name(f"{run_id}.container.tsr")
+            ctsr.write_bytes(container_tsr)
+            try:
+                t_container = tsa_verify(work, ctsr, chain, trust=led.tsa_trust)
+            except WitnessError as e:
+                raise LoopError(
+                    f"the in-container token does not verify for the returned bytes "
+                    f"(nothing stored): {e}"
+                ) from e
+            if t_container > t_end:
+                raise LoopError(
+                    "the in-container token is later than the host token for the same bytes "
+                    f"({t_container:%Y-%m-%dT%H:%M:%SZ} > {t_end:%Y-%m-%dT%H:%M:%SZ}); "
+                    "nothing stored"
+                )
+        if provider_raw is not None:
+            raw_file = work.with_name(f"{run_id}.provider.json")
+            raw_file.write_bytes(provider_raw)
+            raw_tsr = tsa_stamp(net, raw_file)
+            tsa_verify(raw_file, raw_tsr, chain, trust=led.tsa_trust)
+            raw_tsr_bytes = raw_tsr.read_bytes()
     except WitnessError as e:
         raise LoopError(f"no stamp, no stored run: {e}") from e
-    rels = led.store_measurement(chip, run_id, work.read_bytes(), tsr.read_bytes())
+    rels = led.store_measurement(
+        chip,
+        run_id,
+        work.read_bytes(),
+        tsr.read_bytes(),
+        provider_raw,
+        raw_tsr_bytes,
+    )
+    if container_tsr is not None:
+        extra = led.path("ledger", "measurements", chip, f"{run_id}.container.tsr")
+        if extra.exists():
+            raise LoopError(f"{extra.name} already exists; the ledger is append-only")
+        extra.write_bytes(container_tsr)
+        rels.append(f"ledger/measurements/{chip}/{run_id}.container.tsr")
     ots_ok = True
     try:
         ots = ots_stamp(net, work, work.with_suffix(".ots"))

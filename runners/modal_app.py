@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
 """Modal runner for chipcast (v2 S8 + v3 S8). One function per target GPU.
 
+How to run it (issue #2, decided 20 Nov 2026): `modal` is NOT a project dependency. A launch
+supplies it for that one call with `uv run --with modal==<MODAL_CLIENT_PIN>`: 1.6.3, the newest
+release at least 14 days old on 20 Nov 2026 (the pin is `MODAL_CLIENT_PIN` in
+`chipcast.runner_gate`). `make bench-modal` does this. The dry run needs no `modal`.
+
     uv run python runners/modal_app.py --dry-run --chip h100_sxm [--freeze-id F --repo .]
         Prints the plan and the provider-time field that settle will read. It contacts
         nothing: no Modal call, no image build, no spend.
 
-    uv run python runners/modal_app.py --launch --freeze-id F --question "..." [--yes-spend]
+    uv run --frozen --with modal==<MODAL_CLIENT_PIN> python runners/modal_app.py --launch --chip h100_sxm \
+        --freeze-id F --run-id R --question "..." [--yes-spend]
         Needs the freeze gate, then the spend gate (`spend.check`: question, caps, v0.1 cap).
         Without `--yes-spend` it stops after the checks and prints the estimate. With it, it
-        appends the run to `ledger/runs.jsonl`, launches and stores the measurement. The run
-        stays open and counts at its estimate (an upper bound: the Modal function timeout is
-        the timeout the estimate used). `--close-run RUN_ID --billed-usd X` books the real bill. UNTESTED against Modal (no spend in build steps S6-S9). `modal`
-        is not a project dependency: S15 decides how to run it (for example
-        `uv run --with modal==<version>`).
+        checks that `modal` imports, appends the run to `ledger/runs.jsonl`, launches, and
+        stores the measurement through the same code as `chipcast store-run` (host-side TSA
+        stamp of the returned bytes, in-container token verified and kept, OpenTimestamps,
+        the raw provider answer stamped). The run stays open and counts at its estimate (an
+        upper bound: the Modal function timeout is the timeout the estimate used).
+        `--close-run RUN_ID --billed-usd X` books the real bill.
+        Run `runners/preflight.py` first (it lists and checks every precondition).
 
 Design:
 - The Modal app is named `chipcast-<first 16 hex of the manifest sha256>` (review P1-1 b).
@@ -41,9 +49,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chipcast.runner_gate import (
     CONTAINER_TIMEOUT_S,
+    IMAGE_PIP_PINS,
     OWN_PROVIDERS,
-    PYYAML_PIN,
-    RFC3161_PIN,
     TORCH_INDEX_URL,
     TORCH_PIN,
     ChipRoute,
@@ -53,6 +60,14 @@ from chipcast.runner_gate import (
     load_routes,
     modal_plan,
     validate_timeout,
+)
+from chipcast.witness import (
+    MODAL_LIST_ARGV,
+    CmdResult,
+    NetIO,
+    ProviderTimeUnavailable,
+    parse_provider_app_name,
+    parse_provider_start,
 )
 
 
@@ -127,7 +142,7 @@ def build_app(
     image = (
         modal.Image.debian_slim(python_version="3.12")
         .pip_install(f"torch=={TORCH_PIN}+cu130", index_url=TORCH_INDEX_URL)
-        .pip_install(f"pyyaml=={PYYAML_PIN}", f"rfc3161-client=={RFC3161_PIN}")
+        .pip_install(*IMAGE_PIP_PINS)
         .add_local_dir(str(ROOT / "bench"), "/work/bench")
         .add_local_dir(str(ROOT / "suites"), "/work/suites")
         .add_local_dir(str(ROOT / "cards"), "/work/cards")
@@ -155,6 +170,45 @@ def build_app(
             name=f"bench_{chip}",
         )(make(route))
     return app, fns
+
+
+def capture_provider_answer(
+    net: NetIO, app_id: str, app_name: str
+) -> tuple[bytes | None, str]:
+    """The raw `modal app list --json` answer, if it lists this app under this name with a start
+    time. Returns (raw bytes, note). Never raises: a failed read costs the early copy, not the run
+    (`settle` can still fetch the record while the app is listed)."""
+    try:
+        r = net.run(MODAL_LIST_ARGV)
+    except Exception as e:  # noqa: BLE001 - any failure here must not lose a paid run
+        return None, f"could not run `modal app list --json`: {type(e).__name__}: {e}"
+    if r.returncode != 0:
+        return None, f"`modal app list --json` exited {r.returncode}"
+    try:
+        start = parse_provider_start("modal", app_id, r.stdout)
+    except ProviderTimeUnavailable as e:
+        return None, f"app {app_id} has no readable start time in the answer: {e}"
+    if parse_provider_app_name("modal", app_id, r.stdout) != app_name:
+        return None, f"app {app_id} is listed under another name than {app_name!r}"
+    return r.stdout.encode("utf-8"), f"created_at {start:%Y-%m-%dT%H:%M:%SZ}"
+
+
+def save_local(run_dir: Path, name: str, data: bytes) -> None:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / name).write_bytes(data)
+
+
+def run_function(app, fn, payload: dict, app_name: str, net: NetIO, modal_mod):
+    """Run the function while the app is up. Returns (result, answer while listed, answer after
+    the stop). The answers are raw bytes or None, plus a note each."""
+    with modal_mod.enable_output(), app.run():
+        res = fn.remote(payload)
+        while_up = capture_provider_answer(net, app.app_id, app_name)
+    try:
+        at_stop = net.run(MODAL_LIST_ARGV)
+    except Exception as e:  # noqa: BLE001 - a missing CLI must not lose a paid result
+        at_stop = CmdResult(127, f"could not run `modal app list --json`: {e}", "")
+    return res, while_up, at_stop
 
 
 def launch(args, route, routes, gate) -> int:
@@ -246,30 +300,78 @@ def launch(args, route, routes, gate) -> int:
         return 3
     authorize(led, req, route, budget, now, owner_ok=owner_ok)
     led.commit_and_push(f"runs: {run_id} ({route.chip})")
+    from chipcast.loop import LoopError, store_run
+    from chipcast.witness import RealNet
+
     app, fns = build_app(routes, gate.app_name, timeout_s)
-    with modal.enable_output(), app.run():
-        res = fns[route.chip].remote(
-            {
-                "run_id": run_id,
-                "freeze_id": gate.freeze_id,
-                "freeze_sha": gate.freeze_sha,
-                "app_id": app.app_id,
-            }
+    net = RealNet(timeout_s=60.0)
+    payload = {
+        "run_id": run_id,
+        "freeze_id": gate.freeze_id,
+        "freeze_sha": gate.freeze_sha,
+        "app_id": app.app_id,
+    }
+    try:
+        res, (raw, raw_note), at_stop = run_function(
+            app, fns[route.chip], payload, gate.app_name, net, modal
         )
-    led.store_measurement(
-        route.chip,
-        run_id,
-        base64.b64decode(res["jsonl_b64"]),
-        base64.b64decode(res["tsr_b64"]),
+    except Exception as e:
+        print(
+            f"RUN FAILED after booking: {type(e).__name__}: {e}\n"
+            f"The run {run_id} stays open at its estimate ${est:.2f}. Check `modal app list` "
+            f"that nothing runs, read the Modal bill and close it: --close-run {run_id} "
+            "--billed-usd <amount>. Do not launch again.",
+            file=sys.stderr,
+        )
+        raise
+    run_dir = ROOT / "runs" / run_id
+    jsonl = base64.b64decode(res.get("jsonl_b64") or "")
+    ctsr = base64.b64decode(res.get("tsr_b64") or "") or None
+    if res.get("stderr"):
+        save_local(run_dir, "notes.log", str(res["stderr"]).encode("utf-8"))
+    save_local(run_dir, "provider_at_stop.json", at_stop.stdout.encode("utf-8"))
+    print(f"provider answer while listed: {raw_note}")
+    print(
+        f"provider answer after the stop: rc={at_stop.returncode}, "
+        f"{len(at_stop.stdout)} bytes (saved to runs/{run_id}/provider_at_stop.json)"
     )
+    if not jsonl.strip():
+        print(
+            f"no measurement lines came back (function rc={res['rc']}); nothing stored. "
+            f"Run {run_id} stays open at ${est:.2f}: close it with the real bill.",
+            file=sys.stderr,
+        )
+        return int(res["rc"])
+    save_local(run_dir, "measurements.jsonl", jsonl)
+    if ctsr:
+        save_local(run_dir, "container.tsr", ctsr)
+    if raw:
+        save_local(run_dir, "provider.json", raw)
+    try:
+        t_end, ots_ok = store_run(
+            led,
+            net,
+            route.chip,
+            run_id,
+            run_dir / "measurements.jsonl",
+            container_tsr=ctsr,
+            provider_raw=raw,
+        )
+    except LoopError as e:
+        print(
+            f"STORE REFUSED: {e}\nThe bytes are kept in runs/{run_id}/. The GPU time is spent: "
+            "fix the cause and run `chipcast store-run`; do not launch again.",
+            file=sys.stderr,
+        )
+        return 6
     # The estimate is a reservation, not spend: the run stays open in runs.jsonl and counts at
     # its estimate (an upper bound, because the function timeout equals the estimated timeout)
     # until the real bill closes it with --close-run (review S9 P1-6).
-    led.commit_and_push(f"measurement: {run_id} ({route.chip})")
     print(
-        f"done: rc={res['rc']}; run {run_id} stays open at its estimate ${est:.2f}. "
-        "Run settle immediately (the provider record must be fetched while the app is listed). "
-        f"Close the run from the Modal bill: --close-run {run_id} --billed-usd <amount>"
+        f"stored: rc={res['rc']}, host tsa_gen_time={t_end:%Y-%m-%dT%H:%M:%SZ} ots_ok={ots_ok}; "
+        f"run {run_id} stays open at its estimate ${est:.2f}. "
+        "Run settle immediately. Close the run from the Modal bill: "
+        f"--close-run {run_id} --billed-usd <amount>"
     )
     return int(res["rc"])
 

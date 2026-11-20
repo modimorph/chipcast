@@ -32,6 +32,20 @@ TORCH_PIN = "2.14.1"
 TORCH_INDEX_URL = "https://download.pytorch.org/whl/cu130"
 PYYAML_PIN = "6.0.3"
 RFC3161_PIN = "1.0.9"
+# `chipcast.runner_gate` (imported by the pickled Modal function) pulls in `chipcast.schema`, which
+# needs pydantic. The image had no pydantic: the function could not even be loaded (issue #2).
+PYDANTIC_PIN = "2.14.2"
+# The pip packages of the Modal image besides torch. One list: `build_app` installs it and the
+# plan prints it. A test checks that every third-party import the container reaches is in it.
+IMAGE_PIP_PINS = (
+    f"pyyaml=={PYYAML_PIN}",
+    f"rfc3161-client=={RFC3161_PIN}",
+    f"pydantic=={PYDANTIC_PIN}",
+)
+# The `modal` client is not a project dependency. It runs through `uv run --with` (issue #2,
+# decided 20 Nov 2026): the newest release at least 14 days old that day (1.6.3, 27 Oct 2026;
+# 1.6.4 came out on 12 Nov).
+MODAL_CLIENT_PIN = "1.6.3"
 MODAL_LIST_FIELDS = {
     "id_key": "app_id",
     "start_key": "created_at",
@@ -168,8 +182,7 @@ def modal_plan(
             "base": "debian_slim, python 3.12",
             "pip": [
                 f"torch=={TORCH_PIN}+cu130 from {TORCH_INDEX_URL} (a 2.14.1+cu130 cp312 manylinux x86_64 wheel exists there, listed 17 Nov 2026)",
-                f"pyyaml=={PYYAML_PIN}",
-                f"rfc3161-client=={RFC3161_PIN}",
+                *IMAGE_PIP_PINS,
             ],
             "local": [
                 "bench/",
@@ -195,6 +208,7 @@ def modal_plan(
                 "(settle refuses the order check otherwise)"
             ),
         },
+        "modal_client": f"modal=={MODAL_CLIENT_PIN} (uv run --with; not a project dependency)",
         "self_stamp": "the function stamps its own measurement file (tsa_stamp) before it returns",
         "witness_fallback": "if no provider time can be read, settle uses order_witness=self and the record fails go-bar item 1",
     }

@@ -29,20 +29,24 @@ MODE ?= zero_shot
 predict:
 	$(if $(CHIP),,$(error CHIP is required, for example CHIP=h100_sxm))
 	$(if $(filter zero_shot,$(MODE)),,$(error MODE=$(MODE): only zero_shot predictions exist yet))
-	$(CLI) predict --chip $(CHIP) --suite $(SUITE) --predictors $(PREDICTORS)
+	$(CLI) predict --chip $(CHIP) --suite $(SUITE) --predictors $(PREDICTORS) $(if $(SOURCE_RUN),--source-run $(SOURCE_RUN))
 
 # make freeze CHIP=h100_sxm SUITE=v0 PREDICTORS=...  (stamps the manifest and pushes to ledger)
 freeze:
 	$(if $(CHIP),,$(error CHIP is required, for example CHIP=h100_sxm))
 	$(if $(filter zero_shot,$(MODE)),,$(error MODE=$(MODE): only zero_shot predictions exist yet))
-	$(CLI) freeze --chip $(CHIP) --suite $(SUITE) --predictors $(PREDICTORS)
+	$(CLI) freeze --chip $(CHIP) --suite $(SUITE) --predictors $(PREDICTORS) $(if $(SOURCE_RUN),--source-run $(SOURCE_RUN))
+
+# The `modal` client is not a project dependency: `uv run --with` supplies it for this one call
+# (issue #2). The pin is `MODAL_CLIENT_PIN` in src/chipcast/runner_gate.py; a test keeps both equal.
+MODAL_VERSION = 1.6.3
 
 # make bench-modal CHIP=h100_sxm FREEZE_ID=<id> QUESTION="why this chip" [RUN_ID=<id>] [YES_SPEND=1]
 bench-modal:
 	$(if $(CHIP),,$(error CHIP is required, for example CHIP=h100_sxm))
 	$(if $(FREEZE_ID),,$(error FREEZE_ID is required (the freeze to run)))
 	$(if $(QUESTION),,$(error QUESTION is required (why this chip is needed; 4090 first)))
-	uv run --frozen python runners/modal_app.py --launch --chip $(CHIP) --freeze-id $(FREEZE_ID) --question "$(QUESTION)" $(if $(RUN_ID),--run-id $(RUN_ID)) $(if $(filter 1,$(YES_SPEND)),--yes-spend)
+	uv run --frozen --with modal==$(MODAL_VERSION) python runners/modal_app.py --launch --chip $(CHIP) --freeze-id $(FREEZE_ID) --question "$(QUESTION)" $(if $(RUN_ID),--run-id $(RUN_ID)) $(if $(filter 1,$(YES_SPEND)),--yes-spend)
 
 # make settle FREEZE_ID=<id> RUN_ID=<id>
 settle:

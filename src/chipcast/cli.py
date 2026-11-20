@@ -108,6 +108,7 @@ def cmd_predict(args: argparse.Namespace) -> int:
             args.suite,
             tuple(args.predictors.split(",")),
             version=args.version,
+            source_run=args.source_run,
         )
     except LoopError as e:
         print(f"predict: {e}", file=sys.stderr)
@@ -133,6 +134,7 @@ def cmd_freeze(args: argparse.Namespace) -> int:
             args.chip,
             args.suite,
             tuple(args.predictors.split(",")),
+            source_run=args.source_run,
         )
     except (LoopError, FreezeError) as e:
         print(f"freeze: {e}", file=sys.stderr)
@@ -404,6 +406,12 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--chip", required=True)
         sp.add_argument("--suite", default="v0")
         sp.add_argument("--predictors", default="spec_roofline")
+        sp.add_argument(
+            "--source-run",
+            default=None,
+            help="settled 4090 run that wave_scaling and eff_transfer start from "
+            "(default: the newest settled one)",
+        )
         if name == "predict":
             sp.add_argument("--version", default="dryrun")
         sp.set_defaults(fn=fn)
