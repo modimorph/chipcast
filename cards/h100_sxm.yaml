@@ -16,13 +16,13 @@ mem_bandwidth_gb_s:
   verified: false
   note: Product Specifications, H100 SXM 'GPU Memory Bandwidth 3.35TB/s' (x 1000).
   measured:
-    value: 2974.4
+    value: 3022.6
     provenance: measured
-    run_id: h100-20261120a
+    run_id: h100-20261120b
     workload_id: copy.1GiB
-    source: ledger/measurements/h100_sxm/h100-20261120a.jsonl@69cc280
+    source: ledger/measurements/h100_sxm/h100-20261120b.jsonl@d2d541b
     date: '2026-11-20'
-    note: Best achieved over the copy workloads (copy.1GiB), bytes moved = read + write; 88.8% of the spec value.
+    note: Best achieved over the copy workloads (copy.1GiB), bytes moved = read + write; 90.2% of the spec value.
 peak_tflops:
   bf16:
     value: 989.5
@@ -32,13 +32,13 @@ peak_tflops:
     verified: false
     note: BFLOAT16 Tensor Core '1,979 teraFLOPS' with sparsity. Dense = sparse / 2.
     measured:
-      value: 765.9
+      value: 806.8
       provenance: measured
-      run_id: h100-20261120a
-      workload_id: gemm_bf16.4096x4096x4096
-      source: ledger/measurements/h100_sxm/h100-20261120a.jsonl@69cc280
+      run_id: h100-20261120b
+      workload_id: gemm_bf16.8192x8192x8192
+      source: ledger/measurements/h100_sxm/h100-20261120b.jsonl@d2d541b
       date: '2026-11-20'
-      note: Best achieved over the square GEMMs (gemm_bf16.4096x4096x4096); 77.4% of the spec value.
+      note: Best achieved over the square GEMMs (gemm_bf16.8192x8192x8192); 81.5% of the spec value.
   fp8:
     value: 1979
     provenance: spec
@@ -47,13 +47,13 @@ peak_tflops:
     verified: false
     note: FP8 Tensor Core '3,958 teraFLOPS' with sparsity. Dense = sparse / 2.
     measured:
-      value: 1394.7
+      value: 1470.0
       provenance: measured
-      run_id: h100-20261120a
+      run_id: h100-20261120b
       workload_id: gemm_fp8.8192x8192x8192
-      source: ledger/measurements/h100_sxm/h100-20261120a.jsonl@69cc280
+      source: ledger/measurements/h100_sxm/h100-20261120b.jsonl@d2d541b
       date: '2026-11-20'
-      note: Best achieved over the square GEMMs (gemm_fp8.8192x8192x8192); 70.5% of the spec value.
+      note: Best achieved over the square GEMMs (gemm_fp8.8192x8192x8192); 74.3% of the spec value.
   fp4:
     value: null
     provenance: spec
