@@ -54,13 +54,15 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 
 ## 2. The `chipcast` command
 
-`uv run --frozen chipcast --help` lists ten commands. `python -m chipcast.cli ...` does the same.
+`uv run --frozen chipcast --help` lists twelve commands (`card` has two subcommands, `lint` and `update`). `python -m chipcast.cli ...` does the same.
 
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,sync-workflow,report,score,spend} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
 Run status: ran (repo).
+
+Errors: an expected failure prints one line, `error: <reason>` on stderr, and exits 1: a missing file, an unknown chip (`error: cannot read cards/nochip.yaml: no such file (unknown chip? the cards are in cards/)`), a ledger or settle refusal. A traceback means a bug. `predict`, `freeze`, `store-run` and `settle` keep their own `predict:`, `freeze:` prefixes for the refusals they already explained.
 
 ### 2.1 `card lint`
 Purpose: check every hardware card against the schema. Rules: the file name equals `chip`; every non-null field has a source and a real past date; a `spec` source is an http(s) URL; null fields carry no source; numbers are positive.
@@ -182,8 +184,41 @@ updated peak_tflops.bf16: spec 165.2, measured 165.1 (gemm_bf16.8192x8192x8192)
 updated peak_tflops.fp8: spec 330.3, measured 337.0 (gemm_fp8.4096x4096x4096)
 3 fields updated
 ```
-Running it again for the same run id prints `0 fields updated`. Options: `--note FIELD=TEXT` (repeatable), `--cards-dir`. Commit the card yourself afterwards, and run `card lint`. The `--source` value names the stored run and the ledger commit.
+The command edits the text of the card in place: it inserts or replaces only the `measured` block of each field, so a note that was wrapped by hand, a comment or any other line stays byte for byte (a no-op update changes zero lines). Running it again for the same run id prints `0 fields updated`. Options: `--note FIELD=TEXT` (repeatable), `--cards-dir`. Commit the card yourself afterwards, and run `card lint`. The `--source` value names the stored run and the ledger commit.
 Run status: ran (sandbox).
+
+### 2.10 `verify`
+Purpose: run `gates/check_ledger.py` on a checkout of the `ledger` branch, the same check `ledger.yml` runs in CI. It reads only.
+
+```bash
+uv run --frozen chipcast verify [--root .ledger] [--prev <git ref>] [--ots-verify]
+```
+Expected: `OK   check_ledger` and exit 0 (notes first, one per manifest proof). The default root is the `.ledger/` worktree. Without a checkout: `error: no ledger checkout at .ledger; pass --root DIR, or run a ledger command once (it creates .ledger)`, exit 1. A failure prints `FAIL check_ledger` and one line per problem, exit 1. `--ots-verify` needs the `ots` program and the network.
+Run status: ran (repo, a checkout with only `ledger/.keep`, and one with a broken chain).
+
+### 2.11 `readme-table`
+Purpose: the results table in `README.md` is generated, not typed. The README holds one block between `<!-- results-table:start report=<name> ledger=<ledger commit> -->` and `<!-- results-table:end -->`. The table is `reports/<name>.json` as it was at that ledger commit, rendered by `src/chipcast/readme_table.py`.
+
+```bash
+uv run --frozen chipcast readme-table            # check: exit 0 or a line with the first difference
+uv run --frozen chipcast readme-table --write    # rewrite the table body from the report
+```
+Expected: `OK   README results table equals the ledger report`. After a hand edit of a number: `error: the README results table differs from reports/v0.1-rtx4090.json at ledger commit cff43cb; regenerate it with `chipcast readme-table --write``, exit 1, and a second line with the first differing table line. The gate `check_readme_table` (in `make gate`) runs the same check, so a drifting table fails CI. To show a newer report: change `report=` and `ledger=` in the start line, then run `--write`. The ledger commit must be in the clone (`git fetch origin ledger`); a missing commit fails, it never skips. A rough-prior cell never appears in the table.
+Run status: ran (repo: check, then a hand edit, then `--write`).
+
+### 2.12 `make` targets
+Thin wrappers of the commands above, with the arguments of the plan. `make -n <target> ...` prints the call and runs nothing.
+
+| Target | Calls |
+|---|---|
+| `make predict CHIP=h100_sxm SUITE=v0 PREDICTORS=spec_roofline,eff_transfer MODE=zero_shot` | `chipcast predict --chip ... --suite ... --predictors ...` (dry run). `SUITE` defaults to `v0`, `PREDICTORS` to `spec_roofline`. Only `MODE=zero_shot` exists; another mode stops make |
+| `make freeze CHIP=... [SUITE=] [PREDICTORS=]` | `chipcast freeze ...` |
+| `make bench-modal CHIP=h100_sxm FREEZE_ID=<id> QUESTION="why this chip" [RUN_ID=<id>] [YES_SPEND=1]` | `runners/modal_app.py --launch ...`. It adds `--yes-spend` only for exactly `YES_SPEND=1`; without it the launch stops after its checks |
+| `make settle FREEZE_ID=<id> RUN_ID=<id>` | `chipcast settle ...` |
+| `make report NAME=<name> TITLE="..." [SUPPLY_LIMITED=b300]` | `chipcast report ...` |
+
+A missing required variable stops make with `<VAR> is required`.
+Run status: `make -n` ran (repo); no target was run for real.
 
 ## 3. A full loop on the own RTX 4090
 
@@ -277,7 +312,7 @@ uv run python runners/modal_app.py --launch --chip h100_sxm --freeze-id <F> --ru
 ```
 - Without `--yes-spend`: prints `checks passed: estimate $1.71 for <R> on h100_sxm; app chipcast-<16 hex>` and `not launched: add --yes-spend ...`, exit 0 (ran in a sandbox).
 - No `--freeze-id`: `REFUSED: a launch needs --freeze-id`, exit 2. No question: `REFUSED by the spend gate: 4090 first: ...`, exit 3. A timeout above 1200 s: `REFUSED: timeout 5000 s is outside (0, 1200] s`, exit 2.
-- With `--yes-spend`: appends the run to `ledger/runs.jsonl` and pushes, then imports `modal`, builds the image, runs the function and stores the measurement. The image build and the function body have never run against Modal. The in-container TSA stamp over Modal's network is also untested.
+- With `--yes-spend`: first checks that `modal` imports (if not: `REFUSED: `modal` is not importable here ... nothing was booked`, exit 4, nothing written), then appends the run to `ledger/runs.jsonl` and pushes, builds the image, runs the function and stores the measurement. The image build and the function body have never run against Modal. The in-container TSA stamp over Modal's network is also untested.
 - Afterwards: run `settle` at once, then close the run with the real bill: `uv run python runners/modal_app.py --close-run <R> --billed-usd <amount from the Modal dashboard>`. An open run counts at its estimate against the $5 cap until you close it.
 - Authenticate Modal with `modal token new`. The token goes to `~/.modal.toml`, never into the repository.
 Run status: refusals and the estimate ran (sandbox); `--launch --yes-spend` against Modal not run (needs Modal and spends money); `--close-run` ran in a sandbox with a run that never launched.
@@ -357,7 +392,7 @@ Not built: the reaper (a scheduled task that kills stray rented instances; v2 se
 
 ## 8. Gates
 
-`make gate` runs ruff, `ruff format --check`, pytest and seven gates. It takes about 3 minutes.
+`make gate` runs ruff, `ruff format --check`, pytest and eight gates. It takes about 3 minutes.
 
 ```bash
 make gate
@@ -367,13 +402,14 @@ Expected tail:
 536 passed, 1 deselected in 182.15s (0:03:02)
 OK   check_protected
 OK   check_sources
+OK   check_readme_table
 OK   check_no_secrets
 OK   check_trust_pin
 OK   check_diff_budget
 OK   check_attribution
 OK   replay
 
-7 of 7 gates pass
+8 of 8 gates pass
 ```
 Exit 0. Needs `gitleaks` 8.30.1 and a fetched `origin` (the diff gates compare with `origin/main`; set `BASE=<ref>` to change it). One deselected test is the sigstore network test.
 Run status: ran (repo and a fresh clone).
@@ -387,15 +423,16 @@ You can run one gate alone. All take `--base`, `--head`, `--root`, `--build-phas
 |---|---|---|---|
 | `check_protected` | No change to a path in `gates/protected_paths.txt`; `[append-only]` files only grow | `uv run --frozen python gates/check_protected.py --base origin/main` | `FAIL check_protected` / `  - gates/_common.py: modified (protected path)` |
 | `check_sources` | `research/sources.jsonl` is canonical, append-only, unique per (id, status); `SOURCES.view.md` equals a fresh render; `UPSTREAMS.md` rules (license allowlist, "Adapted from" headers match a row) | `uv run --frozen python gates/check_sources.py` | `  - research/SOURCES.view.md is stale: it differs from a fresh render` |
+| `check_readme_table` | The results table in `README.md` equals the ledger report its start line names (section 2.11) | `uv run --frozen python gates/check_readme_table.py` | `FAIL check_readme_table` / `  - the README results table differs from reports/...` |
 | `check_no_secrets` | gitleaks 8.30.1 on `base..HEAD` (`--history`: all history); secret-looking file names; Modal, LiteLLM and GitHub token shapes and key blocks in tracked text | `uv run --frozen python gates/check_no_secrets.py --base origin/main` | `  - notes.txt:1: looks like a GitHub token (value not printed)` |
 | `check_trust_pin` | `trust=` and `tsa_trust=` in production code may only forward the ledger's own value | `uv run --frozen python gates/check_trust_pin.py` | a line naming the file and the keyword |
 | `check_diff_budget` | At most 400 changed lines outside `research/` and `uv.lock`, at most 1 new runtime dependency | `uv run --frozen python gates/check_diff_budget.py --base origin/main` | `  - 452 changed lines outside research/ (budget 400)` |
 | `check_attribution` | Author and committer of every commit in `base..HEAD` are `modimorph`; no attribution trailer, `@anthropic.com` address, "Generated with" line or `claude.ai/` link | `uv run --frozen python gates/check_attribution.py --base origin/main` | `  - 4ea8bd2f57: author is someone <s@example.com>, not modimorph` |
 | `replay` | Re-predicts every settled record with the tree's code; fails on a predictor exception or when the reference predictor's MdAPE rises more than 0.5 percentage points in a chip tier | `uv run --frozen python gates/replay.py --base origin/main` | a line naming the tier and the change |
 
-Each prints `OK   <name>` or `FAIL <name>`, with note lines in brackets. Run status of all seven alone: ran (repo); the failure lines for `check_protected`, `check_no_secrets`, `check_attribution`, `check_diff_budget` and the stale view were reproduced in a sandbox.
+Each prints `OK   <name>` or `FAIL <name>`, with note lines in brackets. Run status of all eight alone: ran (repo); the failure lines for `check_protected`, `check_no_secrets`, `check_attribution`, `check_diff_budget` and the stale view were reproduced in a sandbox.
 
-Gates outside `make gate`:
+Gates outside `make gate` (`chipcast verify` runs the first one on `.ledger`, section 2.10):
 
 ```bash
 uv run --frozen python gates/check_ledger.py --root .ledger              # OK   check_ledger
@@ -417,7 +454,7 @@ All run on GitHub Actions. No workflow holds a Modal or provider secret. The onl
 |---|---|---|
 | `gate` | pull request (any base); push to `main` | `make gate`. On a pull request: strict, `--history`, no relief. On a push to `main`: `--history --build-phase` |
 | `acceptance` | pull request | `gates/acceptance.py --online`; posts or updates one PR comment headed `<!-- chipcast-acceptance diff_sha256=... -->`; fails when a mechanical criterion fails |
-| `approval` | pull request; issue comment | Runs `check_approval.py` from the default branch and posts the commit status `approval` on the PR head: `success`, or `pending` ("waiting for /approve ...") |
+| `approval` | pull request; issue comment | Runs `check_approval.py` from the default branch and posts the commit status `approval` on the PR head: `success`, or `pending` ("waiting for /approve ..."). A comment starts the job only on a pull request and only if its body starts with `/approve`, or it is deleted or edited from such a comment (so a withdrawn approval resets the status). A plain issue comment starts no job; GitHub still lists one skipped run for it, because a trigger cannot filter on the comment text |
 | `ledger` | push to `ledger` | Checks out `ledger` and `main`; runs gitleaks 8.30.1 over the whole `ledger` history (main's `.gitleaks.toml`), then `main`'s `check_ledger.py` on the ledger checkout. The trigger reads the workflow of the pushed branch: after a change to `ledger.yml` on `main`, run `chipcast sync-workflow` once to copy it to `ledger` |
 | `release` | push to `main` | `release_check.py`: creates the lightweight tag `v<version>` only when `CHANGELOG.md` has the heading `## <version>` |
 
@@ -461,7 +498,7 @@ Purpose: compute the exact dedupe key (`id`) of a URL, and self-test the key rul
 uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py https://arxiv.org/abs/2405.05465v2 https://github.com/Microsoft/Vidur.git
 uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py --self-test
 ```
-Expected: `arxiv:2405.05465<TAB>https://arxiv.org/abs/2405.05465v2` and `gh:microsoft/vidur<TAB>...`. The self-test prints `golden vectors: 17, failures: 0`, `150 rows, exact-key duplicates: 0` and a list of 61 `same_idea_pairs` candidates (informational; nothing is dropped). No arguments exits 2. The script's own docstring says `KEY URL...`; the real usage is `URL...`.
+`--help` prints the module docstring, so the usage line (`dedupe.py URL...  |  dedupe.py --self-test [--file F] [--threshold N]`) is the one in the file. Expected: `arxiv:2405.05465<TAB>https://arxiv.org/abs/2405.05465v2` and `gh:microsoft/vidur<TAB>...`. The self-test prints `golden vectors: 17, failures: 0`, `150 rows, exact-key duplicates: 0` and a list of 61 `same_idea_pairs` candidates (informational; nothing is dropped). No arguments exits 2. The script's own docstring says `KEY URL...`; the real usage is `URL...`.
 Run status: ran (repo).
 
 ### 11.2 `render_sources_view.py`
@@ -529,7 +566,7 @@ Run status: regeneration ran (sandbox) and is byte-identical to the committed fi
 Run status: not run (no predictor was added); the steps come from the code and tests.
 
 ### 12.5 A provider
-Add the provider string to `RENTED_PROVIDERS` in `src/chipcast/runner_gate.py` and to `RENTED` in `src/chipcast/settle.py` (protected; the two sets differ today: `settle` knows only `modal` and `runpod`), then write the provider-time reader in `witness.py` (protected). Without a server-side start time, records settle with `order_witness: self` and fail go-bar item 1.
+Add the provider string to `RENTED_PROVIDERS` in `src/chipcast/runner_gate.py` (`settle.RENTED` is the same set), then write the provider-time reader in `witness.py` (protected). Without a server-side start time, records settle with `order_witness: self` and fail go-bar item 1.
 Run status: not run.
 
 ## 13. Troubleshooting
@@ -557,21 +594,21 @@ Each row comes from a real failure recorded in `DECISIONS.md`, or from a refusal
 | `ots upgrade` ends with `Failed! Timestamp not complete` | The proof is pending until Bitcoin confirms it (hours) | Wait and try again. Not an error |
 | `modal app list` shows no app after a run | The retention of a stopped app is not verified | Run `settle` immediately after the run |
 | A launch asked for an H100 and got an H200 | Modal may upgrade `H100` to `H200` at the same price | `config/chips.yaml` uses `H100!`, and the container checks the device name |
-| `launch` exits 4 `modal is not importable here` | `modal` is not a project dependency, and the run was already appended to `runs.jsonl` and pushed | Run with `uv run --with modal==1.6.2 ...`. Close the empty run: `--close-run <R> --billed-usd 0` |
+| `launch` exits 4 `modal is not importable here` | `modal` is not a project dependency. Nothing was booked: the import is checked before the run is appended to `runs.jsonl` | Run with `uv run --with modal==<version> ...` (the install decision is open, issue 2) |
 | `ModuleNotFoundError: No module named 'torch'` | A real bench run on a machine without torch | Run on the GPU machine. Use `--dry-run` elsewhere |
 | A long WSL job dies with the SSH session | Windows ends WSL when the last `wsl.exe` exits | Start the run under `nohup` |
 | `FileNotFoundError ... cards/<name>.yaml` | The `chipcast` command was run outside the repository root, or the chip name has no card | `cd` to the repository root; check `ls cards/` |
 
 ## 14. Known broken or rough
 
-Found while writing this document. Not fixed: this change touches documentation only. Each is a candidate issue after `v0.1.0`.
+Found while writing this document (18 Nov 2026). Items 1 to 6 are closed (issues 17, 7 and 33, 20 Nov 2026); the rest are open. Each open one is a candidate issue after `v0.1.0`.
 
-1. `chipcast predict --chip <unknown>` and `chipcast store-run --file <missing>` print a Python traceback instead of a one-line error. Exit code 1.
-2. `modal_app.py --launch --yes-spend` books the run in `runs.jsonl` and pushes it before it imports `modal`. If the import fails, the run stays open at its estimate and counts against the $5 cap until it is closed by hand.
+1. (Closed 20 Nov 2026: an expected failure prints `error: <reason>`, exit 1.) `gates/check_ledger.py` still raises a `KeyError` traceback, and fails, on a settled row that lacks `freeze_id`; the gate fails either way.
+2. (Closed 20 Nov 2026: `modal_app.py --launch --yes-spend` checks the `modal` import before it books the run.)
 3. (Closed 20 Nov 2026: `chipcast ots-upgrade` stores upgraded proofs and `check_ledger` reads them.) `ots verify` against a Bitcoin block still needs a node or the network and was not run.
-4. (Closed 20 Nov 2026: `chipcast score` and `chipcast spend` exist.) There is still no `chipcast verify` command.
-5. `RENTED` in `settle.py` (`modal`, `runpod`) and `RENTED_PROVIDERS` in `runner_gate.py` (seven names) differ.
-6. `dedupe.py` documents `KEY URL...` in its docstring; the real usage is `URL...`.
+4. (Closed 20 Nov 2026: `chipcast score`, `chipcast spend` and `chipcast verify` exist.)
+5. (Closed 20 Nov 2026: `settle.RENTED` is `runner_gate.RENTED_PROVIDERS`.)
+6. (Closed 20 Nov 2026: the `dedupe.py` usage line and `--help` read `URL...`.)
 7. Only `spec_roofline` can freeze today. A `calibrated` prediction mode and a predictor that reads the measured card fields do not exist.
 8. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist. `release.yml` needs the changelog heading to create `v0.1.0`.
-9. The reaper and the monthly spend report are not built (section 7).
+9. The reaper is not built (section 7). The monthly view exists: `chipcast spend`.

@@ -36,12 +36,14 @@ uv run --frozen chipcast card lint                         # 5 of 5 cards pass
 uv run --frozen chipcast predict --chip rtx4090            # dry run, writes nothing
 uv run --frozen chipcast score                           # the report on screen, writes nothing
 uv run --frozen chipcast spend                           # month spend and room under the caps, read only
+uv run --frozen chipcast readme-table                    # the README results table equals the ledger report
+make -n predict CHIP=h100_sxm SUITE=v0                   # prints the CLI call; make also has freeze, settle, report, bench-modal
 uv run --frozen python bench/run_suite.py --dry-run | wc -l  # 56 workloads, no GPU, no torch
 uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm  # plan only, no Modal call
-make gate                                                  # ruff, pytest, 7 gates; about 3 minutes
+make gate                                                  # ruff, pytest, 8 gates; about 4 minutes
 ```
 
-Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`) call the sigstore timestamp service and push to `origin/ledger`. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run them.
+Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`, `ots-upgrade`, `sync-workflow`) call the sigstore timestamp service or other services and push to `origin/ledger`. `score`, `spend` and `verify` only read. An expected failure prints one line, `error: <reason>`, and exits 1. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run the writing commands.
 
 ## Repository layout
 
@@ -53,7 +55,7 @@ Run every `chipcast` command from the repository root. The commands that write t
 | `gates/` | The checks that `make gate` and CI run. `protected_paths.txt` lists the files a commit may not change |
 | `cards/` | One hardware card per chip, with a source and a date on every number |
 | `suites/` | Suite v0: 56 workloads, generated from `src/chipcast/workloads.py` |
-| `config/` | `chips.yaml` (chip to provider, arch, price) and `budget.yaml` (spend caps) |
+| `config/` | `chips.yaml` (chip to provider, arch, price), `budget.yaml` (spend caps) and `spend_ok.txt` (absent until the owner writes it: the run ids that may pass the 80% month alert; protected) |
 | `research/` | `sources.jsonl` (150 scored sources, append-only), `SOURCES.view.md` (generated), `archive/` |
 | `scripts/` | `convert_sources.py`, `render_sources_view.py`, `commit-msg.sh` |
 | `docs/` | The documents listed at the end of this file |

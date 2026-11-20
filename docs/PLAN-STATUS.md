@@ -1,10 +1,10 @@
 # Plan status
 
-How the repository performs against its plan, as of 18 Nov 2026 (`main` at `6be86a6`, `ledger` at `a2bfc17`). The plan is the v3 design (with v2 for the unchanged parts). Every claim below is true of the code at that commit or of the ledger at that commit.
+How the repository performs against its plan, as of 20 Nov 2026 (`main` at `a777444` and the documentation commit after it, `ledger` at `23a149d`). The plan is the v3 design (with v2 for the unchanged parts); `docs/PLAN-ERRATA-V3.md` lists where the build chose differently. Sections 1 to 3 and the go/no-go table were written on 18 Nov and re-read on 20 Nov: where a later commit changed a fact, the line says so. Every claim below is true of the code at that commit or of the ledger at that commit.
 
 **Summary.** The build steps S0 to S14 are done, including the first real loop on the RTX 4090. S15 (first rented chip), S16 (research workflow scaffold) and S17 (version tag) are open. No target chip has been measured, so every accuracy bar of the go/no-go list is "not measurable yet". The repository is in the build phase: version `0.1.0` is set in `pyproject.toml`, the tag `v0.1.0` does not exist on `origin`.
 
-Checks run for this document: `make gate` green on `main` and on a fresh clone (536 passed, 1 deselected, 7 of 7 gates); `gate` and `release` green on the last push; `check_ledger` green; `gitleaks` found no leak in the 51 commits of both branches.
+Checks run for this document: `make gate-build` green on `main` on 20 Nov 2026 (732 passed, 2 deselected, 8 of 8 gates; the build phase allows protected-path edits and a diff over 400 lines); `gate` and `release` green on the last push; `check_ledger` green; `gitleaks` found no leak in the 51 commits of both branches on 18 Nov. Issues 17, 7 and 33 (20 Nov) hardened the ledger checks, the report, the spend gate, the CLI and the gates; each issue lists its open lines.
 
 ## 1. Build steps S0 to S17
 
@@ -23,8 +23,8 @@ Evidence is a commit on `main` or a run or commit on the `ledger` branch. Review
 | S8 | Runners; Modal provider-time field read from client source; app-name binding | done, with the Modal body never run | `f0d6c5d` |
 | S9 | Score, report, spend; INSUFFICIENT rule; bootstrap and Wilson intervals; 4090-first gate | done | `56129f5` |
 | S10 | Gates and `make gate`, `version.py` | done | `d948863`, `3a8e606` |
-| S11 | CI workflows (gate, acceptance, approval, ledger, release) | done. `acceptance` and `approval` ran only on a throwaway PR | `2e70b4e`, `27a166e`, `551f78e` |
-| S12 | `UPSTREAMS.md` (29 rows) and `NOTICE` | done | `707e20d`, `3f2e63a` |
+| S11 | CI workflows (gate, acceptance, approval, ledger, release) | done. `acceptance` and `approval` ran only on a throwaway PR. On 20 Nov `approval` was limited to pull requests and `/approve` comments, and `ledger` runs gitleaks over the whole ledger history | `2e70b4e`, `27a166e`, `551f78e` |
+| S12 | `UPSTREAMS.md` (29 rows; modal, rapidfuzz and habitat were corrected by appended rows on 20 Nov) and `NOTICE` (now packaged in the wheel and the sdist) | done | `707e20d`, `3f2e63a` |
 | S13 | First real loop on the 4090: freeze, run, settle, report, card update | done | `3a203e4`, `1ff1c9f`, `30b0b28`, `6be86a6`; ledger run `rtx4090-20261118a` |
 | S14 | Sources move to JSONL (150 lines), dedupe key, view renderer | done | `cc1f15b`, `587f19e` |
 | S15 | First cross-chip settle: H100 on Modal, up to $5 | open. No freeze for a rented chip exists. `modal app list --json` is not verified against a real app | none |
@@ -39,7 +39,7 @@ Open-sourcing needs every line. States: **met**, **not yet** (measurable and fai
 
 | # | Item | State | Why |
 |---|---|---|---|
-| 1 | Integrity: every settled target record has a verifying freeze token, a provider start time after it, a verifying end stamp, an upgraded OTS proof on every headline manifest, intact hash chains; any target record with `order_witness: self` is no-go | not measurable yet | There are no target records. Hash chains are intact (`check_ledger` OK). The two OTS proofs on the ledger are still pending in Bitcoin, and no command stores an upgraded proof |
+| 1 | Integrity: every settled target record has a verifying freeze token, a provider start time after it, a verifying end stamp, an upgraded OTS proof on every headline manifest, intact hash chains; any target record with `order_witness: self` is no-go | not measurable yet | There are no target records. Hash chains are intact (`check_ledger` OK). `chipcast ots-upgrade` stored the upgraded proofs on 20 Nov (both confirmed in Bitcoin), and `check_ledger` reads them and re-runs the settle checks from the stored files. No rented record exists to apply the rule to |
 | 2 | Volume: at least 300 settled target records; at least 40 each on H100, H200, B200; at least 20 on B300 | not yet | 0 target records. 55 settled records, all tier T0 |
 | 3 | Zero-shot accuracy, transferable class: MdAPE at most 20% on T1 and 25% on T2 | not measurable yet | No T1 or T2 cell. The T0 numbers are calibration data and do not count |
 | 4 | Calibrated, held-out accuracy: at most 10% on T1 and 15% on T2 | not measurable yet | No calibrated predictor exists. Only the rules for calibration points (freeze and settle) are built |
@@ -126,16 +126,16 @@ Named plainly. IDs follow the plan.
 
 ## 6. What is left
 
-Tracked at https://github.com/modimorph/chipcast/issues (no issue is open today; the build phase uses no issues).
+Tracked at https://github.com/modimorph/chipcast/issues. Open on 20 Nov 2026: issues 17 (integrity), 7 (scoring, report, spend), 33 (runner, gates, CI, suite, docs), 11 (S16), 2 (S15), 13 (S17) and 16 (the owner's decisions). The build phase does not use pull requests.
 
 1. S15: freeze for `h100_sxm`, one Modal session within the $5 cap (about $1.71 per 1200 s run), settle at once, record the Modal field retention. Needs a written `question`.
 2. S16: the research-intake workflow scaffold and its dry-run report.
 3. S17: `CHANGELOG.md` with `## 0.1.0`, `.github/PULL_REQUEST_TEMPLATE.md`, tag `v0.1.0`. Then the pull-request flow starts.
 4. Open the repository to authors other than `modimorph`: `check_attribution` rejects every other author and committer.
-5. Store an upgraded OpenTimestamps proof on the ledger, and check it (go-bar item 1).
+5. (Done 20 Nov 2026: `chipcast ots-upgrade`, read by `check_ledger`.) `ots verify` against a Bitcoin node is not run.
 6. A predictor that reads the measured card fields, and the `calibrated` freeze mode.
-7. The reaper and the monthly "spent vs needed" report.
+7. The reaper. (The monthly "spent vs needed" view exists: `chipcast spend` and a section of the report.)
 8. Branch protection: upgrade the plan or make the repository public, then re-run the probe kept in `DECISIONS.md`.
-9. The rough edges listed in [HOW-TO-USE.md](HOW-TO-USE.md) section 14.
+9. The open rough edges listed in [HOW-TO-USE.md](HOW-TO-USE.md) section 14 (items 1 to 6 are closed).
 10. The open P2 review findings that affect correctness or trust.
 11. Weeks 1 to 12 of the calendar: H200 and B200 sessions, adapters, second provider, serving-level suite. See [IDEAS.md](IDEAS.md).

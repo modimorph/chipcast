@@ -53,7 +53,7 @@ Measure the target once, then predict from target-measured card fields. This is 
 
 ## 4. Second provider for H100 and H200 (from the plan)
 
-- Needs: a provider reader in `witness.py` for a server-side start time; the provider string in `RENTED_PROVIDERS` (`runner_gate.py`) and `RENTED` (`settle.py`, which today lists only `modal` and `runpod`); a price with source and date; a provider-variance table.
+- Needs: a provider reader in `witness.py` for a server-side start time; the provider string in `RENTED_PROVIDERS` (`runner_gate.py`; `settle.RENTED` is the same set); a price with source and date; a provider-variance table.
 - Supports: go-bar item 8 (two providers agree within 10% median). A post in the plan's sweep reports power-limited rented H100s (score 50).
 - Contradicts or limits: a provider with no server-side job time makes records `order_witness: self`.
 - Cost: inside the H100 and H200 lines, only per question.

@@ -48,7 +48,7 @@ flowchart TD
   SET -. "calibrates the NEXT freeze only" .-> PRED
 ```
 
-Caption: a measurement may calibrate only a freeze made after it. A rented run appends to `runs.jsonl` before it starts, so the spend gate and the reaper (not built) know about it.
+Caption: a measurement may calibrate only a freeze made after it. A rented run appends to `runs.jsonl` before it starts, so the spend gate and the reaper (not built) know about it. The launch path checks, in order: the freeze gate, the spend gate (`spend.check`: a question that names the chip, the caps, the v0.1 cap; the 80% month alert stops unless the owner lists the run id in `config/spend_ok.txt`), that `modal` imports, and only then books the run. `chipcast spend` and `chipcast score` read the same ledger and write nothing.
 
 ## 2. Branch model
 
@@ -71,7 +71,7 @@ flowchart LR
   M -->|"release.yml"| TAG["tag v0.1.0 and later"]
 ```
 
-Caption: the CLI opens `ledger` through a git worktree at `.ledger/`, so it can never commit on `main`. `ledger.yml` sits on the `ledger` branch only as a trigger: a push trigger reads the workflow file of the pushed branch. It checks out `main` and runs `main`'s `check_ledger.py`. `.gitleaks.toml` and `.pre-commit-config.yaml` are copied to `ledger` on the first CLI commit so the repository's git hooks work there.
+Caption: the CLI opens `ledger` through a git worktree at `.ledger/`, so it can never commit on `main`. `ledger.yml` sits on the `ledger` branch only as a trigger: a push trigger reads the workflow file of the pushed branch. It checks out `main` and runs `main`'s `check_ledger.py`. `.gitleaks.toml` and `.pre-commit-config.yaml` are copied to `ledger` on the first CLI commit so the repository's git hooks work there. `chipcast sync-workflow` copies a changed `ledger.yml` from `main` to `ledger`. `ledger.yml` runs gitleaks over the whole ledger history, then `check_ledger.py`. `chipcast verify` runs the same `check_ledger.py` on the local `.ledger/` checkout.
 
 ## 3. Trust and witness chain
 
@@ -97,7 +97,7 @@ flowchart TD
   GIT["git ancestry of the manifest commit"] --> BK["bookkeeping_ancestry<br/>recorded, never evidence of time"]
 ```
 
-Caption: a stamp proves that bytes existed by a time. It does not prove that the run used them. The 60 s absorbs clock skew between the TSA and the provider. Modal signs nothing, so a record with `order_witness: provider` is weaker than the label sounds: the app name binding only shows that the cited job was made for this manifest. See risks R13 and R16 in [PLAN-STATUS.md](PLAN-STATUS.md). The Modal path has never run against a real app.
+Caption: `chipcast ots-upgrade` replaces a pending `.ots` file with its Bitcoin-confirmed upgrade and stores it on `ledger`; `check_ledger` reads each proof (pending or confirmed) from the file and fails a proof that does not commit to its manifest. A stamp proves that bytes existed by a time. It does not prove that the run used them. The 60 s absorbs clock skew between the TSA and the provider. Modal signs nothing, so a record with `order_witness: provider` is weaker than the label sounds: the app name binding only shows that the cited job was made for this manifest. See risks R13 and R16 in [PLAN-STATUS.md](PLAN-STATUS.md). The Modal path has never run against a real app.
 
 ## 4. Settle checks
 
@@ -113,6 +113,8 @@ flowchart LR
   C5 --> C6["6 bookkeeping_ancestry<br/>manifest commit is on origin/ledger"]
   C6 --> S["settlement line<br/>ok, tier, order_witness, held_out"]
 ```
+
+Caption: `check_ledger` (the `ledger.yml` job, `chipcast verify`) re-runs checks 1 to 5 from the stored files only and fails a settlement whose `ok` differs from its own result. Check 6 compares with `origin/ledger`, which a checkout does not have, so it and every network call are skipped there and printed as skipped.
 
 ## 5. Pull request flow after v0.1.0
 
@@ -135,4 +137,4 @@ flowchart TD
   D -->|"new push changes the head sha"| STALE["old approval no longer matches"]
 ```
 
-Caption: `check_approval.py` passes only for a comment by the login `modimorph` whose body is exactly `/approve <40 hex head sha>`. A new push changes the sha, so old approvals die. Nothing in the repository merges a pull request automatically. The independent-review step and the automated research workflow that would open issues and draft pull requests (`/chipcast-reinforce`) are planned, not built. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist yet.
+Caption: `approval.yml` runs on every pull request event, and on a comment only when the comment is on a pull request and its body starts with `/approve` (or it is a deleted or edited `/approve` comment, so a withdrawn approval resets the status). `check_approval.py` passes only for a comment by the login `modimorph` whose body is exactly `/approve <40 hex head sha>`. A new push changes the sha, so old approvals die. Nothing in the repository merges a pull request automatically. The independent-review step and the automated research workflow that would open issues and draft pull requests (`/chipcast-reinforce`) are planned, not built. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist yet.
