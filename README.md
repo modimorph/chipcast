@@ -89,18 +89,18 @@ Rule: no accuracy number appears here unless the ledger produced it. Upstream pa
 
 **Headline: none.** One target chip, the H100, has been measured and scored (tier T1, one chip, intervals over workloads). Go-bar item 1 still FAILS: the first H100 run settled with `order_witness: self` (a launch bug, DECISIONS.md "Issue #2 S15") and its 110 rows stay on the ledger, so the report counts 110 target records without a provider proof. The second run is provider-witnessed and is the scored one.
 
-Settled data: two RTX 4090 loops, both calibration data for tier T0 with order witness `self`: freeze `v0.rtx4090.20261117T214513`, run `rtx4090-20261118a` (55 predictions, 55 `ok`, held out) and freeze `v0.rtx4090.20261120T150226`, run `rtx4090-20261120a` (55 predictions, 55 `ok`, not held out: every workload was measured before that freeze; the GPU was shared with an idle 4B llama-server). The T0 rows pool both loops, so their n counts each of the 44 workloads twice. Also the H100 freeze `v0.h100_sxm.20261120T125411` (110 predictions: `spec_roofline` and `wave_scaling`; `eff_transfer` abstained on all 56 workloads). Two H100 runs were measured under that freeze: `h100-20261120a` (self-witnessed, not scored) and `h100-20261120b` (provider-witnessed, scored, 110 `ok`). The table below is generated from `reports/v0.2-rtx4090.json` on the `ledger` branch (commit `1fdf44a`) by `chipcast readme-table --write`. A hand edit fails `chipcast readme-table` and the `check_readme_table` gate.
+Settled data: two RTX 4090 loops, both calibration data for tier T0 with order witness `self`: freeze `v0.rtx4090.20261117T214513`, run `rtx4090-20261118a` (55 predictions, 55 `ok`, held out) and freeze `v0.rtx4090.20261120T150226`, run `rtx4090-20261120a` (55 predictions, 55 `ok`, not held out: every workload was measured before that freeze; the GPU was shared with an idle 4B llama-server). The T0 rows count the first loop only: the second loop's 55 records are repeat runs, not held out, listed in the report's section "Repeat runs, not held out (not in n)" and never in n (report `v0.3-rtx4090` supersedes `v0.2-rtx4090`, which pooled both loops). Also the H100 freeze `v0.h100_sxm.20261120T125411` (110 predictions: `spec_roofline` and `wave_scaling`; `eff_transfer` abstained on all 56 workloads). Two H100 runs were measured under that freeze: `h100-20261120a` (self-witnessed, not scored) and `h100-20261120b` (provider-witnessed, scored, 110 `ok`). The table below is generated from `reports/v0.3-rtx4090.json` on the `ledger` branch (commit `9061859`) by `chipcast readme-table --write`. A hand edit fails `chipcast readme-table` and the `check_readme_table` gate.
 
-<!-- results-table:start report=v0.2-rtx4090 ledger=1fdf44ae131497d2089b2810eda95d8f92ea51c8 -->
+<!-- results-table:start report=v0.3-rtx4090 ledger=906185996857819a54f9aa5d07ec224785ed7c0e -->
 
 | tier | predictor | mode | class | kind | instr_match | n | families | MdAPE [95% interval] | P90 |
 |---|---|---|---|---|---|---|---|---|---|
-| T0 | spec_roofline | zero_shot | transferable | all | same | 88 | 13 | 11.8% [9.0%, 16.8%] | 67.4% |
-| T0 | spec_roofline | zero_shot | transferable | copy | same | 6 | 1 | INSUFFICIENT (n=6, families=1), do not trust | |
-| T0 | spec_roofline | zero_shot | transferable | gemm | same | 82 | 12 | 13.7% [10.6%, 19.5%] | 67.7% |
-| T0 | spec_roofline | zero_shot | transferable | all | unknown | 22 | 7 | INSUFFICIENT (n=22, families=7), do not trust | |
-| T0 | spec_roofline | zero_shot | transferable | attn_decode | unknown | 12 | 2 | INSUFFICIENT (n=12, families=2), do not trust | |
-| T0 | spec_roofline | zero_shot | transferable | gemv | unknown | 10 | 5 | INSUFFICIENT (n=10, families=5), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | all | same | 44 | 13 | 11.5% [9.0%, 16.3%] | 63.6% |
+| T0 | spec_roofline | zero_shot | transferable | copy | same | 3 | 1 | INSUFFICIENT (n=3, families=1), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | gemm | same | 41 | 12 | 13.5% [10.6%, 16.5%] | 64.5% |
+| T0 | spec_roofline | zero_shot | transferable | all | unknown | 11 | 7 | INSUFFICIENT (n=11, families=7), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | attn_decode | unknown | 6 | 2 | INSUFFICIENT (n=6, families=2), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | gemv | unknown | 5 | 5 | INSUFFICIENT (n=5, families=5), do not trust | |
 | T1 | wave_scaling | zero_shot | transferable | all | differs | 41 | 12 | 29.1% [16.5%, 44.6%] | 61.9% |
 | T1 | wave_scaling | zero_shot | transferable | gemm | differs | 41 | 12 | 29.1% [16.5%, 44.6%] | 61.9% |
 | T1 | spec_roofline | zero_shot | transferable | all | same | 44 | 13 | 31.6% [22.6%, 51.9%] | 87.0% |
