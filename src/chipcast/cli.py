@@ -1,5 +1,5 @@
 """Command line: `chipcast card lint`, `predict`, `freeze`, `store-run`, `settle`, `report`,
-`score`, `spend`, `verify`, `readme-table`, `ots-upgrade`, `sync-workflow`, `card update`.
+`score`, `spend`, `verify`, `readme-table`, `ots-stamp`, `ots-upgrade`, `sync-workflow`, `card update`.
 `chipcast --help` lists them. An expected failure (a missing file, an unknown chip, a ledger
 refusal) prints one line `error: <reason>` on stderr and exits 1; only a bug shows a traceback."""
 
@@ -230,6 +230,20 @@ def cmd_ots_upgrade(args: argparse.Namespace) -> int:
     return 1 if rep.failed else 0
 
 
+def cmd_ots_stamp(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger
+    from chipcast.loop import ots_stamp_manifest
+    from chipcast.witness import RealNet
+
+    sha = ots_stamp_manifest(Ledger.open(_repo()), RealNet(), args.freeze_id)
+    print(
+        f"ots-stamp: {args.freeze_id} already has a proof"
+        if sha is None
+        else f"ots-stamp: proof added; ledger_commit={sha}"
+    )
+    return 0
+
+
 def cmd_sync_workflow(args: argparse.Namespace) -> int:
     from chipcast.ledger import Ledger, LedgerError
 
@@ -435,6 +449,12 @@ def main(argv: list[str] | None = None) -> int:
         "--no-publish", action="store_true", help="upgrade files, do not commit or push"
     )
     ou.set_defaults(fn=cmd_ots_upgrade)
+    os_ = sub.add_parser(
+        "ots-stamp",
+        help="add the OpenTimestamps proof to a stored manifest that has none (freeze logged a failure)",
+    )
+    os_.add_argument("--freeze-id", required=True)
+    os_.set_defaults(fn=cmd_ots_stamp)
     sw = sub.add_parser(
         "sync-workflow",
         help="copy main's ledger.yml to the ledger branch (a push trigger reads the branch's copy)",

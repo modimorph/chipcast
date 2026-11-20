@@ -54,12 +54,12 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 
 ## 2. The `chipcast` command
 
-`uv run --frozen chipcast --help` lists twelve commands (`card` has two subcommands, `lint` and `update`). `python -m chipcast.cli ...` does the same.
+`uv run --frozen chipcast --help` lists thirteen commands (`card` has two subcommands, `lint` and `update`). `python -m chipcast.cli ...` does the same.
 
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-stamp,ots-upgrade,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
 Run status: ran (repo).
 
 Errors: an expected failure prints one line, `error: <reason>` on stderr, and exits 1: a missing file, an unknown chip (`error: cannot read cards/nochip.yaml: no such file (unknown chip? the cards are in cards/)`), a ledger or settle refusal. A traceback means a bug. `predict`, `freeze`, `store-run` and `settle` keep their own `predict:`, `freeze:` prefixes for the refusals they already explained.

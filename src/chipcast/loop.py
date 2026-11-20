@@ -334,6 +334,35 @@ def store_run(
     return t_end, ots_ok
 
 
+def ots_stamp_manifest(
+    led: Ledger, net: NetIO, freeze_id: str, attempts: int = 3
+) -> str | None:
+    """Add the OpenTimestamps proof of a stored manifest that has none (issue #2).
+
+    `freeze` logs an OTS failure and goes on (v3 section 4.5, step 3): the public calendars
+    sometimes answer too few. This adds the missing `ledger/manifests/<freeze_id>.ots` as a new
+    file (append-only: an existing proof is never touched, `ots-upgrade` is the only command that
+    replaces one) and pushes. Returns the ledger commit, or None when the proof already exists.
+    """
+    led.assert_on_ledger()
+    manifest = led.path("ledger", "manifests", f"{freeze_id}.json")
+    if not manifest.exists():
+        raise LoopError(f"manifest {freeze_id} not found")
+    target = manifest.with_suffix(".ots")
+    if target.exists():
+        return None
+    last: WitnessError | None = None
+    for _ in range(max(1, attempts)):
+        try:
+            ots_stamp(net, manifest, target)
+            break
+        except WitnessError as e:
+            last = e
+    else:
+        raise LoopError(f"ots stamp failed {attempts} times: {last}")
+    return led.commit_and_push(f"ots-stamp: {freeze_id} proof added")
+
+
 # ---------------------------------------------------------------- card update
 
 
