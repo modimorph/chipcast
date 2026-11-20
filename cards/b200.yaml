@@ -7,6 +7,14 @@ schema: chipcast.card/v1
 chip: b200
 name: NVIDIA B200 (HGX B200 SXM)
 arch: sm_100
+arch_source:
+  value: sm_100
+  provenance: spec
+  source: https://developer.nvidia.com/cuda/gpus
+  date: '2026-11-20'
+  verified: false
+  note: 'NVIDIA CUDA GPUs page (the page shows no date), read 20 Nov 2026: compute capability 10.0 for "NVIDIA GB200, NVIDIA
+    B200" in the Data Center list. sm_100 = compute capability 10.0.'
 mem_bandwidth_gb_s:
   value: 8000
   provenance: spec

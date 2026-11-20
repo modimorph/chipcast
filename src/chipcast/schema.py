@@ -196,6 +196,10 @@ class Card(_Strict):
     chip: str
     name: str
     arch: str
+    # The source of `arch` (issue #16, B300): a CardField whose `value` equals `arch`. Optional in
+    # the schema so older card dicts still load (tests pin `iter_fields()` at 13 and build cards
+    # without it); `chipcast card lint` demands it for every card file.
+    arch_source: CardField | None = None
     mem_bandwidth_gb_s: CardField
     peak_tflops: PeakTflops
     sm_count: CardField

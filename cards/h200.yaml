@@ -7,6 +7,14 @@ schema: chipcast.card/v1
 chip: h200
 name: NVIDIA H200 SXM (141 GB)
 arch: sm_90
+arch_source:
+  value: sm_90
+  provenance: spec
+  source: https://developer.nvidia.com/cuda/gpus
+  date: '2026-11-20'
+  verified: false
+  note: 'NVIDIA CUDA GPUs page (the page shows no date), read 20 Nov 2026: compute capability 9.0 for "NVIDIA GH200, NVIDIA
+    H200, NVIDIA H100" in the Data Center list. sm_90 = compute capability 9.0.'
 mem_bandwidth_gb_s:
   value: 4800
   provenance: spec

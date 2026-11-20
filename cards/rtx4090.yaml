@@ -7,6 +7,14 @@ schema: chipcast.card/v1
 chip: rtx4090
 name: NVIDIA GeForce RTX 4090
 arch: sm_89
+arch_source:
+  value: sm_89
+  provenance: spec
+  source: https://developer.nvidia.com/cuda/gpus
+  date: '2026-11-20'
+  verified: false
+  note: 'NVIDIA CUDA GPUs page (the page shows no date), read 20 Nov 2026: compute capability 8.9 for "GeForce RTX 4090" in
+    the Workstation/Consumer list. sm_89 = compute capability 8.9.'
 mem_bandwidth_gb_s:
   value: 1008
   provenance: spec

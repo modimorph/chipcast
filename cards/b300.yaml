@@ -7,6 +7,16 @@ schema: chipcast.card/v1
 chip: b300
 name: NVIDIA B300 (HGX B300 SXM, Blackwell Ultra)
 arch: sm_103
+arch_source:
+  value: sm_103
+  provenance: spec
+  source: https://developer.nvidia.com/cuda/gpus
+  date: '2026-11-20'
+  verified: false
+  note: 'NVIDIA CUDA GPUs page (the page shows no date), read 20 Nov 2026: compute capability 10.3 for "NVIDIA GB300, NVIDIA
+    B300" in the Data Center list. sm_103 = compute capability 10.3. Not checked on a real B300. torch 2.14.1 on the 4090
+    lists arch targets up to sm_120 but no sm_103; NVIDIA''s CUDA guide says a cubin built for X.y loads on X.z with z >=
+    y, so sm_100 cubins should load, but only a real B300 run shows it. No Modal B300 route exists (config/chips.yaml).'
 mem_bandwidth_gb_s:
   value: 8000
   provenance: spec

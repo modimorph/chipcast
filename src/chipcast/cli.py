@@ -29,8 +29,35 @@ NUMERIC_FIELDS = {
 }
 
 
-def lint_card(path: Path, today: dt.date | None = None) -> tuple[list[str], int, int]:
-    """Return (problems, fields_with_value, null_fields) for one card file."""
+def _arch_problems(card: Card, today: dt.date) -> list[str]:
+    """`arch` must carry a source: `arch_source` has the same value, an http(s) URL and a date."""
+    src = card.arch_source
+    if src is None or src.value is None:
+        return [f"arch: {card.arch!r} has no source (add an `arch_source` field)"]
+    out: list[str] = []
+    if src.value != card.arch:
+        out.append(f"arch_source: value {src.value!r} is not the arch {card.arch!r}")
+    if src.provenance == "spec" and not URL_RE.match(src.source or ""):
+        out.append("arch_source: a spec source must be an http(s) URL")
+    try:
+        when = dt.date.fromisoformat(src.date or "")
+    except ValueError:
+        out.append("arch_source: date is not a calendar date")
+    else:
+        if when > today:
+            out.append(f"arch_source: date {src.date} is in the future")
+    return out
+
+
+def lint_card(
+    path: Path, today: dt.date | None = None, *, require_arch_source: bool = False
+) -> tuple[list[str], int, int]:
+    """Return (problems, fields_with_value, null_fields) for one card file.
+
+    `require_arch_source` makes a missing or wrong `arch_source` a problem. `chipcast card lint`
+    sets it. The library default is off because older tests lint cards built from dicts without
+    the field; a card with an `arch_source` is checked in either mode.
+    """
     today = today or dt.datetime.now(dt.UTC).date()
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -48,6 +75,8 @@ def lint_card(path: Path, today: dt.date | None = None) -> tuple[list[str], int,
         problems.append(
             f"chip {card.chip!r} does not match the file name {path.stem!r}"
         )
+    if require_arch_source or card.arch_source is not None:
+        problems += _arch_problems(card, today)
     filled = nulls = 0
     for name, field in card.iter_fields():
         if field.value is None:
@@ -82,7 +111,7 @@ def card_lint(paths: list[Path]) -> int:
         return 1
     bad = 0
     for p in paths:
-        problems, filled, nulls = lint_card(p)
+        problems, filled, nulls = lint_card(p, require_arch_source=True)
         if problems:
             bad += 1
             print(f"FAIL {p}")
