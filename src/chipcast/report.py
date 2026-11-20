@@ -70,6 +70,15 @@ MULTI_CHIP_SENTENCE = (
 )
 
 
+# The residual of go-bar item 1 (issue #17, owner decision of 20 Nov 2026, option 1). One fixed
+# sentence, printed in every report and pinned by a test; the README carries the same words.
+MODAL_RESIDUAL_SENTENCE = (
+    "Residual risk of the order proof: the provider time shows that a Modal app with the "
+    "frozen name started after the freeze, but Modal signs nothing, so a dishonest author "
+    "could start an empty app with that name and run the real job elsewhere first."
+)
+
+
 def pct(x: float) -> str:
     return f"{x:.1f}%"
 
@@ -327,6 +336,7 @@ def render_report(
         ),
         "",
     ]
+    lines += [MODAL_RESIDUAL_SENTENCE, ""]
     if order_unproven > 0:
         lines += [
             f"go-bar item 1: FAIL ({order_unproven} target records)",
@@ -430,6 +440,7 @@ def render_report(
         "go_bar_item_1": {
             "status": "FAIL" if order_unproven > 0 else "no unproven target records",
             "unproven_target_records": order_unproven,
+            "residual": MODAL_RESIDUAL_SENTENCE,
         },
         "excluded": dropped,
     }
