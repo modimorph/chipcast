@@ -200,15 +200,22 @@ def save_local(run_dir: Path, name: str, data: bytes) -> None:
 
 def run_function(app, fn, payload: dict, app_name: str, net: NetIO, modal_mod):
     """Run the function while the app is up. Returns (result, answer while listed, answer after
-    the stop). The answers are raw bytes or None, plus a note each."""
+    the stop, app id). The answers are raw bytes or None, plus a note each."""
     with modal_mod.enable_output(), app.run():
-        res = fn.remote(payload)
-        while_up = capture_provider_answer(net, app.app_id, app_name)
+        # The app id exists only once the app runs. It goes into every measurement line as the
+        # job id, and `settle` looks the app up by it: a payload built before `app.run()` carried
+        # an empty id, the lines got the run id instead, and the first H100 run settled with
+        # order_witness=self (20 Nov 2026). Stop before the paid call when there is no id.
+        if not app.app_id:
+            raise RuntimeError("the app has no id yet; refusing to call the function")
+        app_id = app.app_id
+        res = fn.remote({**payload, "app_id": app_id})
+        while_up = capture_provider_answer(net, app_id, app_name)
     try:
         at_stop = net.run(MODAL_LIST_ARGV)
     except Exception as e:  # noqa: BLE001 - a missing CLI must not lose a paid result
         at_stop = CmdResult(127, f"could not run `modal app list --json`: {e}", "")
-    return res, while_up, at_stop
+    return res, while_up, at_stop, app_id
 
 
 def launch(args, route, routes, gate) -> int:
@@ -309,10 +316,9 @@ def launch(args, route, routes, gate) -> int:
         "run_id": run_id,
         "freeze_id": gate.freeze_id,
         "freeze_sha": gate.freeze_sha,
-        "app_id": app.app_id,
     }
     try:
-        res, (raw, raw_note), at_stop = run_function(
+        res, (raw, raw_note), at_stop, app_id = run_function(
             app, fns[route.chip], payload, gate.app_name, net, modal
         )
     except Exception as e:
@@ -342,7 +348,23 @@ def launch(args, route, routes, gate) -> int:
             file=sys.stderr,
         )
         return int(res["rc"])
+    wrong = sorted(
+        {
+            str((json.loads(x).get("provider_job") or {}).get("job_id"))
+            for x in jsonl.decode("utf-8").splitlines()
+            if x.strip()
+        }
+        - {str(app_id)}
+    )
     save_local(run_dir, "measurements.jsonl", jsonl)
+    if wrong:
+        print(
+            f"STORE REFUSED: the measurement lines carry job id(s) {wrong}, not the app id "
+            f"{app_id}: `settle` could not find the provider record. The bytes are kept in "
+            f"runs/{run_id}/.",
+            file=sys.stderr,
+        )
+        return 6
     if ctsr:
         save_local(run_dir, "container.tsr", ctsr)
     if raw:
