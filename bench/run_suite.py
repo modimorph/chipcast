@@ -169,6 +169,8 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
         try:
             b = builder_for(w)(w)
             med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
+            # untimed, right after the timed loop: the SM clock while the GPU is busy
+            loaded = common.sample_loaded_clock(b, med) if w["kind"] == "gemm" else {}
             kernels = common.profile_kernels(b)  # untimed, after the timed loop
         except common.Skip as e:
             print(
@@ -188,7 +190,7 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
             q25_ms=q25,
             q75_ms=q75,
             kernels=kernels,
-            env=env,
+            env={**env, **loaded},
             start_utc=start,
             anomaly=anomaly,
         )

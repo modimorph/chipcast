@@ -16,6 +16,7 @@ import math
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -267,6 +268,59 @@ def capture_env() -> dict[str, Any]:
         ncu_available=shutil.which("ncu") is not None,
     )
     return env
+
+
+# ------------------------------------------------------------------ SM clock under load (issue #7)
+
+# The clock read at suite start (`capture_env`) sees an idle GPU. A GEMM runs at the loaded clock,
+# which can be above the boost clock a datasheet peak assumes (4090: 2595 MHz measured against the
+# 2520 MHz of the 330.3 TFLOPS fp8 peak). So the bench reads `clocks.sm` and the throttle reasons
+# again while the GPU is busy with a workload and stores them in that workload's `env` block.
+LOAD_TARGET_S = 1.0  # queue about this much GPU work, then read the clock
+LOAD_MAX_CALLS = 2000
+LOAD_MIN_BUSY_S = (
+    0.5  # a workload too short to keep the GPU busy this long gets no sample
+)
+
+
+def sample_loaded_clock(
+    b: Bench, median_ms: float, *, target_s: float = LOAD_TARGET_S
+) -> dict[str, Any]:
+    """Queue `target_s` of this workload on the GPU, read `clocks.sm` and the throttle reasons
+    while the queue runs, then wait for it. Untimed: it runs after the timed loop and never
+    enters a timed number.
+
+    Returns `loaded_sm_clock_mhz`, `loaded_throttle_reasons` and `loaded_busy_ms` (the GPU work
+    queued, an upper bound on how long the GPU stayed busy). Returns {} when the workload is too
+    short to hold the GPU busy for `LOAD_MIN_BUSY_S` even at `LOAD_MAX_CALLS` calls, or when the
+    clock cannot be read. A missing sample is a missing sample: nothing is invented.
+    """
+    call_ms = median_ms * getattr(b, "divisor", 1)
+    if call_ms * LOAD_MAX_CALLS < LOAD_MIN_BUSY_S * 1000.0:
+        return {}
+    n = max(1, min(LOAD_MAX_CALLS, math.ceil(target_s * 1000.0 / call_ms)))
+    try:
+        import torch
+
+        for _ in range(n):
+            b.fn()  # asynchronous: the launches return before the kernels finish
+        sm = int(_num(_smi("clocks.sm")[0], "clocks.sm"))
+        throttle = ""
+        for field in SMI_THROTTLE_NAMES:
+            try:
+                throttle = _smi(field)[0]
+                break
+            except (subprocess.CalledProcessError, IndexError):
+                continue
+        torch.cuda.synchronize()
+    except Exception as e:  # noqa: BLE001 - a failed sample must not stop the suite
+        print(f"LOADCLOCK unavailable: {type(e).__name__}: {e}", file=sys.stderr)
+        return {}
+    return {
+        "loaded_sm_clock_mhz": sm,
+        "loaded_throttle_reasons": throttle,
+        "loaded_busy_ms": round(n * call_ms, 3),
+    }
 
 
 def extra_env_info() -> dict[str, Any]:

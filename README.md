@@ -34,6 +34,8 @@ git clone https://github.com/modimorph/chipcast.git && cd chipcast
 uv sync --frozen
 uv run --frozen chipcast card lint                         # 5 of 5 cards pass
 uv run --frozen chipcast predict --chip rtx4090            # dry run, writes nothing
+uv run --frozen chipcast score                           # the report on screen, writes nothing
+uv run --frozen chipcast spend                           # month spend and room under the caps, read only
 uv run --frozen python bench/run_suite.py --dry-run | wc -l  # 56 workloads, no GPU, no torch
 uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm  # plan only, no Modal call
 make gate                                                  # ruff, pytest, 7 gates; about 3 minutes

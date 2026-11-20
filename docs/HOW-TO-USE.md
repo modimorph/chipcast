@@ -226,6 +226,8 @@ python bench/run_suite.py --suite suites/v0.yaml --chip rtx4090 --card cards/rtx
 ```
 Measurement JSONL goes to stdout and notes to stderr. Per workload: 10 warm-up calls and 50 timed calls (CUDA events, one process run), then one untimed profiler pass for the kernel names and launch shapes. Profiler time never enters a timed number.
 
+GEMM lines also carry the SM clock under load (issue #7, 20 Nov 2026): right after the timed loop the bench queues about one second of the same GEMM, reads `clocks.sm` and the throttle reasons while the queue runs, and stores them in that line's `env` as `loaded_sm_clock_mhz`, `loaded_throttle_reasons` and `loaded_busy_ms`. The clock at suite start (`env.sm_clock_mhz`) is an idle read. A GEMM too short to keep the GPU busy for half a second gets no sample, and a clock that cannot be read prints `LOADCLOCK unavailable` on stderr and leaves the fields out. Lines from before this change do not have the fields. Run status: ran in unit tests with a fake `torch` and a fake `nvidia-smi`; no GPU run has read a real loaded clock yet, so the 4090 fp8 note (337.0 against 330.3 TFLOPS) still rests on the idle read.
+
 Missing arguments: `run_suite.py: error: a real run needs: --chip, --card, --provider, --run-id, --freeze-id, --freeze-sha`. On a machine without torch the run stops with `ModuleNotFoundError: No module named 'torch'` (checked on the Mac). Do not install torch on a laptop for this.
 
 Stderr notes:

@@ -362,6 +362,11 @@ class EnvInfo(_Strict):
     throttle_reasons: str
     clocks_locked: bool
     ncu_available: bool
+    # The SM clock read while the GPU was busy with this workload (issue #7; GEMM lines only).
+    # Absent on lines from before this field and on lines whose workload was too short to read.
+    loaded_sm_clock_mhz: int | None = None
+    loaded_throttle_reasons: str | None = None
+    loaded_busy_ms: float | None = None
 
 
 class Kernel(_Strict):
