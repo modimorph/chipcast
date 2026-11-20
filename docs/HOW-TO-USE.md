@@ -36,7 +36,7 @@ Run every command from the repository root. The `chipcast` command reads `cards/
 | `git` | any recent | everything | `git --version` |
 | `gitleaks` | exactly 8.30.1 | `make gate`, the secret gate, the pre-commit hook | `gitleaks version` |
 | `ots` (opentimestamps-client) | 0.8.0 | the OTS stamp in `freeze` and `store-run`; if it fails, the stamp is skipped and `ots_ok=False` is printed | `ots --version` |
-| `modal` client | 1.6.2 | a real Modal launch and the provider-time read in `settle` | `modal --version` |
+| `modal` client | 1.6.3 for a launch (`uv run --with modal==1.6.3`, `make bench-modal` does it); any recent `modal` CLI for `settle` | a real Modal launch and the provider-time read in `settle` | `modal --version` |
 | `ssh` alias `pc`, WSL Ubuntu-24.04 with a torch 2.14.1 venv | maintainer's setup | `runners/pc4090.sh` | not checkable by others |
 | `gh` | any recent | reading CI runs | `gh --version` |
 
@@ -91,7 +91,7 @@ Expected:
 55 predictions, 1 abstentions (nothing written)
   abstain spec_roofline launch.empty: launch has no FLOPs and no bytes; a roofline does not apply
 ```
-Options: `--suite` (default `v0`), `--predictors` (default `spec_roofline`), `--version` (label for the dry run). Today only `spec_roofline` can predict: `eff_transfer` and `wave_scaling` need a source measurement on another chip and exit 1 with `predict: eff_transfer needs a source measurement on another chip; only spec_roofline can predict the first 4090 loop`. An unknown `--chip` prints a Python traceback ending in `FileNotFoundError ... cards/<chip>.yaml` (see section 14).
+Options: `--suite` (default `v0`), `--predictors` (default `spec_roofline`), `--version` (label for the dry run). `spec_roofline` reads the card only. `wave_scaling` and `eff_transfer` start from a settled 4090 run read from the ledger (`--source-run RUN_ID`, default the newest settled run; its stored file is re-verified against its TSA token) and name that run and the sha256 of its stored file in `inputs.src_card`. For `--chip rtx4090` they exit 1 with `predict: eff_transfer needs a source measurement on another chip; only spec_roofline can predict the first 4090 loop`. `eff_transfer` abstains on a workload that fails a slice precondition; each abstention has its reasons and `freeze` lists it in the stamped manifest. An unknown `--chip` prints a Python traceback ending in `FileNotFoundError ... cards/<chip>.yaml` (see section 14).
 Run status: ran (repo).
 
 ### 2.3 `freeze`
@@ -306,12 +306,13 @@ Run status: ran (repo).
 
 Launch, in order (the gates run before any money moves):
 ```bash
-uv run python runners/modal_app.py --launch --chip h100_sxm --freeze-id <F> --run-id <R> \
+uv run --frozen --with modal==1.6.3 python runners/modal_app.py --launch --chip h100_sxm --freeze-id <F> --run-id <R> \
   --question "<why this chip is needed, at least 20 characters>"
 # add --yes-spend only after you read the estimate
 ```
 - Without `--yes-spend`: prints `checks passed: estimate $1.71 for <R> on h100_sxm; app chipcast-<16 hex>` and `not launched: add --yes-spend ...`, exit 0 (ran in a sandbox).
 - No `--freeze-id`: `REFUSED: a launch needs --freeze-id`, exit 2. No question: `REFUSED by the spend gate: 4090 first: ...`, exit 3. A timeout above 1200 s: `REFUSED: timeout 5000 s is outside (0, 1200] s`, exit 2.
+- Before a real launch run the checklist: `uv run --frozen --with modal==1.6.3 python runners/preflight.py --chip h100_sxm --freeze-id <F> --run-id <R> --question "..." --network --run-gates`. It prints PASS or FAIL per check and spends nothing.
 - With `--yes-spend`: first checks that `modal` imports (if not: `REFUSED: `modal` is not importable here ... nothing was booked`, exit 4, nothing written), then appends the run to `ledger/runs.jsonl` and pushes, builds the image, runs the function and stores the measurement. The image build and the function body have never run against Modal. The in-container TSA stamp over Modal's network is also untested.
 - Afterwards: run `settle` at once, then close the run with the real bill: `uv run python runners/modal_app.py --close-run <R> --billed-usd <amount from the Modal dashboard>`. An open run counts at its estimate against the $5 cap until you close it.
 - Authenticate Modal with `modal token new`. The token goes to `~/.modal.toml`, never into the repository.
