@@ -48,3 +48,30 @@ Changes go through a pull request and the owner's `/approve`. The issues stay op
 - #33: `approval.yml` still lists a skipped run for every plain issue comment; the loaded-clock sampler (P2-4).
 - #13: the guard hook for sessions opened in the parent folder.
 - #16 holds four decisions for the owner (C3 sources, going public, B300, contributors). Feature work #41 to #43 starts after this tag.
+
+## 0.2.0 (2026-11-20)
+
+Owner decisions after `v0.1.0`, in one pull request (issues #16, #17, #7, #33 and #2). The branch is called `v0.1.1-owner-decisions`; the version is `0.2.0` because the bump is computed from the diff (library code and the schema change), not chosen. `release.yml` tags `v0.2.0` when this is merged. This section sits at the end of the file because `CHANGELOG.md` is append-only.
+
+### Added
+- `arch_source` on every hardware card: the source of `arch` (NVIDIA's CUDA GPUs page, compute capability). The B300 card says `sm_103` with its source. `chipcast card lint` (the command) refuses a card without a sourced `arch`. (#16)
+- One fixed sentence about the Modal order residual, printed in every report and in the README. (#17)
+
+### Changed
+- The library call refuses the legacy OpenTimestamps file shape too (before: only the command line did). `allow_unstructured` is kept and does nothing. (#17)
+- `.claude/hooks/guard.py` reads `git push` through git's global options (`-C`, `-c`, `--git-dir`, `--no-pager`) and applies the same strip to the spend-config write check. (#17)
+- Decisions recorded, no code: going public and contributors stay as they are (private, one author) until the go/no-go around 16 Feb 2027; the skipped `approval` runs are accepted (#33); v0.1.0 ships with go-bar item 1 at FAIL and no "superseded run" rule (#2).
+
+### Fixed
+- Three existing test files built or pinned the legacy OpenTimestamps shape; they now build real-shaped proofs and expect the refusal (listed in the pull request body, with the owner's approval).
+
+### Sources
+- None in this pull request. The `adopted` line for `gh:geoffxy/habitat` (score 90, chosen by the author of the pull request) is part of the owner edit below.
+
+### Scores
+- No score changes. No ledger write, no run, no spend.
+
+### Open after this version
+- The owner edit in the pull request body (two parts, the owner only): #7 `v0_1_until` set to `2026-11-20` in the budget config file (the guard hook blocks agents), and the #16 C3 `adopted` line for Habitat (three existing tests pin the sources file). Until it is pushed, `v0_1_until` stays `null` and the sources file stays at 150 lines. The same patch edits the existing tests that pin both values.
+- #2: the +24 h sample of R16 (about 13:10Z on 21 Nov 2026); go-bar item 1 stays at FAIL.
+- #7 and #33: the loaded-clock line and sampler (need the 4090); #13: the guard hook for sessions opened in the parent folder.
