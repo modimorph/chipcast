@@ -17,7 +17,15 @@ permissions:
 
 jobs:
   post-approval-status:
-    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    # A comment starts the job only on a pull request and only when it is, was or is edited from an
+    # `/approve ...` comment: `deleted` carries the old body, `edited` carries the old body in
+    # `changes.body.from`, so a withdrawn approval still re-runs the check and resets the status.
+    # GitHub still lists one skipped run per plain comment: a trigger cannot filter on the body.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/approve') ||
+      startsWith(github.event.changes.body.from, '/approve')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

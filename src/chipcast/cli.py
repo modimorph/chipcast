@@ -1,5 +1,7 @@
 """Command line: `chipcast card lint`, `predict`, `freeze`, `store-run`, `settle`, `report`,
-`score`, `spend`, `ots-upgrade`, `sync-workflow`, `card update`. `chipcast --help` lists them."""
+`score`, `spend`, `verify`, `readme-table`, `ots-upgrade`, `sync-workflow`, `card update`.
+`chipcast --help` lists them. An expected failure (a missing file, an unknown chip, a ledger
+refusal) prints one line `error: <reason>` on stderr and exits 1; only a bug shows a traceback."""
 
 from __future__ import annotations
 
@@ -148,6 +150,9 @@ def cmd_store_run(args: argparse.Namespace) -> int:
     from chipcast.loop import LoopError, store_run
     from chipcast.witness import RealNet
 
+    if not args.file.is_file():  # before the ledger worktree is touched
+        print(f"error: measurement file {args.file} does not exist", file=sys.stderr)
+        return 1
     led = Ledger.open(_repo())
     try:
         t_end, ots_ok = store_run(led, RealNet(), args.chip, args.run_id, args.file)
@@ -283,6 +288,61 @@ def cmd_spend(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    """Run `gates/check_ledger.py` on a checkout of the ledger branch (what ledger.yml runs)."""
+    root = args.root or _repo() / ".ledger"
+    script = _repo() / "gates" / "check_ledger.py"
+    if not script.is_file():
+        print(
+            f"error: {script} not found; run from the repository root", file=sys.stderr
+        )
+        return 1
+    if not (root / "ledger").is_dir():
+        print(
+            f"error: no ledger checkout at {root}; pass --root DIR, or run a ledger command "
+            "once (it creates .ledger)",
+            file=sys.stderr,
+        )
+        return 1
+    import importlib.util
+
+    argv = ["--root", str(root)]
+    if args.prev:
+        argv += ["--prev", args.prev]
+    if args.ots_verify:
+        argv.append("--ots-verify")
+    spec = importlib.util.spec_from_file_location("chipcast_check_ledger", script)
+    assert spec is not None and spec.loader is not None
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return int(gate.main(argv))
+
+
+def cmd_readme_table(args: argparse.Namespace) -> int:
+    """Check, or rewrite, the README results table against the ledger report it names."""
+    from chipcast.readme_table import ReadmeTableError, check_readme, rewrite_readme
+
+    readme = args.readme or _repo() / "README.md"
+    try:
+        if args.write:
+            changed = rewrite_readme(_repo(), readme, ref=args.ledger_ref)
+            print(
+                "README results table rewritten"
+                if changed
+                else "README table is current"
+            )
+            return 0
+        problems = check_readme(_repo(), readme, ref=args.ledger_ref)
+    except ReadmeTableError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for p in problems:
+        print(f"error: {p}", file=sys.stderr)
+    if not problems:
+        print("OK   README results table equals the ledger report")
+    return 1 if problems else 0
+
+
 def cmd_card_update(args: argparse.Namespace) -> int:
     from chipcast.loop import card_update
 
@@ -396,15 +456,84 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--as-of", default=None, help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_spend)
 
+    vf = sub.add_parser(
+        "verify",
+        help="run gates/check_ledger.py on a ledger checkout (default .ledger)",
+    )
+    vf.add_argument("--root", type=Path, default=None)
+    vf.add_argument(
+        "--prev", default=None, help="previous head, a git ref in the checkout"
+    )
+    vf.add_argument(
+        "--ots-verify", action="store_true", help="needs `ots` and the network"
+    )
+    vf.set_defaults(fn=cmd_verify)
+    rt = sub.add_parser(
+        "readme-table",
+        help="check (or --write) the README results table against the ledger report it names",
+    )
+    rt.add_argument(
+        "--write", action="store_true", help="rewrite the table from the report"
+    )
+    rt.add_argument("--readme", type=Path, default=None)
+    rt.add_argument(
+        "--ledger-ref",
+        default=None,
+        help="git ref to read reports from (default: the commit the README names)",
+    )
+    rt.set_defaults(fn=cmd_readme_table)
+
     args = ap.parse_args(argv)
-    if args.cmd == "card" and args.card_cmd == "lint":
-        files = args.files or sorted(args.cards_dir.glob("*.yaml"))
-        return card_lint(files)
-    if args.cmd == "card" and args.card_cmd == "update":
-        return cmd_card_update(args)
-    if getattr(args, "fn", None):
-        return args.fn(args)
-    return 2
+    try:
+        if args.cmd == "card" and args.card_cmd == "lint":
+            files = args.files or sorted(args.cards_dir.glob("*.yaml"))
+            return card_lint(files)
+        if args.cmd == "card" and args.card_cmd == "update":
+            return cmd_card_update(args)
+        if getattr(args, "fn", None):
+            return args.fn(args)
+        return 2
+    except Exception as e:
+        if not isinstance(e, _expected_errors()):
+            raise  # a bug keeps its traceback
+        print(f"error: {_reason(e)}", file=sys.stderr)
+        return 1
+
+
+def _expected_errors() -> tuple[type[BaseException], ...]:
+    from chipcast.freeze import FreezeError
+    from chipcast.ledger import LedgerError
+    from chipcast.loop import LoopError
+    from chipcast.readme_table import ReadmeTableError
+    from chipcast.settle import SettleError
+    from chipcast.witness import WitnessError
+
+    return (
+        OSError,  # a missing or unreadable file
+        ValidationError,
+        yaml.YAMLError,
+        LoopError,
+        LedgerError,
+        FreezeError,
+        SettleError,
+        WitnessError,
+        ReadmeTableError,
+    )
+
+
+def _reason(e: BaseException) -> str:
+    """One line, no traceback. A missing card file names the likely cause."""
+    if isinstance(e, FileNotFoundError):
+        name = Path(str(e.filename or "?"))
+        hint = (
+            " (unknown chip? the cards are in cards/)"
+            if name.parent.name == "cards"
+            else ""
+        )
+        return f"cannot read {name}: no such file{hint}"
+    if isinstance(e, OSError):
+        return f"cannot use {e.filename or '?'}: {e.strerror or e}"
+    return " ".join(str(e).split()) or type(e).__name__
 
 
 if __name__ == "__main__":

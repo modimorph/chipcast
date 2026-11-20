@@ -52,6 +52,7 @@ from chipcast.calibration import (
     run_files,
 )
 from chipcast.ledger import Ledger
+from chipcast.runner_gate import RENTED_PROVIDERS
 from chipcast.schema import (
     CheckResult,
     InstrMatch,
@@ -84,7 +85,9 @@ CHIP_TIER = {
     "b200": "T2",
     "b300": "T2",
 }
-RENTED = {"modal", "runpod"}
+# One list of rented providers for the runner gate, the spend gate and settle (issue #33): a
+# provider that the gates call rented must also be settled as rented.
+RENTED = RENTED_PROVIDERS
 
 
 class SettleError(Exception):

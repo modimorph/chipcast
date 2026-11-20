@@ -87,18 +87,24 @@ Rule: no accuracy number appears here unless the ledger produced it. Upstream pa
 
 **Headline: none.** No target chip (H100, H200, B200, B300) has been measured. No tier T1 or T2 cell exists.
 
-The only settled data is the first RTX 4090 loop: freeze `v0.rtx4090.20261117T214513`, run `rtx4090-20261118a`, 55 predictions, 55 settled, all `ok`. Predictor: `spec_roofline`, a datasheet roofline with no measurement input. The table is copied by hand from `reports/v0.1-rtx4090.md` on the `ledger` branch (commit `cff43cb`). It is **calibration data for tier T0, never a headline**. The 4090 is the machine that produced the measurements, and its order witness is `self`.
+The only settled data is the first RTX 4090 loop: freeze `v0.rtx4090.20261117T214513`, run `rtx4090-20261118a`, 55 predictions, 55 settled, all `ok`. Predictor: `spec_roofline`, a datasheet roofline with no measurement input. The table below is generated from `reports/v0.1-rtx4090.json` on the `ledger` branch (commit `cff43cb`) by `chipcast readme-table --write`. A hand edit fails `chipcast readme-table` and the `check_readme_table` gate. It is **calibration data for tier T0, never a headline**. The 4090 is the machine that produced the measurements, and its order witness is `self`.
 
-| Cell (T0, zero_shot, transferable) | n | families | MdAPE [95% interval] | P90 |
-|---|---|---|---|---|
-| all kinds, `instr_match` same | 44 | 13 | 11.5% [9.0%, 16.3%] | 63.6% |
-| gemm | 41 | 12 | 13.5% [10.6%, 16.5%] | 64.5% |
-| copy | 3 | 1 | INSUFFICIENT (n=3, families=1), do not trust | |
-| all kinds, `instr_match` unknown | 11 | 7 | INSUFFICIENT (n=11, families=7), do not trust | |
+<!-- results-table:start report=v0.1-rtx4090 ledger=cff43cb -->
+
+| tier | predictor | mode | class | kind | instr_match | n | families | MdAPE [95% interval] | P90 |
+|---|---|---|---|---|---|---|---|---|---|
+| T0 | spec_roofline | zero_shot | transferable | all | same | 44 | 13 | 11.5% [9.0%, 16.3%] | 63.6% |
+| T0 | spec_roofline | zero_shot | transferable | copy | same | 3 | 1 | INSUFFICIENT (n=3, families=1), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | gemm | same | 41 | 12 | 13.5% [10.6%, 16.5%] | 64.5% |
+| T0 | spec_roofline | zero_shot | transferable | all | unknown | 11 | 7 | INSUFFICIENT (n=11, families=7), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | attn_decode | unknown | 6 | 2 | INSUFFICIENT (n=6, families=2), do not trust | |
+| T0 | spec_roofline | zero_shot | transferable | gemv | unknown | 5 | 5 | INSUFFICIENT (n=5, families=5), do not trust | |
+
+<!-- results-table:end -->
 
 - **INSUFFICIENT rule:** a cell with n < 30 records or fewer than 5 workload families prints `INSUFFICIENT (n=..., families=...), do not trust`. It never prints a bare percentage. It never enters this README or a go-bar check.
 - The intervals are over workloads on one chip. They are not intervals over chips.
-- The full report has 6 cells. 4 are INSUFFICIENT and 2 are not. The table above shows 4 of the 6. Read the full report on the `ledger` branch: `git show origin/ledger:reports/v0.1-rtx4090.md`.
+- The report has 6 cells. 4 are INSUFFICIENT and 2 are not. The table above shows all 6. The full report, with coverage, rank accuracy and bias, is on the `ledger` branch: `git show origin/ledger:reports/v0.1-rtx4090.md`.
 - `eff_transfer`, the rough-prior predictor, never appears in a tier table. It has made no in-slice prediction yet.
 
 ## Contributing

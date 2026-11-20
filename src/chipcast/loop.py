@@ -234,13 +234,9 @@ def card_update(
     ]
     best = _achieved(rows)
     text = card_path.read_text(encoding="utf-8")
-    header = [
-        ln
-        for ln in text.splitlines()
-        if ln.startswith("#") and "measured" not in ln.lower()
-    ]
     raw = yaml.safe_load(text)
     changed: list[str] = []
+    new_blocks: dict[str, dict[str, Any]] = {}
     for fld, (value, wid) in sorted(best.items()):
         node = raw
         parts = fld.split(".")
@@ -260,7 +256,7 @@ def card_update(
         note += "."
         if notes and fld in notes:
             note += " " + notes[fld]
-        field["measured"] = {
+        new_blocks[fld] = {
             "value": round(value, 1),
             "provenance": "measured",
             "run_id": run_id,
@@ -272,12 +268,67 @@ def card_update(
         changed.append(f"{fld}: spec {spec}, measured {round(value, 1)} ({wid})")
     if not changed:
         return []
-    header.append(
-        "# Spec numbers stay in `value`. Numbers measured on the chip sit in each field's `measured` "
-        "sub-key (`chipcast card update`)."
-    )
-    body = yaml.safe_dump(raw, sort_keys=False, width=120)
-    new = "\n".join(header) + "\n" + body
+    new = _edit_card_text(text, new_blocks)
     Card.model_validate(yaml.safe_load(new))  # never write a card the schema refuses
     card_path.write_text(new, encoding="utf-8")
     return changed
+
+
+MEASURED_HEADER = (
+    "# Spec numbers stay in `value`. Numbers measured on the chip sit in each field's `measured` "
+    "sub-key (`chipcast card update`)."
+)
+
+
+def _measured_lines(path_parts: list[str], block: dict[str, Any]) -> list[str]:
+    """The `measured:` sub-block, wrapped exactly as a whole-file dump at width 120 wraps it.
+
+    The block is dumped under its real parents so the indentation (and so the wrap column) is the
+    one it has in the card file.
+    """
+    nested: Any = {"measured": block}
+    for p in reversed(path_parts):
+        nested = {p: nested}
+    dumped = yaml.safe_dump(nested, sort_keys=False, width=120).splitlines()
+    return dumped[len(path_parts) :]
+
+
+def _edit_card_text(text: str, blocks: dict[str, dict[str, Any]]) -> str:
+    """Insert or replace only the `measured` sub-block of each field in `blocks`, in the text.
+
+    Every other line of the card (spec notes, comments, wrapping) stays byte for byte, so a card
+    update never makes a noisy diff (issue #33). The header comment line is added once.
+    """
+    lines = text.split("\n")
+    root = yaml.compose(text)
+    edits: list[
+        tuple[int, int, list[str]]
+    ] = []  # (first line, end line exclusive, new lines)
+    for fld, block in blocks.items():
+        parts = fld.split(".")
+        node = root
+        for p in parts:
+            node = next(v for k, v in node.value if k.value == p)
+        new = _measured_lines(parts, block)
+        old = next(((k, v) for k, v in node.value if k.value == "measured"), None)
+        if old is not None:
+            first, end = old[0].start_mark.line, old[1].end_mark.line
+            if isinstance(old[1], yaml.ScalarNode):  # `measured: null` is one line
+                end = first + 1
+        else:
+            first = end = node.end_mark.line
+        # a block collection's end mark is the start of the next token: step back over the
+        # blank and comment-only lines that belong to whatever follows
+        while end > first and (
+            not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")
+        ):
+            end -= 1
+        edits.append((first, end, new))
+    for first, end, new in sorted(edits, reverse=True):
+        lines[first:end] = new
+    if MEASURED_HEADER not in lines:
+        at = 0
+        while at < len(lines) and lines[at].startswith("#"):
+            at += 1
+        lines.insert(at, MEASURED_HEADER)
+    return "\n".join(lines)

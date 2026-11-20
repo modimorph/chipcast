@@ -17,6 +17,7 @@ import check_attribution
 import check_diff_budget
 import check_no_secrets
 import check_protected
+import check_readme_table
 import check_sources
 import check_trust_pin
 import replay
@@ -25,6 +26,7 @@ from _common import GateError, ctx_from, make_parser, report
 GATES = [
     ("check_protected", check_protected.check),
     ("check_sources", check_sources.check),
+    ("check_readme_table", check_readme_table.check),
     ("check_no_secrets", check_no_secrets.check),
     ("check_trust_pin", check_trust_pin.check),
     ("check_diff_budget", check_diff_budget.check),

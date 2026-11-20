@@ -3,7 +3,7 @@
 
 `key(url)` is the `id` of a `research/sources.jsonl` row. Ids are stored forever, so these rules are
 frozen: change one and every stored id of that kind drifts. The golden vectors in `--self-test` and
-in `tests/test_dedupe.py` pin them.
+in `tests/test_sources_s14.py` pin them.
 
 Rules, first match wins (the URL is first unwrapped from `web.archive.org/web/<stamp>/<url>`):
 - arXiv   `arxiv:<id>`   abs, pdf, html and a trailing vN all map to one id (old style `cat/NNNNNNN` too);
@@ -16,7 +16,7 @@ Rules, first match wins (the URL is first unwrapped from `web.archive.org/web/<s
 - else    `url:<12 hex>`  sha1 of `https://<lowercase host><path>`: query and fragment removed,
   trailing slash removed, default port removed, scheme forced to https, `www.` kept.
 
-Usage: dedupe.py KEY URL...  |  dedupe.py --self-test [--file research/sources.jsonl]
+Usage: dedupe.py URL...  |  dedupe.py --self-test [--file research/sources.jsonl] [--threshold N]
 `--self-test` also lists `same_idea_pairs` candidates (see `same_idea_pairs()`; informational, nothing
 is ever dropped from the file because of them).
 """
@@ -217,7 +217,9 @@ def self_test(path: Path, threshold: int) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--file", default=None)
     ap.add_argument("--threshold", type=int, default=55)

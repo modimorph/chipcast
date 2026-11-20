@@ -113,6 +113,26 @@ def verify_chain(path: Path) -> int:
     return n
 
 
+def show_at(repo: Path, ref: str, path: str) -> str:
+    """`git show <ref>:<path>` in `repo` (read only). A missing ref or path is a LedgerError.
+
+    This module and `witness.py` are the only ones allowed to run a subprocess (see the
+    test `test_only_witness_py_touches_the_network`), so other code reads git through here.
+    """
+    p = subprocess.run(
+        ["git", "show", f"{ref}:{path}"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if p.returncode != 0:
+        raise LedgerError(
+            f"cannot read {path} at {ref}: {p.stderr.strip() or 'git failed'}"
+        )
+    return p.stdout
+
+
 def is_byte_prefix(old: bytes, new: bytes) -> bool:
     """The append-only rule between an old and a new copy of a file."""
     return new.startswith(old)

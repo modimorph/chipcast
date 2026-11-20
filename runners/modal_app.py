@@ -205,16 +205,19 @@ def launch(args, route, routes, gate) -> int:
     if not args.yes_spend:
         print("not launched: add --yes-spend to start (this spends money)")
         return 0
-    authorize(led, req, route, budget, now, owner_ok=owner_ok)
-    led.commit_and_push(f"runs: {run_id} ({route.chip})")
+    # `modal` must import BEFORE the run is booked: a run booked and then abandoned would stay
+    # open at its estimate and count against the $5 cap until closed by hand (issue #33).
     try:
         import modal
     except ImportError:
         print(
-            "REFUSED: `modal` is not importable here (not a project dependency)",
+            "REFUSED: `modal` is not importable here (not a project dependency); nothing was "
+            "booked. Run with `uv run --with modal==<version> ...`",
             file=sys.stderr,
         )
         return 4
+    authorize(led, req, route, budget, now, owner_ok=owner_ok)
+    led.commit_and_push(f"runs: {run_id} ({route.chip})")
     app, fns = build_app(routes, gate.app_name, timeout_s)
     with modal.enable_output(), app.run():
         res = fns[route.chip].remote(
