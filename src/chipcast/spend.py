@@ -28,7 +28,7 @@ from typing import Any
 
 import yaml
 
-from chipcast.ledger import Ledger
+from chipcast.ledger import Ledger, head_bytes
 from chipcast.runner_gate import OWN_PROVIDERS, ChipRoute
 
 MIN_QUESTION_CHARS = 20
@@ -193,15 +193,52 @@ def require_chip_in_question(req: RunRequest, route: ChipRoute) -> None:
         )
 
 
+# The files a launch trusts. An agent must not be able to widen a cap, lower a price or approve
+# its own run by writing one of them, so a real launch reads them as committed at HEAD
+# (review 20 Nov 2026, P1-2).
+TRUSTED_CONFIG = (OWNER_OK_FILE, "config/budget.yaml", "config/chips.yaml")
+
+
+def _is_git_tree(root: Path) -> bool:
+    return (root / ".git").exists()
+
+
+def uncommitted_config(root: Path) -> list[str]:
+    """The trusted config files whose working-tree copy is not the copy committed at HEAD.
+
+    A file that exists on one side only differs (an ok file that is not committed, or one that
+    was deleted). A root that is not a git work tree reports every file: nothing there is
+    committed.
+    """
+    if not _is_git_tree(root):
+        return list(TRUSTED_CONFIG)
+    out = []
+    for rel in TRUSTED_CONFIG:
+        f = root / rel
+        work = f.read_bytes() if f.is_file() else None
+        if work != head_bytes(root, rel):
+            out.append(rel)
+    return out
+
+
 def owner_approved(root: Path, run_id: str) -> bool:
-    """True when `<root>/config/spend_ok.txt` lists `run_id` (the owner wrote it, not a flag)."""
+    """True when `<root>/config/spend_ok.txt` lists `run_id` (the owner wrote it, not a flag).
+
+    In a git work tree the file counts only when it is committed at HEAD and the working-tree
+    copy is the same bytes: an edit that was never committed does not approve anything. A root
+    with no `.git` (a throwaway test folder) reads the file as it is.
+    """
     path = root / OWNER_OK_FILE
-    if not path.exists():
+    if _is_git_tree(root):
+        head = head_bytes(root, OWNER_OK_FILE)
+        if head is None or not path.is_file() or path.read_bytes() != head:
+            return False
+        text = head.decode("utf-8", "replace")
+    elif path.exists():
+        text = path.read_text(encoding="utf-8")
+    else:
         return False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.split("#", 1)[0].strip() == run_id:
-            return True
-    return False
+    return any(line.split("#", 1)[0].strip() == run_id for line in text.splitlines())
 
 
 @contextmanager

@@ -133,6 +133,16 @@ def show_at(repo: Path, ref: str, path: str) -> str:
     return p.stdout
 
 
+def head_bytes(repo: Path, rel: str) -> bytes | None:
+    """The bytes of `rel` at HEAD of the git work tree `repo`, or None when HEAD has no such file."""
+    p = subprocess.run(
+        ["git", "-C", str(repo), "show", f"HEAD:{rel}"],
+        capture_output=True,
+        check=False,
+    )
+    return p.stdout if p.returncode == 0 else None
+
+
 def is_byte_prefix(old: bytes, new: bytes) -> bool:
     """The append-only rule between an old and a new copy of a file."""
     return new.startswith(old)

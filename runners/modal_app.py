@@ -171,6 +171,7 @@ def launch(args, route, routes, gate) -> int:
         load_budget,
         owner_approved,
         require_chip_in_question,
+        uncommitted_config,
     )
 
     try:
@@ -186,6 +187,12 @@ def launch(args, route, routes, gate) -> int:
     # The 80% alert is lifted only by the owner's file `config/spend_ok.txt` (a line with this run
     # id), never by a flag the caller passes (issue #7, review S9 P2-11).
     owner_ok = owner_approved(ROOT, run_id)
+    if (ROOT / "config" / "spend_ok.txt").exists() and not owner_ok:
+        print(
+            "note: config/spend_ok.txt does not approve this run: it must be committed at HEAD "
+            "unchanged and list the run id",
+            file=sys.stderr,
+        )
     if getattr(args, "owner_ok", False) and not owner_ok:
         print(
             "note: --owner-ok does not lift the 80% stop; the owner lists the run id in "
@@ -216,6 +223,27 @@ def launch(args, route, routes, gate) -> int:
             file=sys.stderr,
         )
         return 4
+    # The caps, prices and approvals must be the committed ones, read from this repo, with the
+    # default chips file (review P1-2): an uncommitted edit of a config file widens nothing.
+    off = uncommitted_config(ROOT)
+    if off:
+        print(
+            "REFUSED: not committed at HEAD unchanged: "
+            + ", ".join(off)
+            + ". A launch reads the committed caps, prices and approvals only.",
+            file=sys.stderr,
+        )
+        return 3
+    cfg = getattr(args, "config", None)
+    if Path(args.repo).resolve() != ROOT.resolve() or (
+        cfg and Path(cfg).resolve() != (ROOT / "config" / "chips.yaml").resolve()
+    ):
+        print(
+            "REFUSED: a launch uses this repo's ledger and config/chips.yaml; "
+            "--repo and --config must be the defaults",
+            file=sys.stderr,
+        )
+        return 3
     authorize(led, req, route, budget, now, owner_ok=owner_ok)
     led.commit_and_push(f"runs: {run_id} ({route.chip})")
     app, fns = build_app(routes, gate.app_name, timeout_s)

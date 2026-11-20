@@ -5,6 +5,13 @@ Blocks: gh pr review, gh pr merge, gh api with /reviews or /merge, push to main,
 and posting a "/approve" comment. Over-blocking (a quoted string that contains a
 blocked phrase) is accepted: false blocks are cheap, a missed block is not.
 
+Also blocks (review 20 Nov 2026, P1-2) any Write/Edit/MultiEdit/NotebookEdit of, and any Bash
+command that writes, the three files the spend gate trusts: config/spend_ok.txt (the owner's
+approvals), config/budget.yaml (the caps) and config/chips.yaml (the prices). A Bash command that
+only reads them (cat, grep, git diff) passes. The launch itself also refuses when they differ
+from HEAD (src/chipcast/spend.py). A shell command that builds the file name at run time, an
+agent that commits as modimorph, and a session started outside this folder are not stopped here.
+
 Build-phase exception (the owner, 17 Nov 2026): a plain push to main is allowed until the
 tag v0.1.0 exists on origin. The hook asks `git ls-remote --tags origin v0.1.0`. Once
 the tag exists, or when origin cannot be reached (fail closed), push to main is blocked
@@ -12,9 +19,20 @@ again. Force pushes, --all and --mirror stay blocked in every phase.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
+
+# Files the spend gate trusts. A path that ends with one of these is protected, wherever the
+# clone or worktree sits.
+SPEND_CONFIG = ("config/spend_ok.txt", "config/budget.yaml", "config/chips.yaml")
+SPEND_NAMES = ("spend_ok.txt", "budget.yaml", "chips.yaml")
+_SPEND_REASON = (
+    "writing config/spend_ok.txt, config/budget.yaml or config/chips.yaml is blocked: "
+    "they set what a launch may spend and only the owner changes them"
+)
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
 def current_branch(cwd):
@@ -44,6 +62,59 @@ def build_phase_open(cwd):
     except (OSError, subprocess.SubprocessError):
         return False
     return out.returncode == 0 and out.stdout.strip() == ""
+
+
+def protected_path(path, cwd):
+    """The protected config file that `path` names (after resolving `..` and symlinks), or None."""
+    if not path:
+        return None
+    full = os.path.realpath(os.path.join(cwd or ".", path))
+    for rel in SPEND_CONFIG:
+        if full == rel or full.endswith("/" + rel):
+            return rel
+    return None
+
+
+_WRITE_VERBS = re.compile(
+    r"\b(cp|mv|rm|ln|install|rsync|truncate|touch|patch|ed|ex|tee|dd|sponge|unlink|chmod|shred)\b"
+    r"|\bsed\b[^;&|]*\s-[a-zA-Z]*i|\bperl\b[^;&|]*\s-[a-zA-Z]*i|\bawk\b[^;&|]*-i\b"
+    r"|\bgit\s+(checkout|restore|apply|stash|reset|merge|rebase|cherry-pick|am|rm|mv)\b"
+)
+_INTERPRETER_WRITE = re.compile(
+    r"\b(python3?|perl|ruby|node|uv)\b.*(write|open\(|-pi|\bcopy|\brename|\breplace)"
+)
+_READ_ONLY_GIT = re.compile(
+    r"^\s*git\s+(commit|add|diff|log|show|status|blame|ls-files|ls-tree|cat-file)\b"
+)
+
+
+def spend_config_writes(cmd):
+    """Reasons for a Bash command that may write one of the protected config files."""
+    found = []
+    whole = re.sub(r"\s+", " ", cmd)
+    if (
+        any(n in whole for n in SPEND_NAMES)
+        and _INTERPRETER_WRITE.search(whole)
+        and not _READ_ONLY_GIT.match(whole)
+    ):
+        found.append(_SPEND_REASON)
+    for seg in re.split(r"[;&|\n]", cmd):
+        s = re.sub(r"\s+", " ", seg)
+        if _READ_ONLY_GIT.match(s) and ">" not in s:
+            continue
+        named = [n for n in SPEND_NAMES if n in s]
+        into_dir = re.search(
+            r"\b(cp|mv|rm|ln|install|rsync|tar|unzip|git\s+(checkout|restore|stash|reset))\b[^;&|]*\bconfig/?(\s|$)",
+            s,
+        )
+        if not named and not into_dir:
+            continue
+        redirect = re.search(
+            r"(?<![0-9&<])>{1,2}\s*\S*(" + "|".join(SPEND_NAMES) + ")", s
+        )
+        if redirect or _WRITE_VERBS.search(s) or into_dir:
+            found.append(_SPEND_REASON)
+    return found
 
 
 def reasons(cmd, cwd):
@@ -78,6 +149,7 @@ def reasons(cmd, cwd):
         r"\bgh\s+(pr|issue)\s+comment\b|\bgh\s+api\b.*comments|\bgh\s+pr\s+review\b", c
     ):
         found.append("posting a /approve comment is blocked: only the owner approves")
+    found += spend_config_writes(cmd)
     return found
 
 
@@ -86,10 +158,22 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         return 0
-    if data.get("tool_name") != "Bash":
+    tool = data.get("tool_name")
+    inp = data.get("tool_input") or {}
+    if tool in WRITE_TOOLS:
+        path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path")
+        hit = protected_path(path, data.get("cwd"))
+        if hit:
+            print(
+                f"BLOCKED by chipcast guard: {hit} is not writable by an agent: it sets "
+                "what a launch may spend; only the owner changes it",
+                file=sys.stderr,
+            )
+            return 2
         return 0
-    cmd = (data.get("tool_input") or {}).get("command", "")
-    r = reasons(cmd, data.get("cwd"))
+    if tool != "Bash":
+        return 0
+    r = reasons(inp.get("command", ""), data.get("cwd"))
     if r:
         print(
             "BLOCKED by chipcast guard: " + "; ".join(sorted(set(r))), file=sys.stderr
