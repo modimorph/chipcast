@@ -214,6 +214,21 @@ def cmd_ots_upgrade(args: argparse.Namespace) -> int:
     return 1 if rep.failed else 0
 
 
+def cmd_sync_workflow(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger, LedgerError
+
+    led = Ledger.open(_repo())
+    try:
+        sha = led.sync_workflow()
+    except LedgerError as e:
+        print(f"sync-workflow: {e}", file=sys.stderr)
+        return 1
+    print(
+        f"ledger_commit={sha}" if sha else "ledger.yml on ledger already matches main"
+    )
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     from chipcast.ledger import Ledger
     from chipcast.report import write_report
@@ -301,6 +316,11 @@ def main(argv: list[str] | None = None) -> int:
         "--no-publish", action="store_true", help="upgrade files, do not commit or push"
     )
     ou.set_defaults(fn=cmd_ots_upgrade)
+    sw = sub.add_parser(
+        "sync-workflow",
+        help="copy main's ledger.yml to the ledger branch (a push trigger reads the branch's copy)",
+    )
+    sw.set_defaults(fn=cmd_sync_workflow)
     rp = sub.add_parser("report", help="score the ledger, write reports/<name>.md")
     rp.add_argument("--name", required=True)
     rp.add_argument("--title", required=True)

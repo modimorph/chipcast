@@ -262,6 +262,32 @@ class Ledger:
             wf.parent.mkdir(parents=True, exist_ok=True)
             wf.write_bytes(wf_src.read_bytes())
 
+    def sync_workflow(self) -> str | None:
+        """Make the `ledger` branch's `ledger.yml` equal to main's, in a commit of that file only.
+
+        A push trigger reads the workflow from the pushed branch, so a change to main's
+        `ledger.yml` (a new step) has no effect on ledger pushes until this copy is updated.
+        `ensure_scan_config` never overwrites an existing copy; this is the explicit update.
+        Returns the pushed commit, or None when the copy already matches (or main has none).
+        Refuses to run when the worktree has other changes, so nothing else is committed.
+        """
+        self.assert_on_ledger()
+        src = self.repo / LEDGER_WORKFLOW
+        if not src.is_file():
+            return None
+        wf = self.path(*LEDGER_WORKFLOW.split("/"))
+        if wf.exists() and wf.read_bytes() == src.read_bytes():
+            return None
+        if self.git("status", "--porcelain"):
+            raise LedgerError(
+                "the ledger worktree has uncommitted changes; commit or reset them first"
+            )
+        wf.parent.mkdir(parents=True, exist_ok=True)
+        wf.write_bytes(src.read_bytes())
+        self.git("add", "--", LEDGER_WORKFLOW)
+        self.git("commit", "-q", "-m", "ledger: sync ledger.yml from main")
+        return self.push()
+
     def reset_worktree(self, paths: list[Path]) -> None:
         """Undo a failed commit: unstage everything and delete the files a step wrote."""
         self.assert_on_ledger()

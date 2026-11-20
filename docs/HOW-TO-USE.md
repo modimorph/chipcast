@@ -54,12 +54,12 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 
 ## 2. The `chipcast` command
 
-`uv run --frozen chipcast --help` lists six commands. `python -m chipcast.cli ...` does the same.
+`uv run --frozen chipcast --help` lists nine commands. `python -m chipcast.cli ...` does the same.
 
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,report} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,report,ots-upgrade,sync-workflow} ...` and one help line per command.
 Run status: ran (repo).
 
 ### 2.1 `card lint`
@@ -284,8 +284,14 @@ ots upgrade /tmp/m.json.ots    # Pending confirmation in Bitcoin blockchain  (no
 ```
 Expected today for the first freeze: `Calendar https://alice.btc.calendar.opentimestamps.org: Timestamped by transaction ...; waiting for 6 confirmations`, then `Failed! Timestamp not complete`, exit 1. That is "pending", not an error. The file sha256 printed by `ots info` equals the manifest hash in the `app_name` of the launch gate.
 
-No chipcast command stores an upgraded proof back on the ledger. `witness.ots_upgrade` exists as a library function and nothing calls it (section 14).
-Run status: ran (repo) on copies in a scratch folder; no `ots upgrade` result that is complete has been seen yet.
+`chipcast ots-upgrade [--freeze-id ID] [--no-publish]` runs `ots upgrade` on every pending `.ots` under `ledger/` (manifests and measurements) and prints how many it upgraded and how many are still pending. A proof that no longer commits to its own file, or does not read as confirmed, is restored and listed as failed. The rest are committed and pushed to `ledger`. `check_ledger` lets a `.ots` file change only to an upgrade of the same proof (same digest, never confirmed back to pending).
+```bash
+uv run --frozen chipcast ots-upgrade
+```
+Expected on 20 Nov 2026 for the first freeze: `ots-upgrade: already confirmed 0, upgraded 2, still pending 0, failed 0` and `ledger_commit=55d5fef...` (the manifest proof and the measurement proof). A second run prints `already confirmed 2, upgraded 0`.
+
+`gates/check_ledger.py --root .ledger` prints one line per manifest: `ots manifest <freeze_id>: confirmed (Bitcoin block 976330)` or `pending`. It reads the file offline. It does not check the Bitcoin attestation against a block header: that is `ots verify`, which needs a local Bitcoin node or the network (`--ots-verify` runs it). No Bitcoin node exists on the Mac, so `ots verify` was not run; `ots info` shows the three `BitcoinBlockHeaderAttestation` entries (blocks 976330, 976331, 976355).
+Run status: `ots-upgrade` ran (repo, real calendars, 20 Nov 2026); `ots verify` not run (no Bitcoin node).
 
 ## 7. Spend and the 4090-first rule
 
@@ -366,7 +372,7 @@ uv run --frozen python gates/check_approval.py --comments-file c.json --sha <40 
 uv run --frozen python gates/acceptance.py --base origin/main            # markdown table of criteria
 uv run --frozen python gates/release_check.py --before <sha>             # noop: version 0.1.0 is not released ...
 ```
-- `check_ledger` checks the ledger branch: hash chains, the prefix property against `--prev <ref>`, every manifest and measurement token, and that each settlement re-derives from the stored files. Failure: `FAIL check_ledger` / `  - chain: settled.jsonl line 1: hash does not match the body (tampered)` / `  - settled.jsonl line 1: abs_pct_error does not re-derive`.
+- `check_ledger` checks the ledger branch: hash chains, the prefix property against `--prev <ref>`, every manifest and measurement token, and that each settlement re-derives from the stored files (the six settle checks are run again from stored files; the ancestry check and every network call are skipped and printed as skipped), plus the OpenTimestamps state of every manifest. Failure: `FAIL check_ledger` / `  - chain: settled.jsonl line 1: hash does not match the body (tampered)` / `  - settled.jsonl line 1: abs_pct_error does not re-derive`.
 - `check_approval` passes only for a comment by `modimorph` whose body is exactly `/approve <40 hex head sha>`. Failures: `no approval for 6be86a6373: 1 earlier /approve comment(s) name another sha`, or `head sha 'abc' is not 40 lowercase hex characters`. With a pull request, use `--repo OWNER/NAME --pr N --sha <sha>` instead of `--comments-file`. The `comments-file` is the GitHub issue-comments JSON list.
 - `acceptance` builds criteria from the diff only: cards, predictors, sources, adapted code, version bump, secrets. Offline, criteria that need a web page show `manual`. `--online` fetches every cited card source and looks for the value and unit (needs `pdftotext` for PDFs). With no diff it prints `Path classes in the diff: none`.
 - `release_check` decides whether `release.yml` creates a tag (section 9).
@@ -381,7 +387,7 @@ All run on GitHub Actions. No workflow holds a Modal or provider secret. The onl
 | `gate` | pull request (any base); push to `main` | `make gate`. On a pull request: strict, `--history`, no relief. On a push to `main`: `--history --build-phase` |
 | `acceptance` | pull request | `gates/acceptance.py --online`; posts or updates one PR comment headed `<!-- chipcast-acceptance diff_sha256=... -->`; fails when a mechanical criterion fails |
 | `approval` | pull request; issue comment | Runs `check_approval.py` from the default branch and posts the commit status `approval` on the PR head: `success`, or `pending` ("waiting for /approve ...") |
-| `ledger` | push to `ledger` | Checks out `ledger` and `main`; runs `main`'s `check_ledger.py` on the ledger checkout |
+| `ledger` | push to `ledger` | Checks out `ledger` and `main`; runs gitleaks 8.30.1 over the whole `ledger` history (main's `.gitleaks.toml`), then `main`'s `check_ledger.py` on the ledger checkout. The trigger reads the workflow of the pushed branch: after a change to `ledger.yml` on `main`, run `chipcast sync-workflow` once to copy it to `ledger` |
 | `release` | push to `main` | `release_check.py`: creates the lightweight tag `v<version>` only when `CHANGELOG.md` has the heading `## <version>` |
 
 See recent runs:
@@ -531,7 +537,7 @@ Found while writing this document. Not fixed: this change touches documentation 
 
 1. `chipcast predict --chip <unknown>` and `chipcast store-run --file <missing>` print a Python traceback instead of a one-line error. Exit code 1.
 2. `modal_app.py --launch --yes-spend` books the run in `runs.jsonl` and pushes it before it imports `modal`. If the import fails, the run stays open at its estimate and counts against the $5 cap until it is closed by hand.
-3. No command stores an upgraded `.ots` proof on the `ledger` branch, and no command checks it. Go-bar item 1 needs this before publication.
+3. (Closed 20 Nov 2026: `chipcast ots-upgrade` stores upgraded proofs and `check_ledger` reads them.) `ots verify` against a Bitcoin block still needs a node or the network and was not run.
 4. There is no `chipcast score`, `chipcast spend` or `chipcast verify` command. Spend is a library plus `modal_app.py`.
 5. `RENTED` in `settle.py` (`modal`, `runpod`) and `RENTED_PROVIDERS` in `runner_gate.py` (seven names) differ.
 6. `dedupe.py` documents `KEY URL...` in its docstring; the real usage is `URL...`.

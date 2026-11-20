@@ -79,15 +79,19 @@ def ots_state_bytes(data: bytes) -> OtsState:
         return OtsState("invalid", detail="truncated proof")
     hexd = digest.hex()
     body = data[pos + 33 :]
+    heights: list[int] = []
     i = body.find(BITCOIN_TAG)
-    if i >= 0:
-        height = None
+    while i >= 0:
         try:
             _length, p = _varuint(body, i + len(BITCOIN_TAG))
-            height, _ = _varuint(body, p)
+            h, _ = _varuint(body, p)
         except ValueError:
             return OtsState("invalid", hexd, detail="truncated Bitcoin attestation")
-        return OtsState("confirmed", hexd, height)
+        heights.append(h)
+        i = body.find(BITCOIN_TAG, i + len(BITCOIN_TAG))
+    if heights:
+        # a proof may hold several attestations (one per calendar); the earliest block counts
+        return OtsState("confirmed", hexd, min(heights))
     if PENDING_TAG in body:
         return OtsState("pending", hexd, detail="calendar attestation only")
     return OtsState("invalid", hexd, detail="no attestation in the proof")
