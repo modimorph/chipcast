@@ -99,14 +99,50 @@ def _rows(path: Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x]
 
 
+def pair_runs_and_spend(
+    runs: list[dict[str, Any]], spent: list[dict[str, Any]]
+) -> tuple[list[tuple[dict[str, Any], dict[str, Any] | None]], list[dict[str, Any]]]:
+    """Pair each `runs.jsonl` entry with a spend row of its own, one to one (review P0-1).
+
+    Entries and spend rows are paired per run id in file order: the first entry with the first
+    spend row, and so on. An entry with no row of its own is open and counts at its estimate,
+    even when another entry with the same id was closed. A spend row with no entry left to
+    close counts at its `usd`. The old rule ("a spend row exists for this id") let a reused
+    run id turn every later launch into a closed run that cost nothing.
+    """
+    rows_by_id: dict[str, list[dict[str, Any]]] = {}
+    for r in spent:
+        rows_by_id.setdefault(r["run_id"], []).append(r)
+    taken: dict[str, int] = {}
+    pairs: list[tuple[dict[str, Any], dict[str, Any] | None]] = []
+    for e in runs:
+        rid = e["run_id"]
+        i = taken.get(rid, 0)
+        rows = rows_by_id.get(rid, [])
+        if i < len(rows):
+            pairs.append((e, rows[i]))
+            taken[rid] = i + 1
+        else:
+            pairs.append((e, None))
+    extra = [r for rid, rows in rows_by_id.items() for r in rows[taken.get(rid, 0) :]]
+    return pairs, extra
+
+
 def committed(led: Ledger) -> list[tuple[dt.datetime, float, str]]:
     """(time, usd, provider) of money spent or reserved. Open runs count at their estimate."""
     runs = _rows(led.path("ledger", "runs.jsonl"))
     spent = _rows(led.path("ledger", "spend.jsonl"))
-    closed = {r["run_id"] for r in spent}
+    pairs, extra = pair_runs_and_spend(runs, spent)
     out: list[tuple[dt.datetime, float, str]] = []
-    provider_of = {r["run_id"]: r["provider"] for r in runs}
-    for r in spent:
+    provider_of: dict[str, str] = {}
+    for e in runs:
+        provider_of.setdefault(e["run_id"], e["provider"])
+    for e, row in pairs:
+        if row is not None:
+            out.append((_t(row["utc"]), float(row["usd"]), e["provider"]))
+        else:
+            out.append((_t(e["start_utc"]), float(e["est_usd"]), e["provider"]))
+    for r in extra:
         out.append(
             (
                 _t(r["utc"]),
@@ -114,10 +150,14 @@ def committed(led: Ledger) -> list[tuple[dt.datetime, float, str]]:
                 provider_of.get(r["run_id"], r.get("provider", "modal")),
             )
         )
-    for r in runs:
-        if r["run_id"] not in closed:
-            out.append((_t(r["start_utc"]), float(r["est_usd"]), r["provider"]))
     return out
+
+
+def booked_run_ids(led: Ledger) -> set[str]:
+    """Every run id that already has a `runs.jsonl` entry or a `spend.jsonl` row."""
+    return {r["run_id"] for r in _rows(led.path("ledger", "runs.jsonl"))} | {
+        r["run_id"] for r in _rows(led.path("ledger", "spend.jsonl"))
+    }
 
 
 def _t(text: str) -> dt.datetime:
@@ -193,6 +233,11 @@ def check(
     """Return the estimate in USD, or raise SpendRefused. Writes nothing."""
     if route.chip != req.chip:
         raise SpendRefused(f"route is for {route.chip}, request for {req.chip}")
+    if req.run_id in booked_run_ids(led):
+        raise SpendRefused(
+            f"run id {req.run_id!r} is already in the ledger; a run id is used once. "
+            "Pick a new --run-id (review P0-1: a reused id hid open runs from the caps)"
+        )
     if route.provider in OWN_PROVIDERS:
         return 0.0  # only the own machine costs nothing; every other provider string is rented
     q = (req.question or "").strip()
@@ -320,13 +365,14 @@ def summarize(
     month = month or f"{now.year:04d}-{now.month:02d}"
     runs = _rows(led.path("ledger", "runs.jsonl"))
     spent = _rows(led.path("ledger", "spend.jsonl"))
-    billed = {r["run_id"]: r for r in spent}
+    pairs, extra = pair_runs_and_spend(runs, spent)
     entries: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for r in runs:
+    provider_of: dict[str, str] = {}
+    for r, b in pairs:
         rid = r["run_id"]
         seen.add(rid)
-        b = billed.get(rid)
+        provider_of.setdefault(rid, r["provider"])
         when = b["utc"] if b else r["start_utc"]
         entries.append(
             {
@@ -343,25 +389,26 @@ def summarize(
                 "month": _month_of(when),
             }
         )
-    for (
-        r
-    ) in spent:  # a spend row with no run entry still counts (as `committed` counts it)
-        if r["run_id"] not in seen:
-            entries.append(
-                {
-                    "run_id": r["run_id"],
-                    "chip": "?",
-                    "provider": r.get("provider", "modal"),
-                    "question": "(no runs.jsonl entry)",
-                    "start_utc": r["utc"],
-                    "est_usd": 0.0,
-                    "status": "billed",
-                    "billed_usd": float(r["usd"]),
-                    "counted_usd": float(r["usd"]),
-                    "counted_utc": r["utc"],
-                    "month": _month_of(r["utc"]),
-                }
-            )
+    for r in (
+        extra
+    ):  # a spend row with no run entry left still counts (as `committed` counts it)
+        entries.append(
+            {
+                "run_id": r["run_id"],
+                "chip": "?",
+                "provider": provider_of.get(r["run_id"], r.get("provider", "modal")),
+                "question": "(no runs.jsonl entry)"
+                if r["run_id"] not in seen
+                else "(extra spend row for a closed run)",
+                "start_utc": r["utc"],
+                "est_usd": 0.0,
+                "status": "billed",
+                "billed_usd": float(r["usd"]),
+                "counted_usd": float(r["usd"]),
+                "counted_utc": r["utc"],
+                "month": _month_of(r["utc"]),
+            }
+        )
     in_month = [e for e in entries if e["month"] == month]
     month_usd = sum(e["counted_usd"] for e in in_month)
     day_usd = sum(
