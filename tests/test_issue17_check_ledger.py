@@ -46,20 +46,26 @@ def s(x: float) -> dt.timedelta:
 # ------------------------------------------------------------ proof bytes
 
 
+def _varuint(v: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = v & 0x7F
+        v >>= 7
+        out.append(b | (0x80 if v else 0))
+        if not v:
+            return bytes(out)
+
+
 def proof(digest: bytes, *, confirmed: bool = False, height: int = 912345) -> bytes:
-    """A structurally valid `.ots` file: header, digest op, then one attestation."""
+    """A real-shaped `.ots` file, as `ots` writes it: header, sha256 step, then one attestation
+    with a length-prefixed payload (a calendar URI, or the Bitcoin block height)."""
     head = MAGIC + b"\x01" + b"\x08" + digest
     if confirmed:
-        h = bytearray()
-        v = height
-        while True:
-            b = v & 0x7F
-            v >>= 7
-            h.append(b | (0x80 if v else 0))
-            if not v:
-                break
-        return head + BITCOIN_TAG + bytes([len(h)]) + bytes(h)
-    return head + PENDING_TAG + b"\x1f\x1e" + b"https://example.invalid"
+        payload = _varuint(height)
+        return head + b"\x08" + b"\x00" + BITCOIN_TAG + bytes([len(payload)]) + payload
+    uri = b"https://example.invalid"
+    inner = bytes([len(uri)]) + uri
+    return head + b"\x08" + b"\x00" + PENDING_TAG + bytes([len(inner)]) + inner
 
 
 def manifest_digest(w: World, fid: str) -> bytes:
@@ -225,7 +231,11 @@ def test_confirmed_proof_passes_and_a_proof_for_another_file_fails():
     )
     notes: list[str] = []
     assert problems(w, now=T0 + s(9 * 86400), notes=notes) == []
-    assert any("confirmed (Bitcoin block 912345)" in n for n in notes)
+    assert any(
+        "attested (not verified against a block): claims Bitcoin block 912345" in n
+        for n in notes
+    )
+    assert not any("confirmed (Bitcoin block" in n for n in notes)
     put_proof(w, fr.freeze_id, proof(b"\x22" * 32, confirmed=True), commit=False)
     assert any(
         "commits to a different file" in p for p in problems(w, now=T0 + s(86400))

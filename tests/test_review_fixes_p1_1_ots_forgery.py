@@ -15,7 +15,6 @@ from test_issue17_check_ledger import (
     put_proof,
     s,
 )
-from test_issue17_check_ledger import proof as legacy_proof
 from test_issue17_settle_guards import T0
 
 from chipcast.ots import (
@@ -117,9 +116,11 @@ def ots_replacement_problems(old, new, **kw):
 
 def test_a_garbage_proof_of_the_same_digest_cannot_replace_a_real_pending_one():
     garbage = PENDING[: len(MAGIC) + 34] + PENDING_TAG  # header + digest + a bare tag
-    got = ots_replacement_problems(PENDING, garbage)
-    assert got and "not one" in got[0], got
-    assert ots_replacement_problems(PENDING, garbage, strict=True)
+    # v0.1.1: the legacy byte-scan reading is gone, so the garbage file is refused as not valid
+    # (before: "the new file is not a real tree"); both calls give exactly the same refusal
+    refused = [f"{REL}: an existing ledger file changed (the new proof is not valid)"]
+    assert ots_replacement_problems(PENDING, garbage) == refused
+    assert ots_replacement_problems(PENDING, garbage, strict=True) == refused
 
 
 def test_the_real_upgrade_is_still_accepted():
@@ -239,11 +240,25 @@ def test_a_forged_proof_does_not_satisfy_a_headline_manifest_in_the_gate():
     assert any("proof is not valid" in p for p in got), got
 
 
+def legacy_proof(
+    digest: bytes, *, confirmed: bool = False, height: int = 912345
+) -> bytes:
+    """The legacy shape the test helper used to build: header, digest, then an attestation tag
+    with no structure bytes. No `ots` client writes it."""
+    head = MAGIC + b"\x01\x08" + digest
+    if confirmed:
+        h = varuint(height)
+        return head + BITCOIN_TAG + bytes([len(h)]) + h
+    return head + PENDING_TAG + b"\x1f\x1e" + b"https://example.invalid"
+
+
 def test_the_command_line_refuses_an_unstructured_proof_file():
     w, fr = headline_world()
     d = manifest_digest(w, fr.freeze_id)
     put_proof(w, fr.freeze_id, legacy_proof(d, confirmed=True), commit=False)
-    assert problems(w, now=T0 + s(86400)) == []  # a Python caller: the old reading
+    # v0.1.1: a Python caller refuses it too (before: `problems(...) == []`, the old reading)
+    got = problems(w, now=T0 + s(86400))
+    assert any("proof is not valid" in p for p in got), got
     got = problems(w, now=T0 + s(86400), strict_ots=True)
     assert any("proof is not valid" in p for p in got), got
 

@@ -51,14 +51,9 @@ class OtsState:
 
     def describe(self) -> str:
         if self.status == "confirmed":
-            if self.structured:
-                return (
-                    "attested (not verified against a block): claims Bitcoin block "
-                    f"{self.block_height}"
-                )
             return (
-                f"confirmed (Bitcoin block {self.block_height}) [unstructured file, not "
-                "read as a timestamp tree, not verified against a block]"
+                "attested (not verified against a block): claims Bitcoin block "
+                f"{self.block_height}"
             )
         return f"{self.status}" + (f": {self.detail}" if self.detail else "")
 
@@ -87,7 +82,6 @@ OP_APPEND, OP_PREPEND, OP_REVERSE, OP_HEXLIFY = 0xF0, 0xF1, 0xF2, 0xF3
 OP_SHA1, OP_RIPEMD160, OP_KECCAK256 = 0x02, 0x03, 0x67
 _UNARY = {OP_SHA1, OP_RIPEMD160, OP_SHA256, OP_KECCAK256, OP_REVERSE, OP_HEXLIFY}
 _BINARY = {OP_APPEND, OP_PREPEND}
-STRUCTURE_BYTES = frozenset({ATT, MORE} | _UNARY | _BINARY)
 MAX_ARG = 4096
 MAX_PAYLOAD = 8192
 MAX_URI = 1000
@@ -292,23 +286,26 @@ def extension_problems(old: OtsTree, new: OtsTree) -> list[str]:
     return out
 
 
-def ots_state(path: Path, *, allow_unstructured: bool = True) -> OtsState:
-    """State of one `.ots` file, read offline."""
+def ots_state(path: Path, *, allow_unstructured: bool = False) -> OtsState:
+    """State of one `.ots` file, read offline. See `ots_state_bytes` for `allow_unstructured`."""
     try:
         return ots_state_bytes(path.read_bytes(), allow_unstructured=allow_unstructured)
     except OSError as e:
         return OtsState("invalid", detail=f"cannot read: {e}")
 
 
-def ots_state_bytes(data: bytes, *, allow_unstructured: bool = True) -> OtsState:
+def ots_state_bytes(data: bytes, *, allow_unstructured: bool = False) -> OtsState:
     """State of the bytes of a `.ots` file, read offline.
 
-    The file is parsed as a timestamp tree. A file that starts like a real proof (its first
-    byte after the digest is a tag the format knows) and does not parse is invalid. One more
-    shape is read by the older byte scan: header, digest, then an attestation tag with no
-    structure bytes. No `ots` client writes that shape; the test helpers do. The command line
-    gate refuses it (`allow_unstructured=False`); a Python caller keeps the old behaviour.
+    The file must parse as a timestamp tree. A file that does not parse is invalid, whatever its
+    first bytes after the digest are. Until v0.1.1 one more shape was read by an older byte scan
+    (header, digest, then an attestation tag with no structure bytes). No `ots` client writes
+    that shape, so the scan is gone (issue #17, owner decision of 20 Nov 2026).
+
+    `allow_unstructured` is kept only so that older callers (`gates/check_ledger.py`, which is a
+    protected path) still run. It does nothing: the legacy shape is refused for every value.
     """
+    del allow_unstructured
     if not data.startswith(MAGIC):
         return OtsState("invalid", detail="not an OpenTimestamps proof (bad header)")
     try:
@@ -325,26 +322,9 @@ def ots_state_bytes(data: bytes, *, allow_unstructured: bool = True) -> OtsState
     except (ValueError, IndexError):
         return OtsState("invalid", detail="truncated proof")
     hexd = digest.hex()
-    body = data[pos + 33 :]
-    if not body:
+    if not data[pos + 33 :]:
         return OtsState("invalid", hexd, detail="no attestation in the proof")
-    if body[0] in STRUCTURE_BYTES or not allow_unstructured:
-        return OtsState("invalid", hexd, detail=f"proof does not parse: {err}")
-    heights: list[int] = []
-    i = body.find(BITCOIN_TAG)
-    while i >= 0:
-        try:
-            _length, p = _varuint(body, i + len(BITCOIN_TAG))
-            h, _ = _varuint(body, p)
-        except ValueError:
-            return OtsState("invalid", hexd, detail="truncated Bitcoin attestation")
-        heights.append(h)
-        i = body.find(BITCOIN_TAG, i + len(BITCOIN_TAG))
-    if heights:
-        return OtsState("confirmed", hexd, min(heights))
-    if PENDING_TAG in body:
-        return OtsState("pending", hexd, detail="calendar attestation only")
-    return OtsState("invalid", hexd, detail="no attestation in the proof")
+    return OtsState("invalid", hexd, detail=f"proof does not parse: {err}")
 
 
 def proof_matches(ots_path: Path, target: Path) -> bool:

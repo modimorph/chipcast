@@ -16,13 +16,24 @@ def varuint(v: int) -> bytes:
 
 
 def attestation(height: int) -> bytes:
+    """One Bitcoin attestation as `ots` writes it: 0x00, the tag, a length-prefixed payload."""
     h = varuint(height)
-    return BITCOIN_TAG + bytes([len(h)]) + h
+    return b"\x00" + BITCOIN_TAG + bytes([len(h)]) + h
 
 
 def test_earliest_block_height_wins():
+    # a real-shaped tree: two branches from the digest (a sha256 step, and an append step then a
+    # sha256 step), each ending in a Bitcoin attestation on a 32-byte hash
     data = (
-        MAGIC + b"\x01\x08" + b"\x07" * 32 + attestation(976355) + attestation(976331)
+        MAGIC
+        + b"\x01\x08"
+        + b"\x07" * 32
+        + b"\xff"
+        + b"\x08"
+        + attestation(976355)
+        + b"\xf0\x01n"
+        + b"\x08"
+        + attestation(976331)
     )
     st = ots_state_bytes(data)
     assert (st.status, st.block_height) == ("confirmed", 976331)
