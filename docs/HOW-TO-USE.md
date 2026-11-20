@@ -343,13 +343,13 @@ ots upgrade /tmp/m.json.ots    # Pending confirmation in Bitcoin blockchain  (no
 ```
 Expected today for the first freeze: `Calendar https://alice.btc.calendar.opentimestamps.org: Timestamped by transaction ...; waiting for 6 confirmations`, then `Failed! Timestamp not complete`, exit 1. That is "pending", not an error. The file sha256 printed by `ots info` equals the manifest hash in the `app_name` of the launch gate.
 
-`chipcast ots-upgrade [--freeze-id ID] [--no-publish]` runs `ots upgrade` on every pending `.ots` under `ledger/` (manifests and measurements) and prints how many it upgraded and how many are still pending. A proof that no longer commits to its own file, or does not read as confirmed, is restored and listed as failed. The rest are committed and pushed to `ledger`. `check_ledger` lets a `.ots` file change only to an upgrade of the same proof (same digest, never confirmed back to pending).
+`chipcast ots-upgrade [--freeze-id ID] [--no-publish]` runs `ots upgrade` on every pending `.ots` under `ledger/` (manifests and measurements) and prints how many it upgraded and how many are still pending. A proof that no longer commits to its own file, or does not read as confirmed, is restored and listed as failed. The rest are committed and pushed to `ledger`. `check_ledger` lets a `.ots` file change only to a strict extension of the same proof (same digest; every branch of the old proof stays; the new file adds something; never confirmed back to pending).
 ```bash
 uv run --frozen chipcast ots-upgrade
 ```
 Expected on 20 Nov 2026 for the first freeze: `ots-upgrade: already confirmed 0, upgraded 2, still pending 0, failed 0` and `ledger_commit=55d5fef...` (the manifest proof and the measurement proof). A second run prints `already confirmed 2, upgraded 0`.
 
-`gates/check_ledger.py --root .ledger` prints one line per manifest: `ots manifest <freeze_id>: confirmed (Bitcoin block 976330)` or `pending`. It reads the file offline. It does not check the Bitcoin attestation against a block header: that is `ots verify`, which needs a local Bitcoin node or the network (`--ots-verify` runs it). No Bitcoin node exists on the Mac, so `ots verify` was not run; `ots info` shows the three `BitcoinBlockHeaderAttestation` entries (blocks 976330, 976331, 976355).
+`gates/check_ledger.py --root .ledger` prints one line per manifest: `ots manifest <freeze_id>: attested (not verified against a block): claims Bitcoin block 976330` or `pending`. It parses the proof as a timestamp tree offline (no trailing bytes; a Bitcoin attestation must sit on a 32-byte hash, not on the bare digest). It never says "confirmed", because it does not check the Bitcoin attestation against a block header: that is `ots verify`, which needs a local Bitcoin node or the network (`--ots-verify` runs it). No Bitcoin node exists on the Mac, so `ots verify` was not run; `ots info` shows the three `BitcoinBlockHeaderAttestation` entries (blocks 976330, 976331, 976355).
 Run status: `ots-upgrade` ran (repo, real calendars, 20 Nov 2026); `ots verify` not run (no Bitcoin node).
 
 ## 7. Spend and the 4090-first rule

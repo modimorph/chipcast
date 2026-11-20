@@ -23,11 +23,12 @@
    must give the same ok as the stored settlement. Skipped, and printed as skipped: anything that
    needs the network (fetching a missing provider record, `ots verify` unless `--ots-verify`) and
    `bookkeeping_ancestry` (it compares with `origin/ledger`, which a checkout does not have).
-7. OpenTimestamps: the state of every manifest proof is printed (pending or confirmed, from the
-   file itself, offline). A proof that does not commit to its manifest fails. A manifest behind a
+7. OpenTimestamps: the state of every manifest proof is printed (pending, or attested "not
+   verified against a block", from the file itself, offline; only `ots verify` confirms). A proof that does not commit to its manifest fails. A manifest behind a
    valid settlement on a rented chip (a headline record) needs a proof; one still pending after
    `--ots-grace-days` (default 3) fails. `ots-upgrade` may replace a `.ots` file only by an
-   upgrade of the same proof (same digest, never confirmed -> pending).
+   upgrade of the same proof (same digest, never confirmed -> pending). A real proof is parsed as
+   a timestamp tree (no trailing bytes) and may be replaced only by a strict extension of itself.
 
 An empty ledger (only `ledger/.keep`) passes: nothing to verify yet.
 """
@@ -44,7 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from chipcast.ledger import LedgerError, verify_chain
-from chipcast.ots import ots_state, ots_state_bytes
+from chipcast.ots import extension_problems, ots_state, ots_state_bytes
 from chipcast.schema import (
     GENESIS_SHA256,
     Manifest,
@@ -84,7 +85,7 @@ def chain_problems(root: Path) -> list[str]:
     return out
 
 
-def prefix_problems(root: Path, prev: str) -> list[str]:
+def prefix_problems(root: Path, prev: str, *, strict_ots: bool = False) -> list[str]:
     def git(*a: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *a], cwd=root, capture_output=True, check=False)
 
@@ -107,22 +108,41 @@ def prefix_problems(root: Path, prev: str) -> list[str]:
             if not new.startswith(old):
                 out.append(f"{rel}: old bytes are not a prefix of the new file")
         elif rel.endswith(".ots") and new != old:
-            out += ots_replacement_problems(rel, old, new)
+            out += ots_replacement_problems(rel, old, new, strict=strict_ots)
         elif new != old:
             out.append(f"{rel}: an existing ledger file changed")
     return out
 
 
-def ots_replacement_problems(rel: str, old: bytes, new: bytes) -> list[str]:
+def ots_replacement_problems(
+    rel: str, old: bytes, new: bytes, *, strict: bool = False
+) -> list[str]:
     """`chipcast ots-upgrade` rewrites a `.ots` file. That is the one allowed change: the new file
-    must be a proof of the same digest and must not go from confirmed back to pending."""
-    a, b = ots_state_bytes(old), ots_state_bytes(new)
+    must be a proof of the same digest and must not go from confirmed back to pending.
+
+    When the old file is a real timestamp tree (parsed strictly), the new file must be a real
+    tree too and a strict extension of it: every branch of the old proof stays, the new proof
+    adds something, and nothing is appended outside the tree (review P1-1: appended bytes used to
+    read as a confirmed proof, and a garbage proof of the same digest used to replace a real one).
+    """
+    a = ots_state_bytes(old, allow_unstructured=not strict)
+    b = ots_state_bytes(new, allow_unstructured=not strict)
     if b.status == "invalid" or a.status == "invalid":
         return [f"{rel}: an existing ledger file changed (the new proof is not valid)"]
     if a.digest != b.digest:
         return [f"{rel}: the proof now commits to a different digest"]
     if a.status == "confirmed":
         return [f"{rel}: a confirmed proof must not change"]
+    if a.tree is not None:
+        if b.tree is None:
+            return [
+                f"{rel}: the old proof is a real timestamp tree and the new file is not one"
+            ]
+        why = extension_problems(a.tree, b.tree)
+        if why:
+            return [
+                f"{rel}: the new proof is not a strict extension of the old one: {why[0]}"
+            ]
     return []
 
 
@@ -479,6 +499,7 @@ def ots_problems(
     now: dt.datetime | None = None,
     grace_s: float = OTS_GRACE_S,
     run_verify: bool = False,
+    strict_ots: bool = False,
 ) -> list[str]:
     """State of every manifest's OpenTimestamps proof; see the module docstring (7)."""
     out: list[str] = []
@@ -501,7 +522,7 @@ def ots_problems(
                     f"{tag}: has no OpenTimestamps proof (go-bar item 1 needs one)"
                 )
             continue
-        st = ots_state(proof)
+        st = ots_state(proof, allow_unstructured=not strict_ots)
         notes.append(f"ots {tag}: {st.describe()}")
         if st.status == "invalid":
             out.append(f"{tag}: the OpenTimestamps proof is not valid: {st.detail}")
@@ -516,6 +537,11 @@ def ots_problems(
                     f"{tag}: proof still pending {age / 86400:.1f} days after the stamp "
                     f"(grace {grace_s / 86400:g} days); run `chipcast ots-upgrade`"
                 )
+        if is_head and st.status == "confirmed" and not run_verify:
+            notes.append(
+                f"ots {tag}: the Bitcoin block is claimed by the file, not checked; go-bar "
+                "item 1 holds only after `ots verify` (check_ledger --ots-verify)"
+            )
         if run_verify and st.status == "confirmed":
             p = subprocess.run(
                 ["ots", "verify", str(proof)],
@@ -540,9 +566,12 @@ def check_ledger(
     abstention_grace_s: float = ABSTENTION_GRACE_S,
     ots_grace_s: float = OTS_GRACE_S,
     ots_verify: bool = False,
+    strict_ots: bool = False,
 ) -> list[str]:
     """All problems found in the ledger checkout at `root` (empty list: pass).
 
+    `strict_ots` refuses a proof file that is not a real timestamp tree (the command line always
+    sets it); a Python caller keeps the older byte-scan reading for the test helpers' files.
     `trust` exists for tests (a throwaway TSA root). The command line never passes it.
     `now` switches on the checks that depend on the real clock or on real OpenTimestamps
     proofs: the abstention grace period and every OTS problem (the notes with the OTS state are
@@ -557,7 +586,7 @@ def check_ledger(
     L = Ledger_(root, trust)
     out = chain_problems(root)
     if prev:
-        out += prefix_problems(root, prev)
+        out += prefix_problems(root, prev, strict_ots=strict_ots)
     mp, manifests = manifest_problems(L)
     ep, mtimes = measurement_problems(L)
     out += mp + ep
@@ -566,7 +595,13 @@ def check_ledger(
     notes = notes if notes is not None else []
     out += recheck_problems(L, notes)
     ots_out = ots_problems(
-        L, manifests, notes, now=now, grace_s=ots_grace_s, run_verify=ots_verify
+        L,
+        manifests,
+        notes,
+        now=now,
+        grace_s=ots_grace_s,
+        run_verify=ots_verify,
+        strict_ots=strict_ots,
     )
     return out + (ots_out if now is not None else [])
 
@@ -594,6 +629,7 @@ def main(argv=None) -> int:
         abstention_grace_s=a.grace_hours * 3600,
         ots_grace_s=a.ots_grace_days * 86400,
         ots_verify=a.ots_verify,
+        strict_ots=True,
     )
     for n in notes:
         print(f"  note: {n}")
