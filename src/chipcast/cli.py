@@ -160,14 +160,14 @@ def cmd_store_run(args: argparse.Namespace) -> int:
 
 
 def cmd_settle(args: argparse.Namespace) -> int:
-    from chipcast.ledger import Ledger
+    from chipcast.ledger import Ledger, LedgerError
     from chipcast.settle import SettleError, settle_run, unsettled
     from chipcast.witness import RealNet
 
     led = Ledger.open(_repo())
     try:
         out = settle_run(led, args.freeze_id, args.run_id, net=RealNet())
-    except SettleError as e:
+    except (SettleError, LedgerError) as e:
         print(f"settle: {e}", file=sys.stderr)
         return 1
     ok = [s for s in out if s.ok]
@@ -184,6 +184,34 @@ def cmd_settle(args: argparse.Namespace) -> int:
         print(f"failed checks: {bad}")
     print(f"unsettled predictions: {len(unsettled(led, args.freeze_id))}")
     return 0
+
+
+def cmd_ots_upgrade(args: argparse.Namespace) -> int:
+    from chipcast.ledger import Ledger, LedgerError
+    from chipcast.ots import upgrade_pending
+    from chipcast.witness import RealNet
+
+    led = Ledger.open(_repo())
+    try:
+        rep = upgrade_pending(
+            led, RealNet(), args.freeze_id, publish=not args.no_publish
+        )
+    except LedgerError as e:
+        print(f"ots-upgrade: {e}", file=sys.stderr)
+        return 1
+    print(
+        f"ots-upgrade: already confirmed {len(rep.confirmed_before)}, upgraded "
+        f"{len(rep.upgraded)}, still pending {len(rep.still_pending)}, failed {len(rep.failed)}"
+    )
+    for rel in rep.still_pending:
+        print(f"  pending: {rel}")
+    for line in rep.failed:
+        print(f"  failed: {line}", file=sys.stderr)
+    if rep.commit:
+        print(f"ledger_commit={rep.commit}")
+    elif rep.upgraded:
+        print("upgraded locally; not committed (--no-publish)")
+    return 1 if rep.failed else 0
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -264,6 +292,15 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--freeze-id", required=True)
     st.add_argument("--run-id", required=True)
     st.set_defaults(fn=cmd_settle)
+    ou = sub.add_parser(
+        "ots-upgrade",
+        help="upgrade pending OpenTimestamps proofs and store them on ledger",
+    )
+    ou.add_argument("--freeze-id", default=None, help="only this manifest's proof")
+    ou.add_argument(
+        "--no-publish", action="store_true", help="upgrade files, do not commit or push"
+    )
+    ou.set_defaults(fn=cmd_ots_upgrade)
     rp = sub.add_parser("report", help="score the ledger, write reports/<name>.md")
     rp.add_argument("--name", required=True)
     rp.add_argument("--title", required=True)

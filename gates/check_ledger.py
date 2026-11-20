@@ -16,7 +16,18 @@
    all checks ok. A settlement that cannot be re-derived fails.
 5. For a freeze that has a settlement, every abstention its manifest lists is in
    `abstentions.jsonl` (an abstention cannot be hidden from the report count), and no row names an
-   abstention the manifest does not list.
+   abstention the manifest does not list. A freeze with NO settlement whose listed abstention rows
+   are still missing after a grace period (`--grace-hours`, default 24) fails too.
+6. Re-run (issue #17): the settle checks run again from stored files only (`settle.evaluate`:
+   hashes, TSA tokens, the order rule from the stored provider record, calibration, run file) and
+   must give the same ok as the stored settlement. Skipped, and printed as skipped: anything that
+   needs the network (fetching a missing provider record, `ots verify` unless `--ots-verify`) and
+   `bookkeeping_ancestry` (it compares with `origin/ledger`, which a checkout does not have).
+7. OpenTimestamps: the state of every manifest proof is printed (pending or confirmed, from the
+   file itself, offline). A proof that does not commit to its manifest fails. A manifest behind a
+   valid settlement on a rented chip (a headline record) needs a proof; one still pending after
+   `--ots-grace-days` (default 3) fails. `ots-upgrade` may replace a `.ots` file only by an
+   upgrade of the same proof (same digest, never confirmed -> pending).
 
 An empty ledger (only `ledger/.keep`) passes: nothing to verify yet.
 """
@@ -33,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from chipcast.ledger import LedgerError, verify_chain
+from chipcast.ots import ots_state, ots_state_bytes
 from chipcast.schema import (
     GENESIS_SHA256,
     Manifest,
@@ -40,6 +52,7 @@ from chipcast.schema import (
     Settlement,
     sha256_hex,
 )
+from chipcast.settle import SettleError, evaluate, gather_facts
 from chipcast.witness import (
     SIGSTORE_TRUST,
     TSA_CHAIN_DIR,
@@ -93,9 +106,24 @@ def prefix_problems(root: Path, prev: str) -> list[str]:
         if rel.rsplit("/", 1)[-1] in CHAINED and rel.count("/") == 1:
             if not new.startswith(old):
                 out.append(f"{rel}: old bytes are not a prefix of the new file")
+        elif rel.endswith(".ots") and new != old:
+            out += ots_replacement_problems(rel, old, new)
         elif new != old:
             out.append(f"{rel}: an existing ledger file changed")
     return out
+
+
+def ots_replacement_problems(rel: str, old: bytes, new: bytes) -> list[str]:
+    """`chipcast ots-upgrade` rewrites a `.ots` file. That is the one allowed change: the new file
+    must be a proof of the same digest and must not go from confirmed back to pending."""
+    a, b = ots_state_bytes(old), ots_state_bytes(new)
+    if b.status == "invalid" or a.status == "invalid":
+        return [f"{rel}: an existing ledger file changed (the new proof is not valid)"]
+    if a.digest != b.digest:
+        return [f"{rel}: the proof now commits to a different digest"]
+    if a.status == "confirmed":
+        return [f"{rel}: a confirmed proof must not change"]
+    return []
 
 
 class Ledger_:
@@ -233,10 +261,12 @@ def settlement_problems(L: Ledger_, manifests, mtimes) -> list[str]:
         if not mt.is_file():
             out.append(f"{tag}: measurement file {s.measurement.run_id} is missing")
             continue
+        # the LAST line of a workload is the one `settle` reads (a repeated line also fails
+        # workload_env, so the value only has to agree with settle's)
         meas = next(
             (
                 json.loads(x)
-                for x in mt.read_text(encoding="utf-8").split("\n")
+                for x in reversed(mt.read_text(encoding="utf-8").split("\n"))
                 if x and json.loads(x).get("workload_id") == s.measurement.workload_id
             ),
             None,
@@ -309,7 +339,17 @@ def settlement_problems(L: Ledger_, manifests, mtimes) -> list[str]:
     return out
 
 
-def abstention_problems(root: Path, manifests) -> list[str]:
+ABSTENTION_GRACE_S = 24 * 3600
+OTS_GRACE_S = 3 * 24 * 3600
+
+
+def abstention_problems(
+    root: Path,
+    manifests,
+    *,
+    now: dt.datetime | None = None,
+    grace_s: float = ABSTENTION_GRACE_S,
+) -> list[str]:
     out: list[str] = []
     settled = {r["freeze_id"] for r in _rows(root / "ledger" / "settled.jsonl")}
     rows = _rows(root / "ledger" / "abstentions.jsonl")
@@ -336,6 +376,15 @@ def abstention_problems(root: Path, manifests) -> list[str]:
                 out.append(
                     f"abstentions.jsonl: manifest {fid} lists {missing[0]} on {missing[1]} but the row is missing"
                 )
+        elif now is not None and _t is not None:
+            age = (now - _t).total_seconds()
+            if age > grace_s:
+                for missing in sorted(listed - have):
+                    out.append(
+                        f"abstentions.jsonl: manifest {fid} (no settlement yet, stamped "
+                        f"{age / 3600:.0f} h ago) lists {missing[0]} on {missing[1]} but the "
+                        f"row is still missing after the {grace_s / 3600:g} h grace period"
+                    )
     for fid in set(by_freeze) - set(manifests):
         out.append(
             f"abstentions.jsonl: rows name freeze {fid!r}, which has no manifest"
@@ -343,12 +392,163 @@ def abstention_problems(root: Path, manifests) -> list[str]:
     return out
 
 
+class _RootView:
+    """What `settle.gather_facts` needs from a ledger: `path` and `tsa_trust`. Read-only."""
+
+    def __init__(self, root: Path, trust: TsaTrust):
+        self.root, self.tsa_trust = root, trust
+
+    def path(self, *parts: str) -> Path:
+        return self.root.joinpath(*parts)
+
+
+def recheck_problems(L: Ledger_, notes: list[str]) -> list[str]:
+    """Re-run the settle checks for every stored settlement from stored files (issue #17)."""
+    out: list[str] = []
+    view = _RootView(L.root, L.trust)
+    facts: dict[tuple[str, str], object] = {}
+    n_rows = 0
+    for n, row in enumerate(_rows(L.root / "ledger" / "settled.jsonl"), start=1):
+        tag = f"settled.jsonl line {n}"
+        try:
+            s = Settlement.model_validate(row)
+        except ValueError:
+            continue  # settlement_problems reports it
+        key = (s.freeze_id, s.measurement.run_id)
+        if key not in facts:
+            try:
+                facts[key] = gather_facts(
+                    view,  # type: ignore[arg-type]
+                    s.freeze_id,
+                    s.measurement.run_id,
+                    check_ancestry=False,
+                )
+            except (SettleError, ValueError, OSError) as e:
+                facts[key] = str(e)
+        f = facts[key]
+        if isinstance(f, str):
+            out.append(
+                f"{tag}: the checks cannot be re-run from stored files: {f[:160]}"
+            )
+            continue
+        pred = next((p for p in f.preds if p.pred_id == s.pred_id), None)  # type: ignore[attr-defined]
+        meas = f.by_workload.get(s.measurement.workload_id)  # type: ignore[attr-defined]
+        if pred is None or meas is None:
+            continue  # settlement_problems reports a missing prediction or measurement
+        n_rows += 1
+        ev = evaluate(pred, meas, f)  # type: ignore[arg-type]
+        stored = {c.name: c for c in s.checks}
+        for c in ev.checks:
+            was = stored.get(c.name)
+            if was is None:
+                out.append(
+                    f"{tag}: check {c.name} is missing from the stored settlement"
+                )
+            elif was.ok != c.ok:
+                out.append(
+                    f"{tag}: check {c.name} re-runs as ok={c.ok} ({c.detail[:120]}) "
+                    f"but the stored settlement says ok={was.ok}"
+                )
+        if s.order_proven is not None:
+            order_ok = next(c.ok for c in ev.checks if c.name == "order")
+            proven = bool(order_ok and ev.witness == "provider")
+            if s.order_proven != proven:
+                out.append(
+                    f"{tag}: order_proven={s.order_proven} re-derives as {proven}"
+                )
+        if s.order_witness != ev.witness:
+            out.append(
+                f"{tag}: order_witness {s.order_witness} re-derives as {ev.witness}"
+            )
+        want_held = bool(pred.held_out and ev.held_out and not ev.target_seen)
+        if s.held_out != want_held:
+            out.append(f"{tag}: held_out={s.held_out} re-derives as {want_held}")
+    notes.append(
+        f"re-ran the settle checks for {n_rows} settlement(s) from stored files; "
+        "skipped: bookkeeping_ancestry (needs origin/ledger), every network call "
+        "(provider record fetch, ots verify unless --ots-verify)"
+    )
+    return out
+
+
+def ots_problems(
+    L: Ledger_,
+    manifests,
+    notes: list[str],
+    *,
+    now: dt.datetime | None = None,
+    grace_s: float = OTS_GRACE_S,
+    run_verify: bool = False,
+) -> list[str]:
+    """State of every manifest's OpenTimestamps proof; see the module docstring (7)."""
+    out: list[str] = []
+    rows = _rows(L.root / "ledger" / "settled.jsonl")
+    headline = {
+        r["freeze_id"]
+        for r in rows
+        if r.get("ok") and r.get("tier") not in (None, "T0")
+    }
+    for fid in sorted(manifests):
+        _m, t = manifests[fid]
+        mf = L.root / "ledger" / "manifests" / f"{fid}.json"
+        proof = mf.with_suffix(".ots")
+        is_head = fid in headline
+        tag = f"manifest {fid}" + (" (headline)" if is_head else "")
+        if not proof.is_file():
+            notes.append(f"ots {tag}: no .ots file")
+            if is_head:
+                out.append(
+                    f"{tag}: has no OpenTimestamps proof (go-bar item 1 needs one)"
+                )
+            continue
+        st = ots_state(proof)
+        notes.append(f"ots {tag}: {st.describe()}")
+        if st.status == "invalid":
+            out.append(f"{tag}: the OpenTimestamps proof is not valid: {st.detail}")
+            continue
+        if st.digest != sha256_hex(mf.read_bytes()):
+            out.append(f"{tag}: the OpenTimestamps proof commits to a different file")
+            continue
+        if st.status == "pending" and is_head and now is not None and t is not None:
+            age = (now - t).total_seconds()
+            if age > grace_s:
+                out.append(
+                    f"{tag}: proof still pending {age / 86400:.1f} days after the stamp "
+                    f"(grace {grace_s / 86400:g} days); run `chipcast ots-upgrade`"
+                )
+        if run_verify and st.status == "confirmed":
+            p = subprocess.run(
+                ["ots", "verify", str(proof)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            first = (p.stdout + p.stderr).strip().splitlines()
+            notes.append(f"ots verify {tag}: {first[-1] if first else 'no output'}")
+            if p.returncode != 0:
+                out.append(f"{tag}: `ots verify` failed")
+    return out
+
+
 def check_ledger(
-    root: Path, *, prev: str | None = None, trust: TsaTrust = SIGSTORE_TRUST
+    root: Path,
+    *,
+    prev: str | None = None,
+    trust: TsaTrust = SIGSTORE_TRUST,
+    now: dt.datetime | None = None,
+    notes: list[str] | None = None,
+    abstention_grace_s: float = ABSTENTION_GRACE_S,
+    ots_grace_s: float = OTS_GRACE_S,
+    ots_verify: bool = False,
 ) -> list[str]:
     """All problems found in the ledger checkout at `root` (empty list: pass).
 
     `trust` exists for tests (a throwaway TSA root). The command line never passes it.
+    `now` switches on the checks that depend on the real clock or on real OpenTimestamps
+    proofs: the abstention grace period and every OTS problem (the notes with the OTS state are
+    always collected). The command line passes the real time; the tests' fake `ots` writes a
+    placeholder, so a call without `now` does not judge proofs. `notes` collects informational
+    lines (OTS state per manifest, what was skipped).
     """
     if not (root / "ledger").is_dir():
         return [
@@ -362,8 +562,13 @@ def check_ledger(
     ep, mtimes = measurement_problems(L)
     out += mp + ep
     out += settlement_problems(L, manifests, mtimes)
-    out += abstention_problems(root, manifests)
-    return out
+    out += abstention_problems(root, manifests, now=now, grace_s=abstention_grace_s)
+    notes = notes if notes is not None else []
+    out += recheck_problems(L, notes)
+    ots_out = ots_problems(
+        L, manifests, notes, now=now, grace_s=ots_grace_s, run_verify=ots_verify
+    )
+    return out + (ots_out if now is not None else [])
 
 
 def main(argv=None) -> int:
@@ -372,8 +577,26 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--prev", default=None, help="previous remote head (git ref in the checkout)"
     )
+    ap.add_argument("--grace-hours", type=float, default=24.0)
+    ap.add_argument("--ots-grace-days", type=float, default=3.0)
+    ap.add_argument(
+        "--ots-verify",
+        action="store_true",
+        help="also run `ots verify` on confirmed proofs (needs the ots program and the network)",
+    )
     a = ap.parse_args(argv)
-    problems = check_ledger(a.root.resolve(), prev=a.prev)
+    notes: list[str] = []
+    problems = check_ledger(
+        a.root.resolve(),
+        prev=a.prev,
+        now=dt.datetime.now(dt.UTC),
+        notes=notes,
+        abstention_grace_s=a.grace_hours * 3600,
+        ots_grace_s=a.ots_grace_days * 86400,
+        ots_verify=a.ots_verify,
+    )
+    for n in notes:
+        print(f"  note: {n}")
     if problems:
         print("FAIL check_ledger")
         for p in problems:

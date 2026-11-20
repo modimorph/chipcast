@@ -294,21 +294,52 @@ def _provider_record(
     return rec
 
 
-def settle_run(
+@dataclass
+class RunFacts:
+    """Everything about one (freeze, run) that is the same for every prediction.
+
+    Built by `gather_facts` from stored files (plus, for `settle_run` only, a network fetch of a
+    missing provider record). `check_ledger` builds the same facts from a ledger checkout and
+    re-runs `evaluate` on every stored settlement (issue #17).
+    """
+
+    freeze_id: str
+    run_id: str
+    chip: str
+    chip_tier: str
+    manifest: Manifest
+    manifest_sha: str
+    measurements: list[_Meas]
+    by_workload: dict[str, _Meas]
+    line_count: dict[str, int]
+    preds: list[Prediction]
+    file_problems: list[str]
+    t_freeze: dt.datetime | None
+    freeze_err: str
+    t_end: dt.datetime | None
+    end_err: str
+    prov: _ProviderRecord
+    earlier_points: set[str]
+    seen_before: set[str]
+    name_problem: str | None
+    calib_problems: list[str]
+    abstention_problems: list[str]
+    manifest_commit: str | None
+    ancestry_ok: bool | None  # None: not evaluated (a read-only re-check skips it)
+    remote_ref: str
+
+
+def gather_facts(
     led: Ledger,
     freeze_id: str,
     run_id: str,
     *,
+    net: NetIO | None = None,
     remote_ref: str = "origin/ledger",
     tier: str | None = None,
-    publish: bool = True,
-    net: NetIO | None = None,
-) -> list[Settlement]:
-    """Settle every prediction of `freeze_id` that has a measurement in `run_id`."""
-    led.assert_on_ledger()
-    # Issue #17 / review S3-S5 P2-1: refuse before ANY local write (the provider record below is
-    # written to the worktree too) when the settled file is not an intact copy of the remote.
-    led.check_append("settled.jsonl")
+    check_ancestry: bool = True,
+) -> RunFacts:
+    """Read the stored files of a freeze and a run and verify what can be verified offline."""
     manifest_rel = f"ledger/manifests/{freeze_id}.json"
     manifest_path = led.path(*manifest_rel.split("/"))
     if not manifest_path.exists():
@@ -335,7 +366,6 @@ def settle_run(
     preds, file_problems = _load_predictions(led, manifest)
     chain_dir = led.path(*TSA_CHAIN_DIR.split("/"))
 
-    # --- run-level facts (same for every prediction)
     t_freeze: dt.datetime | None = None
     freeze_err = ""
     try:
@@ -377,12 +407,231 @@ def settle_run(
 
     abstention_problems = unlisted_rows(led, freeze_id, manifest)
 
-    manifest_commit = led.commit_for_path(manifest_rel)
-    ancestry_ok = bool(
-        manifest_commit
-        and led.git("rev-parse", "--verify", "--quiet", remote_ref, check=False)
-        and led.is_ancestor(manifest_commit, remote_ref)
+    manifest_commit: str | None = None
+    ancestry_ok: bool | None = None
+    if check_ancestry:
+        manifest_commit = led.commit_for_path(manifest_rel)
+        ancestry_ok = bool(
+            manifest_commit
+            and led.git("rev-parse", "--verify", "--quiet", remote_ref, check=False)
+            and led.is_ancestor(manifest_commit, remote_ref)
+        )
+    return RunFacts(
+        freeze_id=freeze_id,
+        run_id=run_id,
+        chip=chip,
+        chip_tier=chip_tier,
+        manifest=manifest,
+        manifest_sha=manifest_sha,
+        measurements=measurements,
+        by_workload=by_workload,
+        line_count=line_count,
+        preds=preds,
+        file_problems=file_problems,
+        t_freeze=t_freeze,
+        freeze_err=freeze_err,
+        t_end=t_end,
+        end_err=end_err,
+        prov=prov,
+        earlier_points=earlier_points,
+        seen_before=seen_before,
+        name_problem=name_problem,
+        calib_problems=calib_problems,
+        abstention_problems=abstention_problems,
+        manifest_commit=manifest_commit,
+        ancestry_ok=ancestry_ok,
+        remote_ref=remote_ref,
     )
+
+
+@dataclass
+class Evaluation:
+    """The six checks for one prediction, and the facts the Settlement is built from."""
+
+    checks: list[CheckResult]
+    witness: str
+    t_start: dt.datetime | None
+    held_out: bool  # computed_held_out (before the transfer-mode rule below)
+    target_seen: bool
+
+
+def evaluate(p: Prediction, m: _Meas, f: RunFacts) -> Evaluation:
+    """Run the six checks for prediction `p` against its measurement line `m`.
+
+    Pure: no network, no write. `settle_run` calls it with facts that may include a freshly
+    fetched provider record; `check_ledger` calls it with stored files only.
+    """
+    prov, t_freeze, t_end = f.prov, f.t_freeze, f.t_end
+    manifest = f.manifest
+    run_id, freeze_id = f.run_id, f.freeze_id
+
+    # witness for the measurement start
+    t_start: dt.datetime | None = None
+    start_err = ""
+    witness = "self"
+    if m.provider in RENTED and prov.text is not None:
+        if not prov.bound:
+            start_err = prov.err
+        else:
+            try:
+                t_start = parse_provider_start(m.provider, m.job_id, prov.text)
+                witness = "provider"
+            except ProviderTimeUnavailable as e:
+                start_err = str(e)
+    elif m.provider in RENTED:
+        start_err = prov.err
+
+    checks: list[CheckResult] = []
+
+    # 1
+    c1 = list(f.file_problems) + f.abstention_problems
+    if p.pred_id != p.compute_id():
+        c1.append("pred_id does not match the canonical body (edited prediction)")
+    if p.pred_id not in manifest.pred_ids:
+        c1.append("pred_id is not listed in the manifest")
+    checks.append(
+        CheckResult(name="prediction_hashes", ok=not c1, detail="; ".join(c1) or "ok")
+    )
+
+    # 2
+    checks.append(
+        CheckResult(
+            name="manifest_tsa",
+            ok=t_freeze is not None and f.name_problem is None,
+            detail=(
+                (f.name_problem or f"t_freeze_tsa={_utc(t_freeze)}")
+                if t_freeze
+                else f.freeze_err
+            ),
+        )
+    )
+
+    # 3 (the core check)
+    if m.provider in RENTED and m.chip == "rtx4090":
+        ok3, d3 = False, f"rented provider {m.provider} cannot measure the rtx4090"
+    elif m.provider == "pc4090" and m.chip != "rtx4090":
+        ok3, d3 = False, f"pc4090 measures only the rtx4090, not {m.chip}"
+    elif m.provider in RENTED:
+        if m.claimed_witness == "provider" and witness != "provider":
+            ok3, d3 = (
+                False,
+                f"measurement claims a provider witness but none is usable: {start_err or 'no raw provider answer stored'}",
+            )
+        elif witness == "provider":
+            if m.claimed_witness != "provider":
+                ok3, d3 = (
+                    False,
+                    "provider answer exists but the measurement declares order_witness=self",
+                )
+            elif t_freeze is None or t_start is None:
+                ok3, d3 = False, "t_freeze_tsa unknown"
+            else:
+                gap = (t_start - t_freeze).total_seconds()
+                ok3 = gap > ORDER_SKEW_S
+                d3 = f"t_start_provider - t_freeze_tsa = {gap:.0f} s, need > {ORDER_SKEW_S} s"
+                # Review P1-1 (b): the cited app must carry this manifest's hash in its
+                # name, so an unrelated or older job id cannot stand in for the run.
+                want = app_name_for_manifest(f.manifest_sha)
+                have = parse_provider_app_name(m.provider, m.job_id, prov.text or "")
+                if have is None or want not in have:
+                    ok3 = False
+                    d3 += f"; provider app name {have!r} does not carry {want!r} (not bound to this manifest)"
+                if prov.t_stamp is not None and prov.t_stamp < t_start:
+                    ok3 = False
+                    d3 += "; the provider record is stamped before its own start time (forged)"
+        else:
+            ok3 = m.claimed_witness == "self"
+            d3 = "order_witness=self (no provider record); not eligible for go-bar item 1"
+    else:
+        ok3 = m.claimed_witness == "self" and m.provider == "pc4090"
+        d3 = "order_witness=self (own machine); T0 calibration data only"
+    checks.append(CheckResult(name="order", ok=ok3, detail=d3))
+
+    # 4
+    if t_end is None:
+        ok4, d4 = False, f.end_err
+    else:
+        probs = []
+        if t_start is not None and not t_start <= t_end:
+            probs.append("t_start_provider is after t_end_tsa")
+        if t_freeze is not None and not t_freeze <= t_end:
+            probs.append("t_freeze_tsa is after t_end_tsa")
+        ok4, d4 = not probs, "; ".join(probs) or f"t_end_tsa={_utc(t_end)}"
+    checks.append(CheckResult(name="measurement_tsa", ok=ok4, detail=d4))
+
+    # 5
+    c5 = []
+    if not m.valid:
+        c5.append("measurement fails the schema: " + "; ".join(m.problems[:4]))
+    if m.chip != p.chip:
+        c5.append(f"chip differs ({m.chip} vs {p.chip})")
+    if m.freeze_id != freeze_id:
+        c5.append(f"measurement belongs to freeze {m.freeze_id}")
+    if m.run_id != run_id:
+        c5.append(
+            f"measurement line has run_id {m.run_id!r} but the run file is {run_id!r}"
+        )
+    if f.line_count[p.workload_id] > 1:
+        c5.append(
+            f"workload appears {f.line_count[p.workload_id]} times in the run file "
+            "(a repeated line is refused; no line is used)"
+        )
+    if m.anomaly:
+        c5.append(f"measurement is flagged anomaly: {m.anomaly}")
+    if p.workload_id in manifest.calibration_points:
+        c5.append("workload is a calibration point of this manifest")
+    held_out = computed_held_out(p.workload_id, manifest, f.earlier_points)
+    if p.held_out and not held_out:
+        c5.append(
+            "predictor claims held_out=true but the workload calibrated this or an earlier freeze"
+        )
+    target_seen = p.workload_id in f.seen_before
+    if target_seen and p.transfer_mode == "calibrated" and p.held_out:
+        c5.append(
+            "predictor claims held_out=true but the workload was measured before the freeze"
+        )
+    if p.transfer_mode == "calibrated":
+        if not manifest.calibrated_from:
+            c5.append("calibrated prediction but the manifest has no calibrated_from")
+        c5.extend(f.calib_problems)
+    if t_freeze is not None and _utc_parse(p.inputs.history_cutoff_utc) > t_freeze:
+        c5.append(
+            f"history_cutoff_utc {p.inputs.history_cutoff_utc} is after t_freeze_tsa"
+        )
+    checks.append(
+        CheckResult(name="workload_env", ok=not c5, detail="; ".join(c5) or "ok")
+    )
+
+    # 6 (skipped by a read-only re-check, which has no `origin/ledger` to compare with)
+    if f.ancestry_ok is not None:
+        checks.append(
+            CheckResult(
+                name="bookkeeping_ancestry",
+                ok=f.ancestry_ok,
+                detail=f"manifest commit {(f.manifest_commit or 'none')[:8]} "
+                + ("is" if f.ancestry_ok else "is NOT")
+                + f" an ancestor of {f.remote_ref} (bookkeeping, not evidence of time)",
+            )
+        )
+    return Evaluation(checks, witness, t_start, held_out, target_seen)
+
+
+def settle_run(
+    led: Ledger,
+    freeze_id: str,
+    run_id: str,
+    *,
+    remote_ref: str = "origin/ledger",
+    tier: str | None = None,
+    publish: bool = True,
+    net: NetIO | None = None,
+) -> list[Settlement]:
+    """Settle every prediction of `freeze_id` that has a measurement in `run_id`."""
+    led.assert_on_ledger()
+    # Issue #17 / review S3-S5 P2-1: refuse before ANY local write (the provider record below is
+    # written to the worktree too) when the settled file is not an intact copy of the remote.
+    led.check_append("settled.jsonl")
+    f = gather_facts(led, freeze_id, run_id, net=net, remote_ref=remote_ref, tier=tier)
 
     settled_path = led.path("ledger", "settled.jsonl")
     already = (
@@ -395,164 +644,13 @@ def settle_run(
     )
 
     out: list[Settlement] = []
-    for p in sorted(preds, key=lambda x: x.workload_id):
-        m = by_workload.get(p.workload_id)
+    for p in sorted(f.preds, key=lambda x: x.workload_id):
+        m = f.by_workload.get(p.workload_id)
         if m is None or (p.pred_id, run_id) in already:
             continue
-
-        # witness for the measurement start
-        t_start: dt.datetime | None = None
-        start_err = ""
-        witness = "self"
-        if m.provider in RENTED and prov.text is not None:
-            if not prov.bound:
-                start_err = prov.err
-            else:
-                try:
-                    t_start = parse_provider_start(m.provider, m.job_id, prov.text)
-                    witness = "provider"
-                except ProviderTimeUnavailable as e:
-                    start_err = str(e)
-        elif m.provider in RENTED:
-            start_err = prov.err
-
-        checks: list[CheckResult] = []
-
-        # 1
-        c1 = list(file_problems) + abstention_problems
-        if p.pred_id != p.compute_id():
-            c1.append("pred_id does not match the canonical body (edited prediction)")
-        if p.pred_id not in manifest.pred_ids:
-            c1.append("pred_id is not listed in the manifest")
-        checks.append(
-            CheckResult(
-                name="prediction_hashes", ok=not c1, detail="; ".join(c1) or "ok"
-            )
-        )
-
-        # 2
-        checks.append(
-            CheckResult(
-                name="manifest_tsa",
-                ok=t_freeze is not None and name_problem is None,
-                detail=(
-                    (name_problem or f"t_freeze_tsa={_utc(t_freeze)}")
-                    if t_freeze
-                    else freeze_err
-                ),
-            )
-        )
-
-        # 3 (the core check)
-        if m.provider in RENTED and m.chip == "rtx4090":
-            ok3, d3 = False, f"rented provider {m.provider} cannot measure the rtx4090"
-        elif m.provider == "pc4090" and m.chip != "rtx4090":
-            ok3, d3 = False, f"pc4090 measures only the rtx4090, not {m.chip}"
-        elif m.provider in RENTED:
-            if m.claimed_witness == "provider" and witness != "provider":
-                ok3, d3 = (
-                    False,
-                    f"measurement claims a provider witness but none is usable: {start_err or 'no raw provider answer stored'}",
-                )
-            elif witness == "provider":
-                if m.claimed_witness != "provider":
-                    ok3, d3 = (
-                        False,
-                        "provider answer exists but the measurement declares order_witness=self",
-                    )
-                elif t_freeze is None or t_start is None:
-                    ok3, d3 = False, "t_freeze_tsa unknown"
-                else:
-                    gap = (t_start - t_freeze).total_seconds()
-                    ok3 = gap > ORDER_SKEW_S
-                    d3 = f"t_start_provider - t_freeze_tsa = {gap:.0f} s, need > {ORDER_SKEW_S} s"
-                    # Review P1-1 (b): the cited app must carry this manifest's hash in its
-                    # name, so an unrelated or older job id cannot stand in for the run.
-                    want = app_name_for_manifest(manifest_sha)
-                    have = parse_provider_app_name(
-                        m.provider, m.job_id, prov.text or ""
-                    )
-                    if have is None or want not in have:
-                        ok3 = False
-                        d3 += f"; provider app name {have!r} does not carry {want!r} (not bound to this manifest)"
-                    if prov.t_stamp is not None and prov.t_stamp < t_start:
-                        ok3 = False
-                        d3 += "; the provider record is stamped before its own start time (forged)"
-            else:
-                ok3 = m.claimed_witness == "self"
-                d3 = "order_witness=self (no provider record); not eligible for go-bar item 1"
-        else:
-            ok3 = m.claimed_witness == "self" and m.provider == "pc4090"
-            d3 = "order_witness=self (own machine); T0 calibration data only"
-        checks.append(CheckResult(name="order", ok=ok3, detail=d3))
-
-        # 4
-        if t_end is None:
-            ok4, d4 = False, end_err
-        else:
-            probs = []
-            if t_start is not None and not t_start <= t_end:
-                probs.append("t_start_provider is after t_end_tsa")
-            if t_freeze is not None and not t_freeze <= t_end:
-                probs.append("t_freeze_tsa is after t_end_tsa")
-            ok4, d4 = not probs, "; ".join(probs) or f"t_end_tsa={_utc(t_end)}"
-        checks.append(CheckResult(name="measurement_tsa", ok=ok4, detail=d4))
-
-        # 5
-        c5 = []
-        if not m.valid:
-            c5.append("measurement fails the schema: " + "; ".join(m.problems[:4]))
-        if m.chip != p.chip:
-            c5.append(f"chip differs ({m.chip} vs {p.chip})")
-        if m.freeze_id != freeze_id:
-            c5.append(f"measurement belongs to freeze {m.freeze_id}")
-        if m.run_id != run_id:
-            c5.append(
-                f"measurement line has run_id {m.run_id!r} but the run file is {run_id!r}"
-            )
-        if line_count[p.workload_id] > 1:
-            c5.append(
-                f"workload appears {line_count[p.workload_id]} times in the run file "
-                "(a repeated line is refused; no line is used)"
-            )
-        if m.anomaly:
-            c5.append(f"measurement is flagged anomaly: {m.anomaly}")
-        if p.workload_id in manifest.calibration_points:
-            c5.append("workload is a calibration point of this manifest")
-        held_out = computed_held_out(p.workload_id, manifest, earlier_points)
-        if p.held_out and not held_out:
-            c5.append(
-                "predictor claims held_out=true but the workload calibrated this or an earlier freeze"
-            )
-        target_seen = p.workload_id in seen_before
-        if target_seen and p.transfer_mode == "calibrated" and p.held_out:
-            c5.append(
-                "predictor claims held_out=true but the workload was measured before the freeze"
-            )
-        if p.transfer_mode == "calibrated":
-            if not manifest.calibrated_from:
-                c5.append(
-                    "calibrated prediction but the manifest has no calibrated_from"
-                )
-            c5.extend(calib_problems)
-        if t_freeze is not None and _utc_parse(p.inputs.history_cutoff_utc) > t_freeze:
-            c5.append(
-                f"history_cutoff_utc {p.inputs.history_cutoff_utc} is after t_freeze_tsa"
-            )
-        checks.append(
-            CheckResult(name="workload_env", ok=not c5, detail="; ".join(c5) or "ok")
-        )
-
-        # 6
-        checks.append(
-            CheckResult(
-                name="bookkeeping_ancestry",
-                ok=ancestry_ok,
-                detail=f"manifest commit {(manifest_commit or 'none')[:8]} "
-                + ("is" if ancestry_ok else "is NOT")
-                + f" an ancestor of {remote_ref} (bookkeeping, not evidence of time)",
-            )
-        )
+        ev = evaluate(p, m, f)
+        checks, witness = ev.checks, ev.witness
+        ok3 = next(c.ok for c in checks if c.name == "order")
 
         signed = (p.point - m.value) / m.value * 100.0
         observed = observed_instr_match(m.kernel_classes, p.inputs.expected_instr_class)
@@ -569,19 +667,19 @@ def settle_run(
             in_interval=p.low <= m.value <= p.high,
             # a workload measured on this chip before the freeze is never held out, for any
             # transfer_mode (review N2); a zero_shot record stays valid but is labeled
-            held_out=p.held_out and held_out and not target_seen,
+            held_out=p.held_out and ev.held_out and not ev.target_seen,
             # the own machine is never better than T0, whatever the freeze's chip says
-            tier="T0" if m.provider == "pc4090" else chip_tier,  # type: ignore[arg-type]
-            t_freeze_tsa=_utc(t_freeze),
-            t_start_provider=_utc(t_start),
-            t_end_tsa=_utc(t_end),
+            tier="T0" if m.provider == "pc4090" else f.chip_tier,  # type: ignore[arg-type]
+            t_freeze_tsa=_utc(f.t_freeze),
+            t_start_provider=_utc(ev.t_start),
+            t_end_tsa=_utc(f.t_end),
             order_witness=witness,  # type: ignore[arg-type]
             instr_match_observed=observed,
             slice=p.slice,
             # fail closed: for a rough prior only an observed "same" keeps the precondition
             precondition_violated=p.predictor.tier == "rough_prior"
             and observed != "same",
-            provider_raw_sha256=prov.sha256 if witness == "provider" else None,
+            provider_raw_sha256=f.prov.sha256 if witness == "provider" else None,
             # true only when the order check passed on a provider witness (gap > 60 s)
             order_proven=bool(ok3 and witness == "provider"),
             prev_sha256="0" * 64,
