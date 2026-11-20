@@ -181,6 +181,14 @@ def cmd_settle(args: argparse.Namespace) -> int:
     print(
         f"order_witness: {sorted({s.order_witness for s in out})} tier: {sorted({s.tier for s in out})}"
     )
+    from chipcast.settle import unproven_rented
+
+    n_self = sum(1 for s in out if unproven_rented(s.tier, s.order_witness))
+    if n_self:
+        print(
+            f"go-bar item 1 FAIL: {n_self} record(s) on a rented chip have order_witness=self "
+            "(no provider start time); they are not scored"
+        )
     bad: dict[str, int] = {}
     for s in out:
         for c in s.checks:

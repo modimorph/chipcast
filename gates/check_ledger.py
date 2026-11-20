@@ -20,7 +20,11 @@
    are still missing after a grace period (`--grace-hours`, default 24) fails too.
 6. Re-run (issue #17): the settle checks run again from stored files only (`settle.evaluate`:
    hashes, TSA tokens, the order rule from the stored provider record, calibration, run file) and
-   must give the same ok as the stored settlement. Skipped, and printed as skipped: anything that
+   must give the same ok as the stored settlement, and `tier`, `slice`, `instr_match_observed` and
+   `precondition_violated` must equal their re-derived values (review P1-3). A rented-chip row
+   with `order_witness=self` is valid (v3 line 324, `settle.unproven_rented`, the rule `settle`
+   writes under): it is a note here and a go-bar item 1 failure in the report, never an error.
+   `runs.jsonl` holds each run id once. Skipped, and printed as skipped: anything that
    needs the network (fetching a missing provider record, `ots verify` unless `--ots-verify`) and
    `bookkeeping_ancestry` (it compares with `origin/ledger`, which a checkout does not have).
 7. OpenTimestamps: the state of every manifest proof is printed (pending, or attested "not
@@ -53,7 +57,13 @@ from chipcast.schema import (
     Settlement,
     sha256_hex,
 )
-from chipcast.settle import SettleError, evaluate, gather_facts
+from chipcast.settle import (
+    SettleError,
+    evaluate,
+    gather_facts,
+    observed_instr_match,
+    unproven_rented,
+)
 from chipcast.witness import (
     SIGSTORE_TRUST,
     TSA_CHAIN_DIR,
@@ -225,7 +235,9 @@ def _rows(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").split("\n") if x]
 
 
-def settlement_problems(L: Ledger_, manifests, mtimes) -> list[str]:
+def settlement_problems(
+    L: Ledger_, manifests, mtimes, notes: list[str] | None = None
+) -> list[str]:
     out: list[str] = []
     preds_cache: dict[str, dict[str, Prediction]] = {}
     for n, row in enumerate(_rows(L.root / "ledger" / "settled.jsonl"), start=1):
@@ -354,9 +366,31 @@ def settlement_problems(L: Ledger_, manifests, mtimes) -> list[str]:
                 out.append(
                     f"{tag}: ok=true but the provider start is not after the freeze by more than {ORDER_SKEW_S} s"
                 )
-        elif s.ok and s.tier != "T0":
-            out.append(f"{tag}: ok=true on a rented chip with order_witness=self")
+        elif unproven_rented(s.tier, s.order_witness):
+            # the same rule `settle` writes under (v3 line 324): a valid row, never order-proven,
+            # not scored, a failure of go-bar item 1. A note, not a ledger error (review P1-4).
+            if s.order_proven:
+                out.append(f"{tag}: order_proven=true with order_witness=self")
+            if notes is not None:
+                notes.append(
+                    f"{tag}: rented chip with order_witness=self: fails go-bar item 1 "
+                    "(not scored)"
+                )
     return out
+
+
+def run_problems(root: Path) -> list[str]:
+    """A run id appears once in `runs.jsonl` (review P0-1): a reused id hid open runs from the
+    spend caps. `spend.check` refuses the booking; this finds an entry that got in anyway."""
+    seen: dict[str, int] = {}
+    for r in _rows(root / "ledger" / "runs.jsonl"):
+        rid = str(r.get("run_id"))
+        seen[rid] = seen.get(rid, 0) + 1
+    return [
+        f"runs.jsonl: run_id {rid} appears {n} times (a run id is used once)"
+        for rid, n in seen.items()
+        if n > 1
+    ]
 
 
 ABSTENTION_GRACE_S = 24 * 3600
@@ -371,7 +405,9 @@ def abstention_problems(
     grace_s: float = ABSTENTION_GRACE_S,
 ) -> list[str]:
     out: list[str] = []
-    settled = {r["freeze_id"] for r in _rows(root / "ledger" / "settled.jsonl")}
+    settled = {r.get("freeze_id") for r in _rows(root / "ledger" / "settled.jsonl")} - {
+        None
+    }
     rows = _rows(root / "ledger" / "abstentions.jsonl")
 
     def key(pred, wid, fails):
@@ -483,6 +519,27 @@ def recheck_problems(L: Ledger_, notes: list[str]) -> list[str]:
         want_held = bool(pred.held_out and ev.held_out and not ev.target_seen)
         if s.held_out != want_held:
             out.append(f"{tag}: held_out={s.held_out} re-derives as {want_held}")
+        # tier, slice and the precondition feed scoring; the "blind" T3 claim rests on tier
+        # (review P1-3, P2-8). Same formulas as settle_run.
+        want_tier = "T0" if meas.provider == "pc4090" else f.chip_tier  # type: ignore[attr-defined]
+        if s.tier != want_tier:
+            out.append(f"{tag}: tier {s.tier} re-derives as {want_tier}")
+        observed = observed_instr_match(
+            meas.kernel_classes, pred.inputs.expected_instr_class
+        )
+        if s.instr_match_observed != observed:
+            out.append(
+                f"{tag}: instr_match_observed {s.instr_match_observed} re-derives as {observed}"
+            )
+        if s.slice != pred.slice:
+            out.append(
+                f"{tag}: slice {s.slice} differs from the prediction's {pred.slice}"
+            )
+        want_pre = bool(pred.predictor.tier == "rough_prior" and observed != "same")
+        if s.precondition_violated != want_pre:
+            out.append(
+                f"{tag}: precondition_violated={s.precondition_violated} re-derives as {want_pre}"
+            )
     notes.append(
         f"re-ran the settle checks for {n_rows} settlement(s) from stored files; "
         "skipped: bookkeeping_ancestry (needs origin/ledger), every network call "
@@ -590,9 +647,10 @@ def check_ledger(
     mp, manifests = manifest_problems(L)
     ep, mtimes = measurement_problems(L)
     out += mp + ep
-    out += settlement_problems(L, manifests, mtimes)
-    out += abstention_problems(root, manifests, now=now, grace_s=abstention_grace_s)
     notes = notes if notes is not None else []
+    out += settlement_problems(L, manifests, mtimes, notes)
+    out += run_problems(root)
+    out += abstention_problems(root, manifests, now=now, grace_s=abstention_grace_s)
     out += recheck_problems(L, notes)
     ots_out = ots_problems(
         L,
@@ -621,16 +679,25 @@ def main(argv=None) -> int:
     )
     a = ap.parse_args(argv)
     notes: list[str] = []
-    problems = check_ledger(
-        a.root.resolve(),
-        prev=a.prev,
-        now=dt.datetime.now(dt.UTC),
-        notes=notes,
-        abstention_grace_s=a.grace_hours * 3600,
-        ots_grace_s=a.ots_grace_days * 86400,
-        ots_verify=a.ots_verify,
-        strict_ots=True,
-    )
+    try:
+        problems = check_ledger(
+            a.root.resolve(),
+            prev=a.prev,
+            now=dt.datetime.now(dt.UTC),
+            notes=notes,
+            abstention_grace_s=a.grace_hours * 3600,
+            ots_grace_s=a.ots_grace_days * 86400,
+            ots_verify=a.ots_verify,
+            strict_ots=True,
+        )
+    except (KeyError, TypeError, AttributeError, ValueError) as e:
+        # a ledger file with a row of the wrong shape: fail closed with one clean line, no traceback
+        print(
+            f"error: a ledger file is malformed ({type(e).__name__}: {str(e)[:160]}); "
+            "run with --root on a checkout of the ledger branch and look at the row it names",
+            file=sys.stderr,
+        )
+        return 1
     for n in notes:
         print(f"  note: {n}")
     if problems:

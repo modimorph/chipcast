@@ -90,6 +90,18 @@ CHIP_TIER = {
 RENTED = RENTED_PROVIDERS
 
 
+def unproven_rented(tier: str, witness: str) -> bool:
+    """The one rule for a rented-chip record whose start has no provider witness (review P1-4).
+
+    v3 section 5.2 (line 324): when no provider-side start time exists, the record settles with
+    `order_witness: self`. It is a valid settlement (`ok` can be true), it is never order-proven,
+    scoring excludes it, and it fails go-bar item 1, which the report says. `settle` writes such a
+    row and `check_ledger` accepts it, both through this function; neither treats it as an
+    error. A tier T0 record (the own machine) is not covered: it never claims a provider witness.
+    """
+    return tier != "T0" and witness != "provider"
+
+
 class SettleError(Exception):
     pass
 
