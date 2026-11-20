@@ -34,7 +34,10 @@ def approved(
     want = f"/approve {head_sha}"
     for c in comments:
         user = (c.get("user") or {}).get("login")
-        if user == approver and str(c.get("body", "")).strip() == want:
+        # Only trailing whitespace is ignored. Leading whitespace does not approve: the workflow
+        # `if` matches the body with startsWith, which does not trim, so a body like "\n/approve
+        # <sha>" would approve here and never reset on delete (review P2-2).
+        if user == approver and str(c.get("body", "")).rstrip() == want:
             return (
                 True,
                 f"comment {c.get('id', '?')} by {approver} approves {head_sha[:10]}",
@@ -43,7 +46,7 @@ def approved(
         c
         for c in comments
         if (c.get("user") or {}).get("login") == approver
-        and str(c.get("body", "")).strip().startswith("/approve")
+        and str(c.get("body", "")).rstrip().startswith("/approve")
     ]
     if stale:
         return (

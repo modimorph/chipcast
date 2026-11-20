@@ -33,8 +33,14 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any
 
-from chipcast.ledger import Ledger
-from chipcast.schema import ROUGH_PRIOR_NAMES, Manifest, Prediction, Settlement
+from chipcast.ledger import Ledger, LedgerError
+from chipcast.schema import (
+    ROUGH_PRIOR_NAMES,
+    Manifest,
+    Prediction,
+    Settlement,
+    sha256_hex,
+)
 from chipcast.workloads import family as workload_family
 from chipcast.workloads import load_suite, v0_workloads
 
@@ -85,6 +91,11 @@ class Rec:
     calib_k: int = 0
     # None: an older row without the field (derived from order_witness, see `order_is_proven`)
     order_proven: bool | None = None
+    # which run this settlement belongs to and when its measurement file was stamped (the
+    # verified TSA time); both decide which run of a prediction is scored (review P1-5, P1-6)
+    freeze_id: str = ""
+    run_id: str = ""
+    t_end_tsa: str = ""
 
 
 def order_is_proven(r: Rec) -> bool:
@@ -263,29 +274,45 @@ def exclusion_reason(r: Rec) -> str | None:
 
 
 REPEAT_REASON = "repeat measurement of an already-scored prediction"
+DUPLICATE_REASON = (
+    "second prediction for the same (freeze, predictor, workload, chip): counted once"
+)
 
 
 def split_eligible(recs: Iterable[Rec]) -> tuple[list[Rec], dict[str, int]]:
-    """One record per prediction (review S9 P0-1).
+    """One record per prediction, and one prediction per (freeze, predictor, workload, chip).
 
     A freeze can be settled against several runs (a re-run after a crash, a second provider, a
-    variance run). The first eligible settlement of a `pred_id`, in ledger order, is scored. Later
-    eligible ones are counted under REPEAT_REASON and never reach n. Repeat runs belong in the
-    provider-variance table, not in n.
+    variance run). The rule is fixed before any measurement and does not look at a value or at the
+    order in which `settle` was called (review P1-5): among the ELIGIBLE settlements of a
+    prediction, the one whose measurement file was stamped earliest (`t_end_tsa`, the verified TSA
+    time) is scored; ties go to ledger order. The later ones are counted under REPEAT_REASON and
+    never reach n; they belong in the provider-variance table. A run that is not eligible is
+    counted under its own reason. Two different predictions of one (freeze, predictor, workload,
+    chip), or one body under two ids, count once (the earliest wins; review P1-6): n counts
+    predictions, never copies. The records come back in ledger order.
     """
-    keep: list[Rec] = []
-    seen: set[str] = set()
+    recs = list(recs)
+    why = [exclusion_reason(r) for r in recs]
+    order = sorted(range(len(recs)), key=lambda i: (recs[i].t_end_tsa or "~", i))
+    chosen: set[int] = set()
+    seen_ids: set[str] = set()
+    seen_keys: set[tuple[str, str, str, str]] = set()
     dropped: dict[str, int] = defaultdict(int)
-    for r in recs:
-        why = exclusion_reason(r)
-        if why is None and r.pred_id in seen:
-            why = REPEAT_REASON
-        if why is None:
-            seen.add(r.pred_id)
-            keep.append(r)
+    for i in order:
+        r, reason = recs[i], why[i]
+        if reason is None and r.pred_id in seen_ids:
+            reason = REPEAT_REASON
+        key = (r.freeze_id, r.predictor, r.workload_id, r.chip)
+        if reason is None and r.freeze_id and key in seen_keys:
+            reason = DUPLICATE_REASON
+        if reason is None:
+            seen_ids.add(r.pred_id)
+            seen_keys.add(key)
+            chosen.add(i)
         else:
-            dropped[why] += 1
-    return keep, dict(dropped)
+            dropped[reason] += 1
+    return [recs[i] for i in sorted(chosen)], dict(dropped)
 
 
 def _key(r: Rec, kind: str) -> CellKey:
@@ -444,19 +471,55 @@ def bar_status(
 UNMATCHED_REASON = "settlement whose prediction is in no manifest"
 
 
-def _suite_families(led: Ledger, suite: str, cache: dict[str, dict[str, str]]):
-    """workload_id -> family for the suite a prediction names (review S9 P2-7).
+class SuiteFileChanged(LedgerError):
+    """The suite file no longer matches the hash the manifest froze (review P2-5)."""
+
+
+_NOT_CHECKED: Any = object()
+
+
+def _suite_families(
+    led: Ledger,
+    suite: str,
+    cache: dict[str, dict[str, str]],
+    frozen_sha: str | None = _NOT_CHECKED,
+):
+    """workload_id -> family for the suite a prediction names (review S9 P2-7, P2-5).
 
     Suite v0 is the code's own list. Any other suite is read from `suites/<suite>.yaml` of the
-    repo; a suite file that cannot be read gives an empty table, so every family falls back to
-    the kind (fewer families, which is the conservative side).
+    repo, and only when that file is byte-identical to the one the manifest froze
+    (`suite_sha256`): families decide the bootstrap clusters, so an edit made after the freeze
+    would change old records. A mismatch, or a manifest that records no hash, is refused.
+    A suite file that cannot be read gives an empty table, so every family falls back to the
+    kind (fewer families, which is the conservative side). A caller that passes no `frozen_sha`
+    (the older direct call) gets no hash check; `load_records_counted` always passes the
+    manifest's value, and None there means the manifest records none.
     """
     if suite not in cache:
         if suite == "v0":
             ws = v0_workloads()
         else:
+            path = led.repo / "suites" / f"{suite}.yaml"
+            if frozen_sha is None:
+                raise SuiteFileChanged(
+                    f"the manifest of a suite {suite!r} record does not record the hash of "
+                    f"suites/{suite}.yaml, so its workload families cannot be trusted"
+                )
             try:
-                ws = load_suite(led.repo / "suites" / f"{suite}.yaml")
+                live = sha256_hex(path.read_bytes())
+            except OSError:
+                live = None
+            if (
+                frozen_sha is not _NOT_CHECKED
+                and live is not None
+                and live != frozen_sha
+            ):
+                raise SuiteFileChanged(
+                    f"suites/{suite}.yaml changed after the freeze (sha256 {live[:12]} now, "
+                    f"{frozen_sha[:12]} in the manifest); restore the file the freeze used"
+                )
+            try:
+                ws = load_suite(path)
             except (OSError, ValueError, KeyError):
                 ws = []
         cache[suite] = {w.workload_id: workload_family(w) for w in ws}
@@ -487,6 +550,7 @@ def load_records_counted(led: Ledger) -> tuple[list[Rec], dict[str, int]]:
     fam_cache: dict[str, dict[str, str]] = {}
     preds: dict[str, Prediction] = {}
     calib_k: dict[str, int] = {}
+    suite_sha: dict[str, str | None] = {}
     mdir = led.path("ledger", "manifests")
     for mf in sorted(mdir.glob("*.json")):
         manifest = Manifest.model_validate_json(mf.read_text(encoding="utf-8"))
@@ -497,6 +561,7 @@ def load_records_counted(led: Ledger) -> tuple[list[Rec], dict[str, int]]:
                 p = Prediction.model_validate(d, context={"skip_id_check": True})
                 preds[p.pred_id] = p
                 calib_k[p.pred_id] = len(manifest.calibrated_from)
+                suite_sha[p.pred_id] = manifest.suite_sha256
     out: list[Rec] = []
     values: dict[tuple[str, str, str], float] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -528,7 +593,7 @@ def load_records_counted(led: Ledger) -> tuple[list[Rec], dict[str, int]]:
         if not _finite_json(values[key], p.point):
             refused[NONFINITE_REASON] += 1
             continue
-        families = _suite_families(led, p.suite, fam_cache)
+        families = _suite_families(led, p.suite, fam_cache, suite_sha.get(s.pred_id))
         out.append(
             Rec(
                 pred_id=s.pred_id,
@@ -554,6 +619,9 @@ def load_records_counted(led: Ledger) -> tuple[list[Rec], dict[str, int]]:
                 precondition_violated=s.precondition_violated,
                 calib_k=calib_k.get(s.pred_id, 0),
                 order_proven=s.order_proven,
+                freeze_id=s.freeze_id,
+                run_id=s.measurement.run_id,
+                t_end_tsa=s.t_end_tsa or "",
             )
         )
     return out, dict(refused)

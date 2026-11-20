@@ -15,6 +15,13 @@ permissions:
   pull-requests: read
   statuses: write
 
+# Runs of one pull request go one after another, so two runs cannot finish out of order and leave
+# a stale `success` (review P2-2). Each run reads the whole comment list, so the last one wins.
+# No cancel: a skipped run for a plain comment must not cancel a running check.
+concurrency:
+  group: approval-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   post-approval-status:
     # A comment starts the job only on a pull request and only when it is, was or is edited from an

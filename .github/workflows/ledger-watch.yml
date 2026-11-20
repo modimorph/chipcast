@@ -1,0 +1,38 @@
+name: ledger-watch
+
+# Review 20 Nov 2026, P2-3. `ledger.yml` runs from the `ledger` branch, so one ledger push could
+# replace it with a no-op and `check_ledger` would never run again. This workflow lives on main,
+# which a ledger push cannot touch: once a day it checks out the ledger branch and runs main's
+# `check_ledger.py` on it. check_ledger also compares the branch's `ledger.yml` with main's copy.
+# It never uses a secret and never writes.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ledger-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ledger
+          path: ledger-checkout
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-chipcast
+      - name: the ledger branch carries the same ledger.yml as main
+        run: |
+          set -euo pipefail
+          test -f ledger-checkout/.github/workflows/ledger.yml
+          cmp ledger-checkout/.github/workflows/ledger.yml .github/workflows/ledger.yml
+      - name: check_ledger.py on the ledger branch, with main's code
+        run: |
+          set -euo pipefail
+          uv run --frozen python gates/check_ledger.py --root ledger-checkout

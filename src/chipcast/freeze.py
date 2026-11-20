@@ -90,6 +90,27 @@ def freeze(
     ids = [p.pred_id for p in predictions]
     if len(set(ids)) != len(ids):
         raise FreezeError("duplicate pred_id in one freeze")
+    # Review P1-6: n counts predictions. The same body under two ids (one writes an optional
+    # field, one omits it), or two predictions of one (predictor, workload, chip), would be
+    # settled twice and counted twice; a low and a high point would also let the author hedge.
+    by_meaning: dict[str, str] = {}
+    by_slot: dict[tuple[str, str, str], str] = {}
+    for p in predictions:
+        sem = p.semantic_id()
+        if sem in by_meaning:
+            raise FreezeError(
+                f"predictions {by_meaning[sem][:8]} and {p.pred_id[:8]} have the same body under "
+                "two pred_ids; a freeze keeps one"
+            )
+        by_meaning[sem] = p.pred_id
+        slot = (p.predictor.name, p.workload_id, p.chip)
+        if slot in by_slot:
+            raise FreezeError(
+                f"two predictions for {p.predictor.name} on {p.workload_id} ({p.chip}) in one "
+                f"freeze ({by_slot[slot][:8]} and {p.pred_id[:8]}); one prediction per "
+                "(predictor, workload, chip)"
+            )
+        by_slot[slot] = p.pred_id
     for p in predictions:
         # issue #17 (review S3-S5 P2-5, E12): only listed (name, tier) pairs may be frozen,
         # even when the object was built around the schema check
@@ -166,8 +187,15 @@ def freeze(
 
         if manifest_path.exists():
             raise FreezeError(f"{freeze_id} already exists")
+        suite_sha = None
+        if suite != "v0":
+            suite_file = led.repo / "suites" / f"{suite}.yaml"
+            if not suite_file.is_file():
+                raise FreezeError(f"suite file {suite_file} not found")
+            suite_sha = sha256_hex(suite_file.read_bytes())
         manifest = Manifest(
             freeze_id=freeze_id,
+            suite_sha256=suite_sha,
             files=files,
             pred_ids=sorted(ids),
             calibration_points=sorted(calibration_points),

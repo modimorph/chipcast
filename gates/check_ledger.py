@@ -85,6 +85,30 @@ def _utc(t: dt.datetime) -> str:
     return t.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+MAIN_ROOT = Path(__file__).resolve().parents[1]
+LEDGER_WORKFLOW = ".github/workflows/ledger.yml"
+
+
+def workflow_problems(root: Path, main_root: Path = MAIN_ROOT) -> list[str]:
+    """The `ledger.yml` that the ledger branch carries must equal main's copy (review P2-3).
+
+    A push trigger runs the workflow of the PUSHED branch, and that file sits outside `ledger/`,
+    so the prefix rule never sees it: one ledger push could swap it for a no-op. When the branch
+    has a copy and it differs, this fails. (A copy that is missing is caught by the scheduled
+    `ledger-watch.yml` on main, which also runs this gate with main's code.)
+    """
+    src, dst = main_root / LEDGER_WORKFLOW, root / LEDGER_WORKFLOW
+    if not src.is_file() or not dst.is_file():
+        return []
+    if src.read_bytes() != dst.read_bytes():
+        msg = (
+            f"{LEDGER_WORKFLOW} on the ledger branch differs from main's copy "
+            "(it is the branch's own CI); run `chipcast sync-workflow` if main changed it on purpose"
+        )
+        return [msg]
+    return []
+
+
 def chain_problems(root: Path) -> list[str]:
     out = []
     for name in CHAINED:
@@ -169,6 +193,41 @@ class Ledger_:
         )
 
 
+def duplicate_prediction_problems(root: Path, m: Manifest, name: str) -> list[str]:
+    """One prediction per (predictor, workload, chip) in a manifest, and no body under two ids
+    (review P1-6; `freeze` refuses both, this finds one that got in anyway)."""
+    out: list[str] = []
+    meaning: dict[str, str] = {}
+    slots: dict[tuple[str, str, str], str] = {}
+    for f in m.files:
+        p = root / Path(*f.path.split("/"))
+        if not p.is_file():
+            continue  # manifest_problems reports a missing file
+        try:
+            docs = json.loads(p.read_text(encoding="utf-8"))
+            preds = [
+                Prediction.model_validate(d, context={"skip_id_check": True})
+                for d in docs
+            ]
+        except (ValueError, TypeError):
+            continue  # settlement_problems reports a file that does not validate
+        for pr in preds:
+            sem = pr.semantic_id()
+            if sem in meaning:
+                out.append(
+                    f"manifest {name}: predictions {meaning[sem][:8]} and {pr.pred_id[:8]} "
+                    "have the same body under two pred_ids"
+                )
+            meaning[sem] = pr.pred_id
+            slot = (pr.predictor.name, pr.workload_id, pr.chip)
+            if slot in slots and slots[slot] != pr.pred_id:
+                out.append(
+                    f"manifest {name}: two predictions for {slot[0]} on {slot[1]} ({slot[2]})"
+                )
+            slots[slot] = pr.pred_id
+    return out
+
+
 def manifest_problems(
     L: Ledger_,
 ) -> tuple[list[str], dict[str, tuple[Manifest, dt.datetime | None]]]:
@@ -189,6 +248,7 @@ def manifest_problems(
                 out.append(f"manifest {mf.name}: file {f.path} is missing")
             elif sha256_hex(p.read_bytes()) != f.sha256:
                 out.append(f"manifest {mf.name}: file {f.path} does not match its hash")
+        out += duplicate_prediction_problems(L.root, m, mf.name)
         t = None
         try:
             t = L.verify(mf)
@@ -642,6 +702,7 @@ def check_ledger(
         ]
     L = Ledger_(root, trust)
     out = chain_problems(root)
+    out += workflow_problems(root)
     if prev:
         out += prefix_problems(root, prev, strict_ots=strict_ots)
     mp, manifests = manifest_problems(L)

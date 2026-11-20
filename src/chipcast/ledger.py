@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -388,15 +389,54 @@ class Ledger:
                 f"refusing to append to {name}: the local file is not an intact hash chain "
                 f"({e}). Nothing was written."
             ) from e
+        fetch_failed = ""
         if fetch and name not in self._fetched:
-            self.git(
-                "fetch",
-                self.remote,
-                f"+refs/heads/{BRANCH}:refs/remotes/{self.remote}/{BRANCH}",
+            p = subprocess.run(
+                [
+                    "git",
+                    "fetch",
+                    self.remote,
+                    f"+refs/heads/{BRANCH}:refs/remotes/{self.remote}/{BRANCH}",
+                ],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
                 check=False,
             )
             self._fetched.add(name)
+            if p.returncode != 0:
+                fetch_failed = (p.stderr.strip().splitlines() or ["git fetch failed"])[
+                    -1
+                ]
+                print(
+                    f"warning: could not fetch {self.remote}/{BRANCH} ({fetch_failed}); "
+                    "the prefix check uses the last known remote copy, which may be old",
+                    file=sys.stderr,
+                )
         remote = self.remote_copy(f"ledger/{name}")
+        if remote is None and not self.git(
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"refs/remotes/{self.remote}/{BRANCH}",
+            check=False,
+        ):
+            # No remote-tracking ref: nothing to compare with. That is fine for a ledger that was
+            # never pushed, but not when the remote already has a `ledger` branch (review P2-1).
+            ls = subprocess.run(
+                ["git", "ls-remote", "--heads", self.remote, BRANCH],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if ls.returncode == 0 and ls.stdout.strip():
+                raise LedgerError(
+                    f"refusing to append to {name}: {self.remote} has a `{BRANCH}` branch but "
+                    f"there is no local remote-tracking ref to compare with"
+                    + (f" (fetch failed: {fetch_failed})" if fetch_failed else "")
+                    + ". Run `git fetch` first. Nothing was written."
+                )
         if remote is not None:
             local = path.read_bytes() if path.exists() else b""
             if not is_byte_prefix(remote, local):

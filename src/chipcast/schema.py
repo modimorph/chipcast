@@ -331,6 +331,16 @@ class Prediction(_Strict):
         body.pop("pred_id", None)
         return sha256_hex(canonical_bytes(body))
 
+    def semantic_id(self) -> str:
+        """sha256 of the body with EVERY field written out (defaults included), without `pred_id`.
+
+        Two records that mean the same thing share this id even when one of them omits an
+        optional field and so has a different `pred_id` (review P1-6). It is not stored anywhere.
+        """
+        body = self.model_dump(by_alias=True, mode="json")
+        body.pop("pred_id", None)
+        return sha256_hex(canonical_bytes(body))
+
 
 def make_prediction(data: dict[str, Any]) -> Prediction:
     """Validate `data` (any key spelling) and fill `pred_id`.
@@ -458,6 +468,16 @@ class Manifest(_Strict):
     abstentions: list[ManifestAbstention] = Field(default_factory=list)
     prev_manifest_sha256: Sha256Hex
     git_parent: str
+    # sha256 of `suites/<suite>.yaml` at freeze time, for a suite other than the built-in v0
+    # (whose families come from the code). Report time refuses a suite file that no longer
+    # matches (review P2-5). Written only when set, so older manifests stay byte-identical.
+    suite_sha256: Sha256Hex | None = None
+
+    def dump(self) -> dict[str, Any]:
+        d = super().dump()
+        if d.get("suite_sha256") is None:
+            d.pop("suite_sha256", None)
+        return d
 
     @field_validator("freeze_id")
     @classmethod
