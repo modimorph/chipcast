@@ -61,7 +61,7 @@ peak_tflops:
         Not every fp8 shape stays under its own loaded-clock peak: gemm_fp8.2048x12288x4096 gave 335.6 TFLOPS at a sampled
         2520 MHz (101.6%); one clock sample per workload is an instantaneous read that moved between 2445 and 2715 MHz across
         fp8 shapes, so the ratio has about 2% of read noise. The GPU was shared with an idle 4B llama-server (6.9 GB VRAM,
-        0% utilisation).'
+        0% utilisation). Single loaded-clock sample (±2%); fp8 shapes 319.5–335.6 TFLOPS.'
   fp4:
     value: null
     provenance: spec
