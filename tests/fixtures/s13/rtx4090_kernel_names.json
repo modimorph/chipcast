@@ -1,0 +1,258 @@
+{
+ "kernels": [
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.2048x151936x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_32x6_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.1024x1024x1024"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_64x3_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.16x4096x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s16816gemm_bf16_64x64_ldg8_f2f_stages_64x5_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.128x1024x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.128x4096x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s1688gemm_bf16_128x128_ldg8_f2f_stages_32x1_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.2048x1024x4096",
+    "gemm_bf16.2048x2048x2048"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "ampere_bf16_s1688gemm_bf16_64x128_sliced1x2_ldg8_f2f_nn",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.2048x12288x4096",
+    "gemm_bf16.8192x8192x8192"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "sm89_xmma_gemm_e4m3bf16_e4m3f32_f32_tn_n_tilesize128x64x64_stage4_warpsize2x2x1_tensor16x8x32_algo2_execute_kernel__5x_cublas",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_fp8.2048x12288x4096",
+    "gemm_fp8.2048x4096x12288"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "sm89_xmma_gemm_e4m3bf16_e4m3f32_f32_tn_n_tilesize32x64x64_stage5_warpsize2x2x1_tensor16x8x32_algo2_execute_kernel__5x_cublas",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_fp8.128x1024x4096",
+    "gemm_fp8.128x151936x4096",
+    "gemm_fp8.16x1024x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "sm89_xmma_gemm_e4m3bf16_e4m3f32_f32_tn_n_tilesize64x128x64_stage4_warpsize2x2x1_tensor16x8x32_algo2_execute_kernel__5x_cublas",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_fp8.2048x1024x4096",
+    "gemm_fp8.2048x151936x4096",
+    "gemm_fp8.2048x2048x2048"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "sm89_xmma_gemm_e4m3bf16_e4m3f32_f32_tn_n_tilesize64x64x64_stage4_warpsize2x2x1_tensor16x8x32_algo2_execute_kernel__5x_cublas",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_fp8.128x12288x4096",
+    "gemm_fp8.128x4096x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "sm89_xmma_gemm_e4m3bf16_e4m3f32_f32_tn_n_tilesize64x64x64_stage6_warpsize2x2x1_tensor16x8x32_algo2_execute_kernel__5x_cublas",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_fp8.128x4096x12288"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, false, false, 8, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.1x4096x4096"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, false, false, 9, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.1x1024x4096"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, true, false, 6, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "decode_gemv.1024x4096",
+    "decode_gemv.151936x4096",
+    "decode_gemv.4096x4096"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, true, false, 7, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "decode_gemv.12288x4096",
+    "decode_gemv.4096x12288"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<long, long, __nv_bfloat16, float, float, float, false, true, false, false, 9, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<float const>, cublasGemvTensorStridedBatched<float>, float>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.1x12288x4096"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnSelf_add<float>, std::array<char*, 2ul>, false>(int, at::native::CUDAFunctorOnSelf_add<float>, std::array<char*, 2ul>)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "launch.empty"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void cublasLt::splitKreduce_kernel<32, 16, int, __nv_bfloat16, __nv_bfloat16, float, __nv_bfloat16, false, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, true, false, false, false>(cublasLt::cublasSplitKParams<float>, __nv_bfloat16 const*, __nv_bfloat16 const*, __nv_bfloat16*, __nv_bfloat16*, float const*, float const*, __nv_bfloat16 const*, __nv_bfloat16 const*, __nv_bfloat16*, void*, long, float*, int*, float*, float*, float const*, float const*, float const*, float const*, float const*)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.128x1024x4096"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void cublasLt::splitKreduce_kernel<32, 16, int, float, __nv_bfloat16, float, __nv_bfloat16, false, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, true, false, false, false>(cublasLt::cublasSplitKParams<float>, float const*, __nv_bfloat16 const*, __nv_bfloat16*, __nv_bfloat16*, float const*, float const*, __nv_bfloat16 const*, float const*, __nv_bfloat16*, void*, long, float*, int*, float*, float*, float const*, float const*, float const*, float const*, float const*)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.16x1024x4096",
+    "gemm_bf16.16x4096x12288",
+    "gemm_bf16.1x12288x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_128x64_32x6_nn_align2>(cutlass_80_tensorop_bf16_s16816gemm_bf16_128x64_32x6_nn_align2::Params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.16x12288x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_256x64_32x4_nn_align2>(cutlass_80_tensorop_bf16_s16816gemm_bf16_256x64_32x4_nn_align2::Params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.16x151936x4096"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_64x64_64x6_nn_align2>(cutlass_80_tensorop_bf16_s16816gemm_bf16_64x64_64x6_nn_align2::Params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.1x4096x12288"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_64x64_32x6_nn_align8>(cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_64x64_32x6_nn_align8::Params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.128x12288x4096",
+    "gemm_bf16.128x151936x4096",
+    "gemm_bf16.128x4096x12288"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_s16816gemm_bf16_64x64_32x6_nn_align8>(cutlass_80_tensorop_s16816gemm_bf16_64x64_32x6_nn_align8::Params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "gemm_bf16.16x1024x4096",
+    "gemm_bf16.16x4096x12288"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void pytorch_flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<128, 64, 128, 4, false, false, cutlass::bfloat16_t, Flash_kernel_traits<128, 64, 128, 4, cutlass::bfloat16_t> >, 4, 2, true>(pytorch_flash::Flash_fwd_params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "attn_decode.b8.kv1024",
+    "attn_decode.b8.kv32768",
+    "attn_decode.b8.kv8192"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void pytorch_flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<128, 64, 128, 4, false, false, cutlass::bfloat16_t, Flash_kernel_traits<128, 64, 128, 4, cutlass::bfloat16_t> >, 4, 3, true>(pytorch_flash::Flash_fwd_params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "attn_decode.b1.kv1024"
+   ]
+  },
+  {
+   "instr_class": "none",
+   "name": "void pytorch_flash::flash_fwd_splitkv_combine_kernel<Flash_fwd_kernel_traits<128, 64, 128, 4, false, false, cutlass::bfloat16_t, Flash_kernel_traits<128, 64, 128, 4, cutlass::bfloat16_t> >, 4, 5, true>(pytorch_flash::Flash_fwd_params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "attn_decode.b1.kv32768",
+    "attn_decode.b1.kv8192"
+   ]
+  },
+  {
+   "instr_class": "mma_sync",
+   "name": "void pytorch_flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<128, 64, 128, 4, false, false, cutlass::bfloat16_t, Flash_kernel_traits<128, 64, 128, 4, cutlass::bfloat16_t> >, false, false, false, false, true, false, true, false>(pytorch_flash::Flash_fwd_params)",
+   "run_id": "rtx4090-20261118a",
+   "workloads": [
+    "attn_decode.b1.kv1024",
+    "attn_decode.b1.kv32768",
+    "attn_decode.b1.kv8192"
+   ]
+  }
+ ],
+ "source": "ledger/measurements/rtx4090/rtx4090-20261118a.jsonl on origin/ledger (the stored kernels of the first real run, 20 Nov 2026)"
+}
