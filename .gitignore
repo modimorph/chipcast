@@ -34,3 +34,5 @@ CLAUDE.local.md
 
 # raw bench output of a run; the stamped copy lives on the ledger branch
 runs/
+# the reinforce run reports are tracked (issue #11)
+!research/runs/

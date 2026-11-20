@@ -547,3 +547,43 @@ def test_the_script_has_no_command_that_opens_merges_pushes_or_approves():
     ):
         assert bad not in code, bad
     assert '"label", "create"' in code  # the one gh write, never reached by --dry-run
+
+
+def test_a_candidate_that_names_a_listed_repo_goes_to_the_judge(tmp_path):
+    # the paper shares few words with the repo's summary but names the repo (the PipeWeave case)
+    row = SourceRow(
+        id="gh:zksainx/pipeweave",
+        score=80,
+        summary="cross-hardware latency predictor with analytical features and small MLPs",
+        year=2025,
+        label="repository",
+        language="English",
+        link="https://github.com/zksainx/pipeweave",
+        status="seed",
+        added_date="2026-11-17",
+        source_run="seed-2026-11-17",
+    ).to_line()
+    root = root_with(tmp_path, row)
+    c = cand(
+        "https://arxiv.org/abs/2601.14910",
+        title="PipeWeave: Synergizing Analytical and Learning Models",
+        summary="instruction pipelines feed a machine-learning model across 11 GPU types",
+    )
+    r = rf.dedupe_candidates(root, [c])["candidates"][0]
+    assert r["verdict"] == "needs-judge" and r["name_hits"] == ["gh:zksainx/pipeweave"]
+    assert (
+        r["neighbors"][0][0] == "gh:zksainx/pipeweave"
+        and "names an existing repo" in r["flags"][0]
+    )
+    j = {
+        "candidates": {
+            r["id"]: {
+                "verdict": "same",
+                "matched": "gh:zksainx/pipeweave",
+                "why": "paper of the repo",
+            }
+        }
+    }
+    r2 = rf.dedupe_candidates(root, [c], j)["candidates"][0]
+    assert r2["verdict"] == "idea-dup" and r2["matched"] == "gh:zksainx/pipeweave"
+    assert rf.name_hits("nothing here", rf.load_sources(root)) == []

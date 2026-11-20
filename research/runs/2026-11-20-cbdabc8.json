@@ -1,0 +1,977 @@
+{
+  "dedupe": {
+    "candidates": [
+      {
+        "evidence_grade": "abstract",
+        "flags": [],
+        "id": "arxiv:2605.04178",
+        "label": "paper",
+        "language": "English",
+        "link": "https://arxiv.org/abs/2605.04178",
+        "matched": "arxiv:2605.04178",
+        "name_hits": [],
+        "neighbors": [],
+        "summary": "Analytical performance models for NVIDIA B200 and AMD MI300A built from microbenchmarks; mean absolute error 1.31% and 0.09% against naive roofline above 95%; extended to H200 and MI250X by updating bandwidth, capacity and cache parameters. Code promised on acceptance.",
+        "title": "Microbenchmark-Driven Analytical Performance Modeling Across Modern GPU Architectures",
+        "verdict": "exact-dup",
+        "year": 2026
+      },
+      {
+        "evidence_grade": "abstract",
+        "flags": [
+          "names an existing repo: gh:zksainx/pipeweave",
+          "judge: the paper whose code repository is already listed (Apache-2.0, same name PipeWeave)"
+        ],
+        "id": "arxiv:2601.14910",
+        "label": "paper",
+        "language": "English",
+        "link": "https://arxiv.org/abs/2601.14910",
+        "matched": "gh:zksainx/pipeweave",
+        "name_hits": [
+          "gh:zksainx/pipeweave"
+        ],
+        "neighbors": [
+          [
+            "gh:zksainx/pipeweave",
+            44
+          ],
+          [
+            "arxiv:2511.07229",
+            45
+          ],
+          [
+            "url:c2e87a285416",
+            45
+          ],
+          [
+            "arxiv:2606.28565",
+            44
+          ],
+          [
+            "gh:atlas-ascend-fork/npu-simulator",
+            44
+          ]
+        ],
+        "summary": "Analytical estimate of a kernel's demand on GPU instruction pipelines feeds a machine-learning model; about 6.1% kernel-level and 8.5% end-to-end error across 11 GPU types; code at github.com/zksainx/pipeweave (Apache-2.0).",
+        "title": "PipeWeave: Synergizing Analytical and Learning Models for Unified GPU Performance Prediction",
+        "verdict": "idea-dup",
+        "year": 2026
+      },
+      {
+        "evidence_grade": "abstract",
+        "flags": [],
+        "id": "arxiv:2512.02189",
+        "label": "paper",
+        "language": "English",
+        "link": "https://arxiv.org/abs/2512.02189",
+        "matched": null,
+        "name_hits": [],
+        "neighbors": [
+          [
+            "gh:aliyun/simai",
+            48
+          ],
+          [
+            "gh:sitar-lab/neusight",
+            48
+          ],
+          [
+            "arxiv:2505.01616",
+            47
+          ],
+          [
+            "arxiv:2512.19606",
+            46
+          ],
+          [
+            "url:13546e24bf37",
+            46
+          ]
+        ],
+        "summary": "Open microbenchmark suite for the B200 comparing memory system, tensor cores and FP32 to FP4 formats with the H200; GEMM, transformer inference and training results; no repository link on the page.",
+        "title": "Microbenchmarking NVIDIA's Blackwell Architecture: An in-depth Architectural Analysis",
+        "verdict": "new",
+        "year": 2025
+      },
+      {
+        "evidence_grade": "abstract",
+        "flags": [],
+        "id": "arxiv:2603.00549",
+        "label": "paper",
+        "language": "English",
+        "link": "https://arxiv.org/abs/2603.00549",
+        "matched": null,
+        "name_hits": [],
+        "neighbors": [
+          [
+            "url:c2e87a285416",
+            48
+          ],
+          [
+            "x:2121252092837036218",
+            46
+          ],
+          [
+            "gh:zksainx/pipeweave",
+            45
+          ],
+          [
+            "arxiv:2405.05465",
+            43
+          ],
+          [
+            "arxiv:2605.21312",
+            43
+          ]
+        ],
+        "summary": "Predicts DNN latency on NVIDIA GPUs from the parallel thread architecture, classifying kernels by configuration; under 10% error for Transformers, 3 to 8% for Triton, Flash Attention and Cutlass attention kernels; no code linked.",
+        "title": "PM2Lat: Highly Accurate and Generalized Prediction of DNN Execution Latency on GPUs",
+        "verdict": "new",
+        "year": 2026
+      },
+      {
+        "evidence_grade": "metadata",
+        "flags": [],
+        "id": "url:35c90f51bc4c",
+        "label": "blog post",
+        "language": "English",
+        "link": "https://news.lavx.hu/article/neusight-gpu-emulator-predict-cuda-kernel-performance-with-99-accuracy-without-running-a-single-line-of-code",
+        "matched": null,
+        "name_hits": [],
+        "neighbors": [],
+        "summary": "Secondary news article about a GPU emulator; accuracy figures not confirmed against a primary source.",
+        "title": "NeuSight GPU Emulator: Predict CUDA Kernel Performance with 99% Accuracy (news write-up)",
+        "verdict": "dropped-unopened",
+        "year": 2026
+      },
+      {
+        "evidence_grade": "metadata",
+        "flags": [],
+        "id": "url:9ee8e7b643a8",
+        "label": "repository",
+        "language": "English",
+        "link": "https://huggingface.co/RajBhope/gpu-runtime-predictor/blob/main/README.md",
+        "matched": null,
+        "name_hits": [],
+        "neighbors": [],
+        "summary": "A model card for a GPU runtime predictor; seen as a search snippet only.",
+        "title": "gpu-runtime-predictor README (Hugging Face)",
+        "verdict": "dropped-unopened",
+        "year": 2026
+      }
+    ],
+    "counts": {
+      "exact_dup": 1,
+      "found": 6,
+      "idea_dup": 1,
+      "new": 2,
+      "opened": 4
+    },
+    "threshold": 55
+  },
+  "dry_run": true,
+  "fingerprint": {
+    "cards": {
+      "b200": {
+        "arch": "sm_100",
+        "fields": 13,
+        "measured": 0,
+        "name": "NVIDIA B200 (HGX B200 SXM)",
+        "null_values": 3,
+        "verified": 0
+      },
+      "b300": {
+        "arch": "sm_103",
+        "fields": 13,
+        "measured": 0,
+        "name": "NVIDIA B300 (HGX B300 SXM, Blackwell Ultra)",
+        "null_values": 3,
+        "verified": 0
+      },
+      "h100_sxm": {
+        "arch": "sm_90",
+        "fields": 13,
+        "measured": 0,
+        "name": "NVIDIA H100 SXM (80 GB)",
+        "null_values": 2,
+        "verified": 0
+      },
+      "h200": {
+        "arch": "sm_90",
+        "fields": 13,
+        "measured": 0,
+        "name": "NVIDIA H200 SXM (141 GB)",
+        "null_values": 4,
+        "verified": 0
+      },
+      "rtx4090": {
+        "arch": "sm_89",
+        "fields": 16,
+        "measured": 3,
+        "name": "NVIDIA GeForce RTX 4090",
+        "null_values": 1,
+        "verified": 0
+      }
+    },
+    "gaps": "research/gaps.md absent",
+    "pinned_upstreams": 32,
+    "predictors": [
+      "eff_transfer (rough_prior)",
+      "spec_roofline (baseline)",
+      "spec_roofline (default)",
+      "wave_scaling (candidate)",
+      "wave_scaling (default)"
+    ],
+    "suite_v0_workloads": {
+      "attn_decode": 6,
+      "copy": 3,
+      "gemm": 41,
+      "gemv": 5,
+      "launch": 1
+    }
+  },
+  "focus": null,
+  "pairs": [
+    {
+      "a": "arxiv:2405.05465",
+      "a_summary": "Vidur is a simulator for LLM inference that models operator performance from profiling plus prediction; it reports under 9% latency error, and its Vidur-Search found a LLaMA2-70B config in about one CPU-hour versus about 42K GPU-hours of real trials. (snippet only)",
+      "b": "url:d3c4a5ea4cd1",
+      "b_summary": "LLMCompass (ISCA 2024) is a hardware evaluation framework for LLM inference with a mapper and a cost and area model; it reports 4.1% error on LLM inference and a design with 3.41x performance per cost versus an A100. (snippet only)",
+      "signal": "ratio 56",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:ai-dynamo/aisimulate",
+      "a_summary": "AISim / AISimulate (NVIDIA ai-dynamo, created 2026-08): predicts LLM serving behavior and searches deployment configs offline without a GPU cluster; successor to AIConfigurator (AIC) which now points new work here; README examples use h200_sxm; FPM accuracy dataset on Hugging Face.",
+      "b": "gh:sgl-project/sglang/tools/sglang-simulator",
+      "b_summary": "SGLang Simulator (tools/sglang-simulator, added 2026-09-04 in PR #33824 \"high-fidelity CPU-based inference simulator\"): reuses SGLang's real scheduler and cache code, replaces model forward with a latency predictor (AISimulate, ML or replay data), supports trace replay and hierarchical cache simulation without loading weights; validated with SGLang v0.5.16-0.5.18 (English README).",
+      "signal": "name aisimulate",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:ai-dynamo/aisimulate",
+      "a_summary": "AISim / AISimulate (NVIDIA ai-dynamo, created 2026-08): predicts LLM serving behavior and searches deployment configs offline without a GPU cluster; successor to AIConfigurator (AIC) which now points new work here; README examples use h200_sxm; FPM accuracy dataset on Hugging Face.",
+      "b": "gh:ai-dynamo/aiconfigurator",
+      "b_summary": "AIConfigurator repo: README states new development moves to AISimulate; offline optimization of disaggregated Dynamo configs.",
+      "signal": "name aisimulate name aiconfigurator",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2407.13853",
+      "a_summary": "NeuSight estimates training and inference speed on GPUs without running on them by predicting per-tile kernel times; it reports 2.3% error on GPT-3 on H100.",
+      "b": "gh:sitar-lab/neusight",
+      "b_summary": "NeuSight code repository (MIT).",
+      "signal": "name neusight",
+      "verdict": "same",
+      "why": "paper and its code repository"
+    },
+    {
+      "a": "arxiv:2602.23036",
+      "a_summary": "LLMServingSim 2.0 paper: system-level simulator for heterogeneous and disaggregated LLM serving; about 0.95% average error against real deployments; complex configs simulate in about 10 minutes.",
+      "b": "gh:casys-kaist/llmservingsim",
+      "b_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "signal": "name llmservingsim",
+      "verdict": "same",
+      "why": "paper and the repository of that version"
+    },
+    {
+      "a": "arxiv:2602.23036",
+      "a_summary": "LLMServingSim 2.0 paper: system-level simulator for heterogeneous and disaggregated LLM serving; about 0.95% average error against real deployments; complex configs simulate in about 10 minutes.",
+      "b": "arxiv:2408.05499",
+      "b_summary": "LLMServingSim is a HW/SW co-simulator for LLM serving that can plug in different accelerator toolchains; it reports under 14.7% error against a real GPU serving system and 91.5x faster simulation than accelerator simulators.",
+      "signal": "ratio 62",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2602.23036",
+      "a_summary": "LLMServingSim 2.0 paper: system-level simulator for heterogeneous and disaggregated LLM serving; about 0.95% average error against real deployments; complex configs simulate in about 10 minutes.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:sitar-lab/neusight",
+      "a_summary": "NeuSight code repository (MIT).",
+      "b": "url:c2e87a285416",
+      "b_summary": "RightNow AI blog \"I Built a GPU Emulator That Predicts Performance Without Running Code\": three-tier emulator; the main tier (NeuSight-style) splits a kernel into L2-cache-sized tiles and models occupancy, bandwidth and latency per GPU architecture, claims 98-99% accuracy and 100-500 ms per emulation. Original URL now redirects to the blog index; archived copy from 11 Nov 2025.",
+      "signal": "name neusight",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "url:2856a348b8cd",
+      "a_summary": "Alibaba Cloud Tair KVCache team (Juejin): Tair-KVCache-HiSim, described as the first high-fidelity LLM inference simulator for distributed multi-level KVCache; models request lifecycle, cache tiers and heterogeneous batching; claims under 5% end-to-end error on a general CPU and searches the Pareto front of GPU model, parallelism, quantization and storage tiers under SLOs.",
+      "b": "gh:alibaba/tair-kvcache",
+      "b_summary": "alibaba/tair-kvcache (Apache-2.0, README_zh.md included): open-sources Tair KVCache Manager and the HiSim CPU-based inference simulator (trace replay predicts TTFT, TPOT, throughput without GPUs; legacy version under 5% error for SGLang + Qwen3 dense on H20); README says HiSim now continues as the SGLang Simulator and a vLLM simulator branch.",
+      "signal": "name tairkvcache",
+      "verdict": "same",
+      "why": "blog post and the repository it announces"
+    },
+    {
+      "a": "url:d3c4a5ea4cd1",
+      "a_summary": "LLMCompass (ISCA 2024) is a hardware evaluation framework for LLM inference with a mapper and a cost and area model; it reports 4.1% error on LLM inference and a design with 3.41x performance per cost versus an A100. (snippet only)",
+      "b": "gh:princetonuniversity/llmcompass",
+      "b_summary": "Repository with the implementation of LLMCompass (BSD-3-Clause); the ISCA artifact sits on the ISCA_AE branch.",
+      "signal": "name llmcompass",
+      "verdict": "same",
+      "why": "paper and its repository"
+    },
+    {
+      "a": "arxiv:2605.21312",
+      "a_summary": "Frontier paper: event-driven simulator for co-located, prefill-decode and attention-FFN disaggregated serving; validated on 16 H800 GPUs (throughput error below 4%); runs on CPUs, scales to over 1K GPUs.",
+      "b": "gh:netx-lab/frontier",
+      "b_summary": "Frontier repo (NetX-lab, created 2026-05, MIT, last push 2026-11-13).",
+      "signal": "name frontier",
+      "verdict": "same",
+      "why": "paper and its repository"
+    },
+    {
+      "a": "arxiv:2605.21312",
+      "a_summary": "Frontier paper: event-driven simulator for co-located, prefill-decode and attention-FFN disaggregated serving; validated on 16 H800 GPUs (throughput error below 4%); runs on CPUs, scales to over 1K GPUs.",
+      "b": "arxiv:2508.03148",
+      "b_summary": "Frontier paper (v1): discrete-event simulator for co-located and disaggregated LLM inference including expert-parallel MoE and attention/FFN split.",
+      "signal": "ratio 59",
+      "verdict": "unsure",
+      "why": "two Frontier arXiv entries; may be a new version or a second paper"
+    },
+    {
+      "a": "gh:alibaba/tair-kvcache",
+      "a_summary": "alibaba/tair-kvcache (Apache-2.0, README_zh.md included): open-sources Tair KVCache Manager and the HiSim CPU-based inference simulator (trace replay predicts TTFT, TPOT, throughput without GPUs; legacy version under 5% error for SGLang + Qwen3 dense on H20); README says HiSim now continues as the SGLang Simulator and a vLLM simulator branch.",
+      "b": "gh:sgl-project/sglang/tools/sglang-simulator",
+      "b_summary": "SGLang Simulator (tools/sglang-simulator, added 2026-09-04 in PR #33824 \"high-fidelity CPU-based inference simulator\"): reuses SGLang's real scheduler and cache code, replaces model forward with a latency predictor (AISimulate, ML or replay data), supports trace replay and hierarchical cache simulation without loading weights; validated with SGLang v0.5.16-0.5.18 (English README).",
+      "signal": "name sglang",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:sgl-project/sglang/tools/sglang-simulator",
+      "a_summary": "SGLang Simulator (tools/sglang-simulator, added 2026-09-04 in PR #33824 \"high-fidelity CPU-based inference simulator\"): reuses SGLang's real scheduler and cache code, replaces model forward with a latency predictor (AISimulate, ML or replay data), supports trace replay and hierarchical cache simulation without loading weights; validated with SGLang v0.5.16-0.5.18 (English README).",
+      "b": "url:5ada7abe80a4",
+      "b_summary": "PyTorch Korea forum (Korean): introduces BentoML's open-source llm-optimizer, which benchmarks and tunes vLLM and SGLang against latency and throughput SLOs and has an estimate feature that predicts performance before running.",
+      "signal": "name sglang",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:sgl-project/sglang/tools/sglang-simulator",
+      "a_summary": "SGLang Simulator (tools/sglang-simulator, added 2026-09-04 in PR #33824 \"high-fidelity CPU-based inference simulator\"): reuses SGLang's real scheduler and cache code, replaces model forward with a latency predictor (AISimulate, ML or replay data), supports trace replay and hierarchical cache simulation without loading weights; validated with SGLang v0.5.16-0.5.18 (English README).",
+      "b": "gh:cachemon/prefixsim",
+      "b_summary": "cacheMon/PrefixSim (Apache-2.0): fast simulator of the KV-block prefix cache in vLLM/SGLang-style engines; replays real request traces to compare eviction policies.",
+      "signal": "name sglang",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2511.07229",
+      "a_summary": "LLMServingSim2.0 (Cho, Choi, Park) is a trace-driven system simulator for heterogeneous hardware and serving techniques; an operator-level profiler adds a new accelerator with one command, with 1.9% error reproducing GPU serving and a TPU case study with 18.5x fewer lines of code. No GitHub link on the arXiv page.",
+      "b": "gh:casys-kaist/llmservingsim",
+      "b_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "signal": "name llmservingsim",
+      "verdict": "same",
+      "why": "paper and the repository of that system"
+    },
+    {
+      "a": "arxiv:2511.07229",
+      "a_summary": "LLMServingSim2.0 (Cho, Choi, Park) is a trace-driven system simulator for heterogeneous hardware and serving techniques; an operator-level profiler adds a new accelerator with one command, with 1.9% error reproducing GPU serving and a TPU case study with 18.5x fewer lines of code. No GitHub link on the arXiv page.",
+      "b": "arxiv:2408.05499",
+      "b_summary": "LLMServingSim is a HW/SW co-simulator for LLM serving that can plug in different accelerator toolchains; it reports under 14.7% error against a real GPU serving system and 91.5x faster simulation than accelerator simulators.",
+      "signal": "ratio 56",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2511.07229",
+      "a_summary": "LLMServingSim2.0 (Cho, Choi, Park) is a trace-driven system simulator for heterogeneous hardware and serving techniques; an operator-level profiler adds a new accelerator with one command, with 1.9% error reproducing GPU serving and a TPU case study with 18.5x fewer lines of code. No GitHub link on the arXiv page.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:casys-kaist/llmservingsim",
+      "a_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "b": "gh:microsoft/apex_plus",
+      "b_summary": "APEX+ repo (Microsoft, MIT): LLM serving simulator that searches parallel execution plans; ships op-level profiles for V100-16GB, H100 SXM and H200 SXM, other hardware via your own profiles.",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:casys-kaist/llmservingsim",
+      "a_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "b": "arxiv:2408.05499",
+      "b_summary": "LLMServingSim is a HW/SW co-simulator for LLM serving that can plug in different accelerator toolchains; it reports under 14.7% error against a real GPU serving system and 91.5x faster simulation than accelerator simulators.",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:casys-kaist/llmservingsim",
+      "a_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "b": "gh:dooly-project/doolysim",
+      "b_summary": "DoolySim: discrete-event vLLM serving simulator that reuses real vLLM scheduler code and predicts step latency with regression models trained on a DoolyProf profiling database; MIT.",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:casys-kaist/llmservingsim",
+      "a_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim name llmservingsim",
+      "verdict": "unsure",
+      "why": "maintained repo and the anonymized artifact of an earlier version of the same system"
+    },
+    {
+      "a": "gh:casys-kaist/llmservingsim",
+      "a_summary": "LLMServingSim repo (MIT): Python frontend mirroring vLLM's scheduler on the ASTRA-Sim network backend, driven by vLLM-based layer profiles; models accelerators plus CPU, CXL and PIM memory, includes profiles for GPUs such as RTX 4090; simulation runs on CPU. Page content is from the 2.0 line.",
+      "b": "gh:astra-sim/astra-sim",
+      "b_summary": "ASTRA-sim repo (recent push 2026-10-29): hierarchical network and disaggregated systems simulation for large-model training (description only; used as backend by LLMServingSim).",
+      "signal": "name llmservingsim name astrasim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2512.04226",
+      "a_summary": "tritonBLAS: deterministic analytical model from cache hierarchy and matrix shape that picks GEMM kernel parameters without runtime autotuning; reaches over 95% of autotuned performance.",
+      "b": "arxiv:2406.01698",
+      "b_summary": "GenZ is an analytical tool that estimates LLM inference performance across model architectures, serving optimizations and hardware platform parameters, validated on real hardware.",
+      "signal": "ratio 55",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2507.14397",
+      "a_summary": "LIMINAL: analytical performance model of LLM decode limits across current, near-future and hypothetical hardware; 7.6% mean absolute error against existing hardware.",
+      "b": "arxiv:2406.01698",
+      "b_summary": "GenZ is an analytical tool that estimates LLM inference performance across model architectures, serving optimizations and hardware platform parameters, validated on real hardware.",
+      "signal": "ratio 57",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:microsoft/apex_plus",
+      "a_summary": "APEX+ repo (Microsoft, MIT): LLM serving simulator that searches parallel execution plans; ships op-level profiles for V100-16GB, H100 SXM and H200 SXM, other hardware via your own profiles.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2408.05499",
+      "a_summary": "LLMServingSim is a HW/SW co-simulator for LLM serving that can plug in different accelerator toolchains; it reports under 14.7% error against a real GPU serving system and 91.5x faster simulation than accelerator simulators.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim",
+      "verdict": "same",
+      "why": "paper and its artifact repository"
+    },
+    {
+      "a": "arxiv:2408.05499",
+      "a_summary": "LLMServingSim is a HW/SW co-simulator for LLM serving that can plug in different accelerator toolchains; it reports under 14.7% error against a real GPU serving system and 91.5x faster simulation than accelerator simulators.",
+      "b": "arxiv:2404.14527",
+      "b_summary": "Melange finds that the cheapest LLM serving setup is often a mix of GPU types and frames GPU allocation as cost-aware bin packing; it reports up to 77% lower cost than one GPU type.",
+      "signal": "ratio 57",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:netx-lab/frontier",
+      "a_summary": "Frontier repo (NetX-lab, created 2026-05, MIT, last push 2026-11-13).",
+      "b": "arxiv:2508.03148",
+      "b_summary": "Frontier paper (v1): discrete-event simulator for co-located and disaggregated LLM inference including expert-parallel MoE and attention/FFN split.",
+      "signal": "name frontier",
+      "verdict": "unsure",
+      "why": "repo and one of two Frontier papers; unclear which paper it belongs to"
+    },
+    {
+      "a": "gh:netx-lab/frontier",
+      "a_summary": "Frontier repo (NetX-lab, created 2026-05, MIT, last push 2026-11-13).",
+      "b": "gh:infatoshi/kernelbench.com",
+      "b_summary": "Infatoshi/kernelbench.com: website and evals where frontier coding agents write GPU kernels, graded against a roofline or speedup ceiling and audited for reward hacking; GPU sessions launch on rented cloud GPUs.",
+      "signal": "name frontier",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2605.31464",
+      "a_summary": "GPU Forecasters: language models predict relative kernel speed and defer uncertain cases to real hardware, so a search evaluates several times more kernel candidates under the same GPU budget.",
+      "b": "gh:codezakh/gpu-forecasters",
+      "b_summary": "gpu-forecasters code.",
+      "signal": "name gpuforecasters",
+      "verdict": "same",
+      "why": "paper and its code"
+    },
+    {
+      "a": "arxiv:2605.31464",
+      "a_summary": "GPU Forecasters: language models predict relative kernel speed and defer uncertain cases to real hardware, so a search evaluates several times more kernel candidates under the same GPU budget.",
+      "b": "x:2061980435731890248",
+      "b_summary": "X, @cv_usk: summary of \"GPU Forecasters\": an LLM predicts which candidate kernel is faster and only promising ones run on the real GPU, so the same GPU budget finds faster kernels.",
+      "signal": "ratio 58",
+      "verdict": "same",
+      "why": "X summary of the paper"
+    },
+    {
+      "a": "arxiv:2503.08415",
+      "a_summary": "TokenSim: simulator for hardware and software exploration of LLM inference (scheduling, memory management); reports under 1% error against real datasets.",
+      "b": "gh:pku-lemonade/tokensim",
+      "b_summary": "TokenSim repo (Apache-2.0): deterministic discrete-event simulator of LLM serving clusters; predicts latency, throughput and resource use on one CPU with no GPU or weights.",
+      "signal": "name tokensim",
+      "verdict": "same",
+      "why": "paper and its repository"
+    },
+    {
+      "a": "arxiv:2503.08415",
+      "a_summary": "TokenSim: simulator for hardware and software exploration of LLM inference (scheduling, memory management); reports under 1% error against real datasets.",
+      "b": "url:13546e24bf37",
+      "b_summary": "MLSys 2026 oral, Charon: modular fine-grained simulator for large-scale LLM training and inference, under 5.35% overall error; no code link on the page.",
+      "signal": "ratio 55",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:pku-lemonade/tokensim",
+      "a_summary": "TokenSim repo (Apache-2.0): deterministic discrete-event simulator of LLM serving clusters; predicts latency, throughput and resource use on one CPU with no GPU or weights.",
+      "b": "gh:dooly-project/doolysim",
+      "b_summary": "DoolySim: discrete-event vLLM serving simulator that reuses real vLLM scheduler code and predicts step latency with regression models trained on a DoolyProf profiling database; MIT.",
+      "signal": "ratio 58",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:pku-lemonade/tokensim",
+      "a_summary": "TokenSim repo (Apache-2.0): deterministic discrete-event simulator of LLM serving clusters; predicts latency, throughput and resource use on one CPU with no GPU or weights.",
+      "b": "gh:ibm/opal-sim",
+      "b_summary": "IBM/opal-sim (Apache-2.0): discrete-event LLM inference platform simulator in pure Python for exploring policies and deployment configurations.",
+      "signal": "ratio 55",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:dooly-project/doolysim",
+      "a_summary": "DoolySim: discrete-event vLLM serving simulator that reuses real vLLM scheduler code and predicts step latency with regression models trained on a DoolyProf profiling database; MIT.",
+      "b": "gh:anon-iiswc24/llmservingsim",
+      "b_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "url:a860471e07fe",
+      "a_summary": "PFN tech blog (ja), Shinichiro Hamaji, \"AI compiler に向けたとりくみ\": AI agents ported PLaMo 3 31B to MN-Core L1000 fully automatically; because no real L1000 hardware exists yet, kernels were assembled and inference results were checked for agreement on an emulator; estimated as about one person-month of work done by hand before.",
+      "b": "url:f274c945a4c3",
+      "b_summary": "PFN tech blog (ja): AI agents (up to about 100 in parallel) ported 711 LLMs from Hugging Face to MN-Core L1000 with no human in the loop, verified by inference on the emulator; covers 99% of downloads of about 2,300 decoder-only text models; over 3,500 files and 1M lines edited in 3-4 weeks.",
+      "signal": "ratio 57",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:aliyun/simai",
+      "a_summary": "SimAI repository (Apache-2.0): full-stack simulator with AICB workload generator, SimCCL, astra-sim and ns-3 parts; its multi-request inference module (vidur-alibabacloud) runs only for NVIDIA Hopper (SM90) and Blackwell (SM100). Page now shows 2026 news, so the repo is still active.",
+      "b": "gh:astra-sim/astra-sim",
+      "b_summary": "ASTRA-sim repo (recent push 2026-10-29): hierarchical network and disaggregated systems simulation for large-model training (description only; used as backend by LLMServingSim).",
+      "signal": "name astrasim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2512.19606",
+      "a_summary": "RAPID-LLM: performance modeling framework for distributed LLM training and inference on GPU clusters from workload and hardware specs, without traces or cycle-level simulation; models tiling, memory, interconnect congestion and failed links.",
+      "b": "arxiv:2504.09307",
+      "b_summary": "Lumos: trace-driven performance modeling and estimation toolkit for large-scale LLM training, evaluated on a production cluster with up to 512 GPUs.",
+      "signal": "ratio 56",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2512.19606",
+      "a_summary": "RAPID-LLM: performance modeling framework for distributed LLM training and inference on GPU clusters from workload and hardware specs, without traces or cycle-level simulation; models tiling, memory, interconnect congestion and failed links.",
+      "b": "arxiv:2505.01616",
+      "b_summary": "Phantora is a hybrid GPU cluster simulator that runs unmodified ML frameworks in containers and intercepts GPU and communication calls; the paper says it estimates training performance on a single GPU with accuracy comparable to static workload simulation.",
+      "signal": "ratio 56",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:codezakh/gpu-forecasters",
+      "a_summary": "gpu-forecasters code.",
+      "b": "x:2061848168610881705",
+      "b_summary": "@codezakh: GPU Forecasters: LLMs as selective surrogates of a GPU; 12k kernels cost 400M reasoning tokens and 600 GPU-hours; measuring only the top 10% predicted candidates finds a kernel within 20% of the pool's best.",
+      "signal": "name gpuforecasters",
+      "verdict": "same",
+      "why": "code and the author's X post about it"
+    },
+    {
+      "a": "gh:codezakh/gpu-forecasters",
+      "a_summary": "gpu-forecasters code.",
+      "b": "x:2061980435731890248",
+      "b_summary": "X, @cv_usk: summary of \"GPU Forecasters\": an LLM predicts which candidate kernel is faster and only promising ones run on the real GPU, so the same GPU budget finds faster kernels.",
+      "signal": "name gpuforecasters",
+      "verdict": "same",
+      "why": "code and an X summary of the paper"
+    },
+    {
+      "a": "gh:ai-dynamo/aiconfigurator",
+      "a_summary": "AIConfigurator repo: README states new development moves to AISimulate; offline optimization of disaggregated Dynamo configs.",
+      "b": "x:2108467562879365261",
+      "b_summary": "X post by @NFT_Chen (Chinese): Xiaomi MiMo inference-optimization interview questions, including where AI Configurator gets operator latencies (measured, SOL theory, interpolation) and how MAPE under 10% is validated, and the core of a PD-disaggregation simulator (single-process virtual clock, request state machine).",
+      "signal": "name aiconfigurator",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:nvidia/sol-execbench",
+      "a_summary": "SOL-ExecBench repo (NVIDIA, Apache-2.0): official evaluations run on B200 with SM clocks locked at 1500 MHz; SOL-Score is relative to the B200 roofline; supports PyTorch, Triton, CUTLASS, CuTe DSL, cuTile, CUDA C++.",
+      "b": "arxiv:2603.19173",
+      "b_summary": "SOL-ExecBench paper: 235 CUDA kernel problems from 124 models aimed at Blackwell, scored against analytically derived speed-of-light bounds (SOLAR) instead of software speedup; harness checks for reward hacking.",
+      "signal": "name solexecbench",
+      "verdict": "same",
+      "why": "benchmark repo and its paper"
+    },
+    {
+      "a": "gh:nvidia/sol-execbench",
+      "a_summary": "SOL-ExecBench repo (NVIDIA, Apache-2.0): official evaluations run on B200 with SM clocks locked at 1500 MHz; SOL-Score is relative to the B200 roofline; supports PyTorch, Triton, CUTLASS, CuTe DSL, cuTile, CUDA C++.",
+      "b": "x:2110428372585394651",
+      "b_summary": "@dilarafsoylu: DuoDiscover treats evaluation cost as the bottleneck and lets agents discover cheap proxy evaluators; claims #1 on SOL-ExecBench and 2.68x over production TPU kernels.",
+      "signal": "name solexecbench",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "x:2061848168610881705",
+      "a_summary": "@codezakh: GPU Forecasters: LLMs as selective surrogates of a GPU; 12k kernels cost 400M reasoning tokens and 600 GPU-hours; measuring only the top 10% predicted candidates finds a kernel within 20% of the pool's best.",
+      "b": "x:2061980435731890248",
+      "b_summary": "X, @cv_usk: summary of \"GPU Forecasters\": an LLM predicts which candidate kernel is faster and only promising ones run on the real GPU, so the same GPU budget finds faster kernels.",
+      "signal": "ratio 63",
+      "verdict": "same",
+      "why": "two X posts about the same paper"
+    },
+    {
+      "a": "x:2119069615401714093",
+      "a_summary": "X post by @Ryrenz (Chinese): introduces llm-inference-capacity-handbook, a Chinese capacity-planning handbook (v8.0 excerpt, CC BY-NC-SA): Roofline at the physical layer, minimum of compute, TPOT-SLA and KV-slot walls at the system layer, queueing theory for latency; warns closed-loop load tests and ignoring prefill overestimate capacity about 4x.",
+      "b": "gh:shtjww/llm-inference-capacity-handbook",
+      "b_summary": "shtjww/llm-inference-capacity-handbook (Chinese, 186 stars): open excerpt of an LLM inference capacity-planning handbook: how many QPS N GPUs can serve, TTFT/TPOT/P95 by formula with worked examples, open-loop load testing, and a 5M-DAU purchasing case.",
+      "signal": "name llminferencecapacityhandbook",
+      "verdict": "same",
+      "why": "X post announcing the repository"
+    },
+    {
+      "a": "url:8f5ce9459083",
+      "a_summary": "ByteDance Seed paper page (Chinese site, English abstract): Charon, a unified fine-grained simulator for large-scale LLM training and inference; overall prediction error under 5.35% (under 3.74% for large-cluster training); page links only the arXiv PDF, no code.",
+      "b": "url:13546e24bf37",
+      "b_summary": "MLSys 2026 oral, Charon: modular fine-grained simulator for large-scale LLM training and inference, under 5.35% overall error; no code link on the page.",
+      "signal": "ratio 70",
+      "verdict": "same",
+      "why": "two pages of the same paper"
+    },
+    {
+      "a": "gh:anon-iiswc24/llmservingsim",
+      "a_summary": "Repository \"LLMServingSim: A HW/SW Co-Simulation Infrastructure for LLM Inference Serving Systems at Scale\" (anonymous IISWC 2024 artifact repo).",
+      "b": "gh:astra-sim/astra-sim",
+      "b_summary": "ASTRA-sim repo (recent push 2026-10-29): hierarchical network and disaggregated systems simulation for large-model training (description only; used as backend by LLMServingSim).",
+      "signal": "name llmservingsim",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "gh:shenh10/huggingarch",
+      "a_summary": "shenh10/HuggingArch (MIT): turns a Hugging Face model id into a declarative spec, checks it against the real checkpoint, and reports architecture, cost and capacity with no weights and optional GPU.",
+      "b": "x:2118961906761580781",
+      "b_summary": "@thuHanShen: HuggingArch, a \"compiler\" that computes FLOPs, memory traffic and KV cache for any Hugging Face model and gives theoretical performance across GPUs and parallel configs with no GPU, weights or runtime.",
+      "signal": "name huggingarch",
+      "verdict": "same",
+      "why": "repo and the X post announcing it"
+    },
+    {
+      "a": "gh:shenh10/huggingarch",
+      "a_summary": "shenh10/HuggingArch (MIT): turns a Hugging Face model id into a declarative spec, checks it against the real checkpoint, and reports architecture, cost and capacity with no weights and optional GPU.",
+      "b": "url:7aa442c90ce0",
+      "b_summary": "Han Shen, \"HuggingArch: Automating Model Architecture Analysis\": harness that turns a Hugging Face config into a spec and does deployment \"cost accounting\" (theoretical performance across GPU types and parallel configs) without running the model.",
+      "signal": "name huggingarch",
+      "verdict": "same",
+      "why": "repo and the blog post about it"
+    },
+    {
+      "a": "arxiv:2505.01616",
+      "a_summary": "Phantora is a hybrid GPU cluster simulator that runs unmodified ML frameworks in containers and intercepts GPU and communication calls; the paper says it estimates training performance on a single GPU with accuracy comparable to static workload simulation.",
+      "b": "gh:qdelta/phantora",
+      "b_summary": "Phantora source code, linked from the arXiv page. (Not opened, link taken from the arXiv abstract page.)",
+      "signal": "name phantora",
+      "verdict": "same",
+      "why": "paper and its source code"
+    },
+    {
+      "a": "x:2120965681483264400",
+      "a_summary": "@gauravisnotme: kernel-autoresearch plugin for Claude Code/Codex: prove the checker rejects cheating kernels, compute each shape's roofline floor, profile with nsys/ncu/SASS, estimate each change's gain before building it.",
+      "b": "gh:gauravjain14/kernel-autoresearch-plugin",
+      "b_summary": "gauravjain14/kernel-autoresearch-plugin (Apache-2.0): Claude Code / Codex plugin that makes a kernel faster from one prompt naming the task and the GPU.",
+      "signal": "name kernelautoresearchplugin",
+      "verdict": "same",
+      "why": "X post and the repository it announces"
+    },
+    {
+      "a": "gh:hahnyuan/llm-viewer",
+      "a_summary": "LLM-Viewer: \"Analyze the inference of LLMs: computation, storage, transmission and hardware roofline model in a user-friendly interface\" (MIT).",
+      "b": "arxiv:2402.16363",
+      "b_summary": "LLM Inference Unveiled: a survey that uses a roofline model to analyze inference bottlenecks and hardware choice, and releases the LLM-Viewer analysis tool.",
+      "signal": "ratio 58 name llmviewer",
+      "verdict": "unsure",
+      "why": "survey that releases the tool, versus the tool's own repo"
+    },
+    {
+      "a": "arxiv:2508.03148",
+      "a_summary": "Frontier paper (v1): discrete-event simulator for co-located and disaggregated LLM inference including expert-parallel MoE and attention/FFN split.",
+      "b": "gh:ibm/opal-sim",
+      "b_summary": "IBM/opal-sim (Apache-2.0): discrete-event LLM inference platform simulator in pure Python for exploring policies and deployment configurations.",
+      "signal": "ratio 58",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "url:1c41ef6bd32b",
+      "a_summary": "SF Tensor: a bit-exact software model of Blackwell's tcgen05.mma instruction, reverse-engineered from B200 measurements across 46 validated datapaths; matches real B200 hardware bit-for-bit.",
+      "b": "gh:sf-tensor/tcgen05",
+      "b_summary": "sf-tensor/tcgen05 (MIT): tcgen05-model, a dependency-free bit-level software model of Blackwell 5th-gen tensor-core MMA arithmetic \"for simulation, compiler testing, and numerical analysis when executing on a GPU is inconvenient\".",
+      "signal": "name tcgen05",
+      "verdict": "same",
+      "why": "project site and its repository"
+    },
+    {
+      "a": "x:2118961906761580781",
+      "a_summary": "@thuHanShen: HuggingArch, a \"compiler\" that computes FLOPs, memory traffic and KV cache for any Hugging Face model and gives theoretical performance across GPUs and parallel configs with no GPU, weights or runtime.",
+      "b": "url:7aa442c90ce0",
+      "b_summary": "Han Shen, \"HuggingArch: Automating Model Architecture Analysis\": harness that turns a Hugging Face config into a spec and does deployment \"cost accounting\" (theoretical performance across GPU types and parallel configs) without running the model.",
+      "signal": "ratio 56",
+      "verdict": "same",
+      "why": "X post and blog about the same tool"
+    },
+    {
+      "a": "gh:qdelta/phantora",
+      "a_summary": "Phantora source code, linked from the arXiv page. (Not opened, link taken from the arXiv abstract page.)",
+      "b": "gh:optimai-lab/cudaforge",
+      "b_summary": "CudaForge code, linked from the arXiv page (link not opened separately).",
+      "signal": "ratio 65",
+      "verdict": "different",
+      "why": "different artifact or different idea"
+    },
+    {
+      "a": "arxiv:2511.01884",
+      "a_summary": "CudaForge: training-free Coder and Judge agent loop using Nsight Compute metrics; on KernelBench reports 97.6% correctness, 1.68x average speedup, about $0.3 API cost per kernel.",
+      "b": "gh:optimai-lab/cudaforge",
+      "b_summary": "CudaForge code, linked from the arXiv page (link not opened separately).",
+      "signal": "name cudaforge",
+      "verdict": "same",
+      "why": "paper and its code"
+    },
+    {
+      "a": "gh:katagiri-hoshino-lab/vibecodehpc",
+      "a_summary": "Repo, Katagiri-Hoshino-Lab/VibeCodeHPC (MIT, Nagoya Univ. lab, Japanese demo repos): multi-agent auto-tuning framework (PM, SE, PG, CD roles over tmux) for HPC code optimization loops, with strategies for GPU optimization and local LLMs.",
+      "b": "arxiv:2510.00031",
+      "b_summary": "VibeCodeHPC paper: LLM multi-agent system (Claude Code backend) that auto-tunes HPC programs on supercomputers with roles PM, SE, PG and CD and supercomputer-specific configuration.",
+      "signal": "name vibecodehpc",
+      "verdict": "same",
+      "why": "repo and its paper"
+    }
+  ],
+  "plan": {
+    "candidates_lines": [],
+    "dropped": [],
+    "issues": [
+      {
+        "body": "## Problem\nThe B200 card has no measured values and no listed source reports B200 against H200 on GEMM, memory system and low-precision formats. The paper's microbenchmark list could guide which B200 fields the bench kit should measure first.\n\n## Finding\n- Link: https://arxiv.org/abs/2512.02189\n- Evidence grade: abstract\n- Score 70, fit_now 0.5, effort S, rank 35.0\n- Dedupe key: `arxiv:2512.02189`\n\n## Proposed change\n- Target files: research/sources.jsonl, research/SOURCES.view.md\n- Change: Append one adopted line for arxiv:2512.02189 (evidence grade abstract; open the full text and its repository link before the line is written) and re-render the view. No card value changes.\n- Expected replay effect: none\n\n## Proving test\ndedupe.py gives the id arxiv:2512.02189; check_sources passes; the view equals a fresh render.\n\n## Path class\nresearch-only",
+        "dedupe_search": [
+          "gh issue list --state all --limit 100 --search \"Microbenchmarking NVIDIA's Blackwell in:title,body\"",
+          "gh issue list --state all --limit 100 --search \"research/sources.jsonl in:body\"",
+          "gh issue list --state all --limit 100 --search \"research/SOURCES.view.md in:body\"",
+          "gh issue list --state all --limit 100 --search \"arxiv:2512.02189 in:body\""
+        ],
+        "id": "arxiv:2512.02189",
+        "labels": [
+          "kind:research-only",
+          "reinforce"
+        ],
+        "stops_at": "draft PR",
+        "title": "Add the B200 microbenchmark paper (2512.02189) as a source"
+      },
+      {
+        "body": "## Problem\nwave_scaling is the only candidate predictor. PM2Lat classifies kernels by configuration before it models the parallel thread layout and reports 3 to 8% error on Triton and attention kernels. No code is linked, so the idea would be re-implemented from the paper.\n\n## Finding\n- Link: https://arxiv.org/abs/2603.00549\n- Evidence grade: abstract\n- Score 62, fit_now 0.5, effort L, rank 7.75\n- Dedupe key: `arxiv:2603.00549`\n\n## Proposed change\n- Target files: src/chipcast/predictors/\n- Change: Read the full text. If the method needs only spec-sheet inputs, add a new predictor with status candidate; it never becomes a default inside this run.\n- Expected replay effect: none for the default predictor\n\n## Proving test\nA new test file: tier is candidate, replay of the default predictor does not change, preconditions table unchanged or each added row cites a source.\n\n## Path class\npredictor",
+        "dedupe_search": [
+          "gh issue list --state all --limit 100 --search \"PM2Lat: Highly Accurate in:title,body\"",
+          "gh issue list --state all --limit 100 --search \"src/chipcast/predictors/ in:body\"",
+          "gh issue list --state all --limit 100 --search \"arxiv:2603.00549 in:body\""
+        ],
+        "id": "arxiv:2603.00549",
+        "labels": [
+          "kind:predictor",
+          "reinforce"
+        ],
+        "stops_at": "draft PR",
+        "title": "Candidate predictor idea: PM2Lat kernel classes by configuration"
+      }
+    ],
+    "max_adopt": 3,
+    "ranking": [
+      {
+        "effort": "S",
+        "fit_now": 0.5,
+        "id": "arxiv:2512.02189",
+        "path_class": "research-only",
+        "rank": 35.0,
+        "score": 70,
+        "title": "Microbenchmarking NVIDIA's Blackwell Architecture: An in-depth Architectural Analysis",
+        "verdict": "new"
+      },
+      {
+        "effort": "L",
+        "fit_now": 0.5,
+        "id": "arxiv:2603.00549",
+        "path_class": "predictor",
+        "rank": 7.75,
+        "score": 62,
+        "title": "PM2Lat: Highly Accurate and Generalized Prediction of DNN Execution Latency on GPUs",
+        "verdict": "new"
+      }
+    ],
+    "unscored": []
+  },
+  "preflight": {
+    "base_sha": "cbdabc8ea1c7e5185ee2289d4054d89ae164c210",
+    "date": "2026-11-20",
+    "gate": "skipped: make gate-build green on this tree before commit cbdabc8: 923 passed, 8 of 8 gates (not re-run: 4.5 min)",
+    "max_adopt": 3,
+    "max_adopt_requested": 3,
+    "ok": true,
+    "open_pr_note": "0 reinforce PRs open (limit 3)",
+    "open_reinforce_prs": 0,
+    "paused": false,
+    "problems": [],
+    "short_sha": "cbdabc8",
+    "stop_after_step": 3,
+    "window_from": "2026-11-17"
+  },
+  "queries": [
+    {
+      "layer": "predictor:spec_roofline",
+      "query": "roofline model GPU kernel time from peak FLOPS and memory bandwidth, sm_100"
+    },
+    {
+      "layer": "predictor:spec_roofline",
+      "query": "roofline model GPU kernel time from peak FLOPS and memory bandwidth, sm_103"
+    },
+    {
+      "layer": "predictor:spec_roofline",
+      "query": "roofline model GPU kernel time from peak FLOPS and memory bandwidth, sm_89"
+    },
+    {
+      "layer": "predictor:spec_roofline",
+      "query": "roofline model GPU kernel time from peak FLOPS and memory bandwidth, sm_90"
+    },
+    {
+      "layer": "predictor:wave_scaling",
+      "query": "predict kernel time on a GPU you do not own from another GPU (wave scaling, tile level), sm_100"
+    },
+    {
+      "layer": "predictor:wave_scaling",
+      "query": "predict kernel time on a GPU you do not own from another GPU (wave scaling, tile level), sm_103"
+    },
+    {
+      "layer": "predictor:wave_scaling",
+      "query": "predict kernel time on a GPU you do not own from another GPU (wave scaling, tile level), sm_89"
+    },
+    {
+      "layer": "predictor:wave_scaling",
+      "query": "predict kernel time on a GPU you do not own from another GPU (wave scaling, tile level), sm_90"
+    },
+    {
+      "layer": "predictor:eff_transfer",
+      "query": "transfer measured kernel efficiency between GPU generations, sm_100"
+    },
+    {
+      "layer": "predictor:eff_transfer",
+      "query": "transfer measured kernel efficiency between GPU generations, sm_103"
+    },
+    {
+      "layer": "predictor:eff_transfer",
+      "query": "transfer measured kernel efficiency between GPU generations, sm_89"
+    },
+    {
+      "layer": "predictor:eff_transfer",
+      "query": "transfer measured kernel efficiency between GPU generations, sm_90"
+    },
+    {
+      "layer": "suite:attn_decode",
+      "query": "measured attn_decode kernel efficiency on H100 H200 B200 microbenchmark"
+    },
+    {
+      "layer": "suite:copy",
+      "query": "measured copy kernel efficiency on H100 H200 B200 microbenchmark"
+    },
+    {
+      "layer": "suite:gemm",
+      "query": "measured gemm kernel efficiency on H100 H200 B200 microbenchmark"
+    },
+    {
+      "layer": "suite:gemv",
+      "query": "measured gemv kernel efficiency on H100 H200 B200 microbenchmark"
+    },
+    {
+      "layer": "suite:launch",
+      "query": "measured launch kernel efficiency on H100 H200 B200 microbenchmark"
+    },
+    {
+      "layer": "cards",
+      "query": "vendor technical brief GPU specification dense peak TFLOPS memory bandwidth"
+    }
+  ],
+  "research": {
+    "lanes": [
+      {
+        "lane": "WebSearch",
+        "query": "predict GPU kernel time on another GPU from specs wave scaling roofline H100 H200 B200 2026",
+        "results": 10,
+        "status": "ok"
+      },
+      {
+        "lane": "WebSearch",
+        "query": "GPU kernel performance prediction across architectures sm_100 Blackwell new paper github simulator November 2026",
+        "results": 10,
+        "status": "ok"
+      },
+      {
+        "lane": "WebSearch",
+        "query": "microbenchmark measured GEMM FP8 efficiency H100 vs B200 attention decode memory bandwidth utilization",
+        "results": 10,
+        "status": "ok"
+      },
+      {
+        "lane": "WebFetch (open each candidate on arxiv.org/abs)",
+        "query": "4 arXiv abstract pages",
+        "results": 4,
+        "status": "ok"
+      },
+      {
+        "lane": "gh api (repo metadata of the one repo found)",
+        "query": "repos/zksainx/pipeweave",
+        "results": 1,
+        "status": "ok"
+      }
+    ],
+    "lanes_not_run": [
+      "Grok CLI (plan mode)",
+      "gh api search/repositories pushed:>SINCE",
+      "arXiv listing (cs.AR, cs.DC, cs.PF, cs.LG)",
+      "Juejin, Zhihu, Qiita, Zenn, CSDN, Bilibili",
+      "version and changelog check of every pinned upstream"
+    ],
+    "note": "Small run by design: 3 web searches, 4 abstract pages, 1 repo lookup (a dry run of the scaffold, not a sweep). Every search was English only and the search tool does not filter by date, so the hits are papers from Dec 2025 to May 2026, all older than the window start (2026-11-17); nothing newer than the seed date turned up. A failed search is not proof of absence. The same-idea judge and the scoring were both done by Sonnet in the one session that ran this dry run; the skill assigns the scoring to Opus, so treat the scores as a placeholder. The 61 same_idea_pairs were judged in the same way."
+  }
+}

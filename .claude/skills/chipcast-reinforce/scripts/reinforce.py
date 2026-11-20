@@ -321,15 +321,38 @@ def load_rejected(root: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def name_hits(text: str, sources: dict[str, dict[str, Any]]) -> list[str]:
+    """Ids of `gh:` rows whose repo name (6 or more letters or digits) appears in `text`.
+
+    This is the second signal of `dedupe.same_idea_pairs`: a paper or post about a repo that is
+    already listed shares few words with the repo's summary, but it names the repo.
+    """
+    t = _norm(text)
+    out = []
+    for i in sources:
+        if i.startswith("gh:"):
+            name = _norm(i.split("/")[1])
+            if len(name) >= 6 and name in t:
+                out.append(i)
+    return out
+
+
 def neighbors(
     text: str, sources: dict[str, dict[str, Any]], top: int = 5
 ) -> list[tuple[str, int]]:
+    """The `top` rows closest to `text`: repo-name hits first, then by token_set_ratio."""
     from rapidfuzz import fuzz
 
-    scored = [
-        (i, int(fuzz.token_set_ratio(text, r["summary"]))) for i, r in sources.items()
-    ]
-    return sorted(scored, key=lambda t: (-t[1], t[0]))[:top]
+    ratio = {
+        i: int(fuzz.token_set_ratio(text, r["summary"])) for i, r in sources.items()
+    }
+    hits = name_hits(text, sources)
+    rest = sorted((i for i in ratio if i not in hits), key=lambda i: (-ratio[i], i))
+    return [(i, ratio[i]) for i in [*sorted(hits), *rest][:top]]
 
 
 def dedupe_candidates(
@@ -363,6 +386,7 @@ def dedupe_candidates(
             "language": c.get("language"),
             "evidence_grade": c.get("evidence_grade"),
             "neighbors": [],
+            "name_hits": [],
             "matched": None,
             "flags": [],
         }
@@ -385,7 +409,9 @@ def dedupe_candidates(
             rows.append(r)
             continue
         seen_here[k] = k
-        r["neighbors"] = neighbors(f"{r['title']}. {r['summary']}", sources)
+        text = f"{r['title']}. {r['summary']}"
+        r["neighbors"] = neighbors(text, sources)
+        r["name_hits"] = name_hits(text, sources)
         if k in rejected and not c.get("new_evidence"):
             r["flags"].append(f"rejected before: {rejected[k].get('reason', '?')}")
             r["verdict"] = "rejected-before"
@@ -394,9 +420,13 @@ def dedupe_candidates(
         if k in rejected:
             r["flags"].append("rejected before, new evidence given")
         top = r["neighbors"][0][1] if r["neighbors"] else 0
+        if r["name_hits"]:
+            r["flags"].append(f"names an existing repo: {', '.join(r['name_hits'])}")
         j = judge_c.get(k)
         if j is None:
-            r["verdict"] = "needs-judge" if top >= threshold else "new"
+            r["verdict"] = (
+                "needs-judge" if top >= threshold or r["name_hits"] else "new"
+            )
         elif j["verdict"] == "same":
             r.update(verdict="idea-dup", matched=j.get("matched"))
             r["flags"].append(f"judge: {j.get('why', '')}")

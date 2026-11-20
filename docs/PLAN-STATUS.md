@@ -2,7 +2,7 @@
 
 How the repository performs against its plan, as of 20 Nov 2026 (`main` at `a777444` and the documentation commit after it, `ledger` at `23a149d`). The plan is the v3 design (with v2 for the unchanged parts); `docs/PLAN-ERRATA-V3.md` lists where the build chose differently. Sections 1 to 3 and the go/no-go table were written on 18 Nov and re-read on 20 Nov: where a later commit changed a fact, the line says so. Every claim below is true of the code at that commit or of the ledger at that commit.
 
-**Summary.** The build steps S0 to S14 are done, including the first real loop on the RTX 4090. S15 (first rented chip), S16 (research workflow scaffold) and S17 (version tag) are open. No target chip has been measured, so every accuracy bar of the go/no-go list is "not measurable yet". The repository is in the build phase: version `0.1.0` is set in `pyproject.toml`, the tag `v0.1.0` does not exist on `origin`.
+**Summary.** The build steps S0 to S14 are done, including the first real loop on the RTX 4090. S15 (first rented chip) and S17 (version tag) are open; S16 (research workflow scaffold) is done on 20 Nov 2026 with one dry-run report. No target chip has been measured, so every accuracy bar of the go/no-go list is "not measurable yet". The repository is in the build phase: version `0.1.0` is set in `pyproject.toml`, the tag `v0.1.0` does not exist on `origin`.
 
 Checks run for this document: `make gate-build` green on `main` on 20 Nov 2026 (732 passed, 2 deselected, 8 of 8 gates; the build phase allows protected-path edits and a diff over 400 lines); `gate` and `release` green on the last push; `check_ledger` green; `gitleaks` found no leak in the 51 commits of both branches on 18 Nov. Issues 17, 7 and 33 (20 Nov) hardened the ledger checks, the report, the spend gate, the CLI and the gates; each issue lists its open lines.
 
@@ -28,10 +28,10 @@ Evidence is a commit on `main` or a run or commit on the `ledger` branch. Review
 | S13 | First real loop on the 4090: freeze, run, settle, report, card update | done | `3a203e4`, `1ff1c9f`, `30b0b28`, `6be86a6`; ledger run `rtx4090-20261118a` |
 | S14 | Sources move to JSONL (150 lines), dedupe key, view renderer | done | `cc1f15b`, `587f19e` |
 | S15 | First cross-chip settle: H100 on Modal, up to $5 | open. No freeze for a rented chip exists. `modal app list --json` is not verified against a real app | none |
-| S16 | The research-intake workflow scaffold with a dry-run report | open. Only `dedupe.py` (from S14) exists under `.claude/skills/chipcast-reinforce/` | `cc1f15b` |
+| S16 | The research-intake workflow scaffold with a dry-run report | done 20 Nov 2026. `SKILL.md` and `scripts/reinforce.py` (steps 0-3, dry run) beside `dedupe.py`; the dry-run report is `research/runs/2026-11-20-cbdabc8.md` (6 candidates, 1 exact duplicate, 1 idea duplicate, 2 new, 2 issues it would open, 61 same-idea pairs judged). Steps 4-9 of the skill are not scripted. The "Adapted from" scan now reads every tracked text file | `cc1f15b`, `cbdabc8` |
 | S17 | Version: `CHANGELOG.md` heading `## 0.1.0`, tag `v0.1.0` | open. No `CHANGELOG.md`, no tag | none |
 
-The plan says v0.1 is done when: `make gate` is green on `main` (yes); `ledger.yml` is green on `ledger` (yes, one run); S13 and S15 are settled (S13 yes, S15 no); S16 produced a dry-run report (no); the tag exists on `origin` (no). v0.1 is not done.
+The plan says v0.1 is done when: `make gate` is green on `main` (yes); `ledger.yml` is green on `ledger` (yes, one run); S13 and S15 are settled (S13 yes, S15 no); S16 produced a dry-run report (yes); the tag exists on `origin` (no). v0.1 is not done.
 
 ## 2. Go / no-go bar (end of week 12, about 16 Feb 2027)
 
@@ -129,7 +129,7 @@ Named plainly. IDs follow the plan.
 Tracked at https://github.com/modimorph/chipcast/issues. Open on 20 Nov 2026: issues 17 (integrity), 7 (scoring, report, spend), 33 (runner, gates, CI, suite, docs), 11 (S16), 2 (S15), 13 (S17) and 16 (the owner's decisions). The build phase does not use pull requests.
 
 1. S15: freeze for `h100_sxm`, one Modal session within the $5 cap (about $1.71 per 1200 s run), settle at once, record the Modal field retention. Needs a written `question`.
-2. S16: the research-intake workflow scaffold and its dry-run report.
+2. (Done 20 Nov 2026: S16 scaffold and dry-run report.) Steps 4-9 of `/chipcast-reinforce` (issue, draft PR, audit, version) are not scripted; they start after the tag.
 3. S17: `CHANGELOG.md` with `## 0.1.0`, `.github/PULL_REQUEST_TEMPLATE.md`, tag `v0.1.0`. Then the pull-request flow starts.
 4. Open the repository to authors other than `modimorph`: `check_attribution` rejects every other author and committer.
 5. (Done 20 Nov 2026: `chipcast ots-upgrade`, read by `check_ledger`.) `ots verify` against a Bitcoin node is not run.

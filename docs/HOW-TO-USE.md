@@ -422,7 +422,7 @@ You can run one gate alone. All take `--base`, `--head`, `--root`, `--build-phas
 | Gate | Purpose | Command | Failure looks like |
 |---|---|---|---|
 | `check_protected` | No change to a path in `gates/protected_paths.txt`; `[append-only]` files only grow | `uv run --frozen python gates/check_protected.py --base origin/main` | `FAIL check_protected` / `  - gates/_common.py: modified (protected path)` |
-| `check_sources` | `research/sources.jsonl` is canonical, append-only, unique per (id, status); `SOURCES.view.md` equals a fresh render; `UPSTREAMS.md` rules (license allowlist, "Adapted from" headers match a row) | `uv run --frozen python gates/check_sources.py` | `  - research/SOURCES.view.md is stale: it differs from a fresh render` |
+| `check_sources` | `research/sources.jsonl` is canonical, append-only, unique per (id, status); `SOURCES.view.md` equals a fresh render; `UPSTREAMS.md` rules (license allowlist; every "Adapted from" header, in any tracked text file but `research/archive/`, `uv.lock` and binaries, matches a row; after the tag a missing `UPSTREAMS.md` fails) | `uv run --frozen python gates/check_sources.py` | `  - research/SOURCES.view.md is stale: it differs from a fresh render` |
 | `check_readme_table` | The results table in `README.md` equals the ledger report its start line names (section 2.11) | `uv run --frozen python gates/check_readme_table.py` | `FAIL check_readme_table` / `  - the README results table differs from reports/...` |
 | `check_no_secrets` | gitleaks 8.30.1 on `base..HEAD` (`--history`: all history); secret-looking file names; Modal, LiteLLM and GitHub token shapes and key blocks in tracked text | `uv run --frozen python gates/check_no_secrets.py --base origin/main` | `  - notes.txt:1: looks like a GitHub token (value not printed)` |
 | `check_trust_pin` | `trust=` and `tsa_trust=` in production code may only forward the ledger's own value | `uv run --frozen python gates/check_trust_pin.py` | a line naming the file and the keyword |
@@ -500,6 +500,21 @@ uv run --frozen python .claude/skills/chipcast-reinforce/scripts/dedupe.py --sel
 ```
 `--help` prints the module docstring, so the usage line (`dedupe.py URL...  |  dedupe.py --self-test [--file F] [--threshold N]`) is the one in the file. Expected: `arxiv:2405.05465<TAB>https://arxiv.org/abs/2405.05465v2` and `gh:microsoft/vidur<TAB>...`. The self-test prints `golden vectors: 17, failures: 0`, `150 rows, exact-key duplicates: 0` and a list of 61 `same_idea_pairs` candidates (informational; nothing is dropped). No arguments exits 2. The script's own docstring says `KEY URL...`; the real usage is `URL...`.
 Run status: ran (repo).
+
+### 11.1a `reinforce.py` (the `/chipcast-reinforce` skill, steps 0-3)
+Purpose: the exact parts of the research-intake skill (`.claude/skills/chipcast-reinforce/SKILL.md`): preflight, fingerprint, dedupe against the live `research/sources.jsonl`, rank and plan, and the run report. The model work (research, same-idea judge, scoring) is done by subagents that the SKILL.md describes. State lives in `runs/reinforce/state.json` (git-ignored).
+```bash
+R=.claude/skills/chipcast-reinforce/scripts/reinforce.py
+uv run --frozen python $R preflight --dry-run        # clean main, git pull --ff-only, make gate, open reinforce PRs, pause file
+uv run --frozen python $R fingerprint                # predictors, cards, suite; prints the query list
+uv run --frozen python $R pairs --judge J.json       # the 61 same_idea_pairs with the judge's verdicts
+uv run --frozen python $R dedupe --candidates C.json --judge J.json
+uv run --frozen python $R plan --scores S.json
+uv run --frozen python $R report --dry-run           # writes research/runs/<date>-<sha7>.md and .json
+```
+Expected: `preflight` prints a JSON object with `"ok": true`; `report` prints the two paths. A dry run writes nothing but the state file and `research/runs/`: no issue, no branch, no PR, no label, no line in `sources.jsonl` or `candidates.jsonl`. `preflight` refuses (exit 1) on a dirty tree, a branch other than `main`, a red `make gate`, or a failed `git pull`; with 3 or more open `reinforce` PRs, or an unreadable PR list, `max_adopt` is forced to 0. `research/PAUSE_REINFORCE` stops the run after step 2. `--skip-gate --gate-note TEXT` skips `make gate` and records the note in the report.
+Candidate verdicts: `exact-dup` (same dedupe key, a `withdrawn` row counts), `idea-dup` (the judge said `same`), `possible_dup` (judge unsure, half rank), `needs-judge` (a neighbor at ratio 55 or more, or the text names a listed repo), `rejected-before`, `dropped-unopened`, `new`. Rank is `score x fit_now / effort_weight` (S 1, M 2, L 4).
+Run status: ran (repo). The first dry run is `research/runs/2026-11-20-cbdabc8.md`: 6 candidates (2 not opened and dropped), 1 exact duplicate, 1 idea duplicate (a paper whose repository is already listed), 2 new, 2 issues it would open, 61 pairs judged (24 same, 4 unsure). Lanes run: 3 English web searches, 4 abstract pages, 1 repository lookup; the other lanes and the four other languages were not run. The judge and the scores came from Sonnet (the skill assigns scoring to Opus). Steps 4 to 9 of the skill are not scripted and have not run.
 
 ### 11.2 `render_sources_view.py`
 Purpose: print `research/SOURCES.view.md` from `sources.jsonl` (the last line per `id` wins). The gate fails if the committed view differs.
