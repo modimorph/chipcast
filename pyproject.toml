@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "chipcast: predicted-vs-measured platform for AI chips"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [
     { name = "modimorph", email = "101812544+modimorph@users.noreply.github.com" }
 ]

@@ -126,6 +126,17 @@ def runtime_dependencies(pyproject_text: str) -> set[str]:
     }
 
 
+def locked_packages(lock_text: str) -> set[str]:
+    """Names of every package in a `uv.lock` (direct and transitive); empty for no lock."""
+    if not lock_text.strip():
+        return set()
+    return {
+        dist_name(str(p["name"]))
+        for p in tomllib.loads(lock_text).get("package", [])
+        if isinstance(p, dict) and "name" in p
+    }
+
+
 OTS_NAME = "opentimestamps-client"
 OTS_LICENSE = "LGPL-3.0-or-later"
 REQUIRED_CELLS = ("name", "role", "pinned", "license")
@@ -306,6 +317,17 @@ def check(ctx: Ctx) -> tuple[list[str], list[str]]:
     if ots:
         problems.append(
             f"LGPL package {ots} is a pyproject dependency; ots is a tool, never a dependency"
+        )
+    # a transitive package never appears in pyproject.toml: read the lock too (issue #33)
+    locked = sorted(
+        n
+        for n in locked_packages((ctx.read_head("uv.lock") or b"").decode("utf-8"))
+        if n.startswith("opentimestamps")
+    )
+    if locked:
+        problems.append(
+            f"LGPL package {locked} is in uv.lock (a transitive dependency); ots is a tool, "
+            "never a dependency"
         )
     up = ctx.read_head("UPSTREAMS.md")
     if up is None:
