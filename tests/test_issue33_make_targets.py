@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -10,9 +11,21 @@ CLI = "uv run --frozen python -m chipcast.cli"
 
 
 def make(*args: str) -> subprocess.CompletedProcess:
-    # -n prints the recipe and runs nothing: no ledger, no network, no spend
+    # -n prints the recipe and runs nothing: no ledger, no network, no spend.
+    # The tests also run inside `make gate`: drop the flags and level that make passes down
+    # through the environment (`-w` would add "Entering directory" lines).
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")
+    }
     return subprocess.run(
-        ["make", "-n", *args], cwd=ROOT, capture_output=True, text=True, check=False
+        ["make", "--no-print-directory", "-n", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
     )
 
 
