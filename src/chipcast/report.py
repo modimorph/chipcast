@@ -29,12 +29,15 @@ from chipcast.score import (
     MIN_N,
     ONE_CHIP_SENTENCE,
     Cell,
+    Rec,
     bar_status,
     headline_cells,
     is_rough_prior,
     load_records_counted,
+    median,
     order_unproven_count,
     score,
+    split_with_repeats,
 )
 from chipcast.spend import load_budget, summarize
 
@@ -254,6 +257,51 @@ def spend_section(s: dict[str, Any]) -> list[str]:
     return [*out, ""]
 
 
+REPEAT_HEADER = (
+    "Records whose chip+workload was measured before their freeze (N2: not held out) and whose "
+    "(predictor, mode, workload, chip) is already scored from another freeze. They are repeat "
+    "measurements, not new predictions: never in n, never in a cell, no interval. The median "
+    "error below is descriptive only (lead decision 20 Nov 2026)."
+)
+
+
+def repeat_rows(repeats: Iterable[Rec]) -> list[dict[str, Any]]:
+    """One row per (chip, run, predictor, mode) of the repeat records: count and median error."""
+    groups: dict[tuple[str, str, str, str, str], list[Rec]] = defaultdict(list)
+    for r in repeats:
+        groups[(r.chip, r.chip_tier, r.run_id, r.predictor, r.transfer_mode)].append(r)
+    return [
+        {
+            "chip": chip,
+            "tier": tier,
+            "run_id": run,
+            "predictor": pred,
+            "transfer_mode": mode,
+            "records": len(rs),
+            "median_abs_pct_error_descriptive": median([r.abs_pct_error for r in rs]),
+        }
+        for (chip, tier, run, pred, mode), rs in sorted(groups.items())
+    ]
+
+
+def repeat_section(rows: list[dict[str, Any]]) -> list[str]:
+    out = [
+        "## Repeat runs, not held out (not in n)",
+        "",
+        REPEAT_HEADER,
+        "",
+        "| chip | tier | run | predictor | mode | records | median abs error (descriptive) |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for d in rows:
+        out.append(
+            f"| {d['chip']} | {d['tier']} | {d['run_id']} | {d['predictor']} | "
+            f"{d['transfer_mode']} | {d['records']} | "
+            f"{pct(d['median_abs_pct_error_descriptive'])} |"
+        )
+    return [*out, ""]
+
+
 def render_report(
     cells: list[Cell],
     dropped: dict[str, int],
@@ -262,8 +310,10 @@ def render_report(
     abstentions: Iterable[dict[str, Any]] = (),
     order_unproven: int = 0,
     spend: dict[str, Any] | None = None,
+    repeats: Iterable[Rec] = (),
 ) -> tuple[str, dict[str, Any]]:
     abst = list(abstentions)
+    rep_rows = repeat_rows(repeats)
     by_tier: dict[str, list[Cell]] = defaultdict(list)
     for c in cells:
         by_tier[c.key[0]].append(c)
@@ -359,6 +409,8 @@ def render_report(
     )
     if spend is not None:
         lines += spend_section(spend)
+    if rep_rows:
+        lines += repeat_section(rep_rows)
     if dropped:
         lines += [
             "## Excluded records",
@@ -381,6 +433,8 @@ def render_report(
         },
         "excluded": dropped,
     }
+    if rep_rows:
+        js["repeat_runs_not_held_out"] = rep_rows
     if spend is not None:
         js["spend"] = spend
     return md, js
@@ -420,6 +474,7 @@ def build_report(
         abstentions=abst,
         order_unproven=order_unproven_count(recs),
         spend=spend,
+        repeats=split_with_repeats(recs)[2],
     )
 
 

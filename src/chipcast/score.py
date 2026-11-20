@@ -279,7 +279,59 @@ DUPLICATE_REASON = (
 )
 
 
+CROSS_FREEZE_REASON = (
+    "repeat run, not held out: the same (predictor, mode, workload, chip) is already scored "
+    "from another freeze"
+)
+
+
 def split_eligible(recs: Iterable[Rec]) -> tuple[list[Rec], dict[str, int]]:
+    """`split_with_repeats` without the list of repeat records."""
+    keep, dropped, _rep = split_with_repeats(recs)
+    return keep, dropped
+
+
+def split_with_repeats(
+    recs: Iterable[Rec],
+) -> tuple[list[Rec], dict[str, int], list[Rec]]:
+    """`_split_one_freeze`, then a record that is not held out never adds a second copy.
+
+    Lead decision (20 Nov 2026, DECISIONS.md "Score fix: repeat runs that are not held out"):
+    a record with `held_out=false` (N2: its chip+workload was measured before its freeze) is
+    scored only when no other eligible record of the same (predictor, transfer_mode, workload,
+    chip) ranks before it. Rank: held out first, then the earliest stamp (`t_end_tsa`), then
+    ledger order; it never looks at a value. So a second T0 loop of an already-scored workload
+    stays out of n, while the S9 P1-4 T0 exemption still scores a lone not-held-out record.
+    Held-out records are never dropped here: two blind freezes of one workload are two
+    predictions (review P1-6, `test_another_freeze_chip_or_predictor_is_not_a_duplicate`).
+    Dropped records are counted under CROSS_FREEZE_REASON and returned as the third item (the
+    report prints them in "Repeat runs, not held out"). Records come back in ledger order.
+    """
+    recs = list(recs)
+    keep, dropped = _split_one_freeze(recs)
+    pos = {id(r): i for i, r in enumerate(recs)}
+    first: dict[tuple[str, str, str, str], tuple[tuple[bool, str, int], int]] = {}
+    for r in keep:
+        key = (r.predictor, r.transfer_mode, r.workload_id, r.chip)
+        rank = (not r.held_out, r.t_end_tsa or "~", pos[id(r)])
+        if key not in first or rank < first[key][0]:
+            first[key] = (rank, id(r))
+    out: list[Rec] = []
+    repeats: list[Rec] = []
+    for r in keep:
+        key = (r.predictor, r.transfer_mode, r.workload_id, r.chip)
+        if r.held_out or not r.workload_id or first[key][1] == id(r):
+            out.append(r)
+        else:
+            repeats.append(r)
+    if repeats:
+        dropped[CROSS_FREEZE_REASON] = dropped.get(CROSS_FREEZE_REASON, 0) + len(
+            repeats
+        )
+    return out, dropped, repeats
+
+
+def _split_one_freeze(recs: Iterable[Rec]) -> tuple[list[Rec], dict[str, int]]:
     """One record per prediction, and one prediction per (freeze, predictor, workload, chip).
 
     A freeze can be settled against several runs (a re-run after a crash, a second provider, a
@@ -417,7 +469,7 @@ def score(
     (a non-finite number, a settlement whose prediction is in no manifest); they are added to the
     exclusion counts so the report prints them.
     """
-    keep, dropped = split_eligible(recs)
+    keep, dropped, _rep = split_with_repeats(recs)
     for why, n in (prior_dropped or {}).items():
         dropped[why] = dropped.get(why, 0) + n
     limited = frozenset(supply_limited) & SUPPLY_LIMITED_CHIPS
