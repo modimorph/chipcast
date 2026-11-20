@@ -33,7 +33,7 @@ from itertools import combinations
 from typing import Any
 
 from chipcast.ledger import Ledger
-from chipcast.schema import Manifest, Prediction, Settlement
+from chipcast.schema import ROUGH_PRIOR_NAMES, Manifest, Prediction, Settlement
 from chipcast.workloads import family as workload_family
 from chipcast.workloads import v0_workloads
 
@@ -78,6 +78,24 @@ class Rec:
     order_witness: str = "provider"
     precondition_violated: bool = False
     calib_k: int = 0
+    # None: an older row without the field (derived from order_witness, see `order_is_proven`)
+    order_proven: bool | None = None
+
+
+def order_is_proven(r: Rec) -> bool:
+    """The provider proved the order (start more than 60 s after the freeze)."""
+    if r.order_proven is not None:
+        return r.order_proven
+    return r.order_witness == "provider"
+
+
+def order_unproven_count(recs: Iterable[Rec]) -> int:
+    """Settled records on a rented (non-T0) chip whose order the provider did not prove.
+
+    Go-bar item 1 fails when this is above 0. Counted over every such record, valid or not
+    (issue #17, review S3-S5 P2-7 and S9 P2-9).
+    """
+    return sum(1 for r in recs if r.chip_tier != "T0" and not order_is_proven(r))
 
 
 CellKey = tuple[str, str, str, str, str, str, str]
@@ -93,6 +111,9 @@ class Cell:
     label: str  # human line for an insufficient cell, empty otherwise
     supply_limited: bool = False
     metrics: dict[str, Any] = field(default_factory=dict)
+    # the frozen predictor tier of the records in this cell (not part of the cell key);
+    # "rough_prior" if any record carries it
+    predictor_tier: str = ""
 
     @property
     def sufficient(self) -> bool:
@@ -112,6 +133,7 @@ class Cell:
             "n_families": self.n_families,
             "n_chips": self.n_chips,
             "status": self.status,
+            "predictor_tier": self.predictor_tier,
         }
         if self.supply_limited:
             d["supply_limited"] = True
@@ -196,7 +218,7 @@ def exclusion_reason(r: Rec) -> str | None:
         return "settlement not valid"
     if r.precondition_violated:
         return "precondition violated (excluded from eff_transfer scoring)"
-    if r.chip_tier != "T0" and r.order_witness != "provider":
+    if r.chip_tier != "T0" and not order_is_proven(r):
         return "order not proven by the provider (order_witness=self on a rented chip)"
     if r.transfer_mode == "calibrated" and not r.held_out:
         return "calibrated but not held out (in-sample)"
@@ -251,6 +273,8 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
     chips = {r.chip for r in recs}
     limited = bool(chips) and chips <= supply_limited_chips
     min_n = MIN_N_SUPPLY_LIMITED if limited else MIN_N
+    tiers = {r.predictor_tier for r in recs}
+    ptier = "rough_prior" if "rough_prior" in tiers else min(tiers, default="")
     if len(recs) < min_n or n_fam < MIN_FAMILIES:
         return Cell(
             key,
@@ -260,6 +284,7 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
             "INSUFFICIENT",
             f"INSUFFICIENT (n={len(recs)}, families={n_fam}), do not trust",
             supply_limited=limited,
+            predictor_tier=ptier,
         )
     abs_err = [r.abs_pct_error for r in recs]
     clusters: dict[Any, list[float]] = defaultdict(list)
@@ -291,7 +316,15 @@ def _cell(key: CellKey, recs: list[Rec], supply_limited_chips: frozenset[str]) -
         m["k"] = max(r.calib_k for r in recs)
         m["calibration_line"] = CALIBRATION_LINE
     return Cell(
-        key, len(recs), n_fam, len(chips), "ok", "", supply_limited=limited, metrics=m
+        key,
+        len(recs),
+        n_fam,
+        len(chips),
+        "ok",
+        "",
+        supply_limited=limited,
+        metrics=m,
+        predictor_tier=ptier,
     )
 
 
@@ -309,8 +342,17 @@ def score(
     return cells, dropped
 
 
+def is_rough_prior(c: Cell) -> bool:
+    """A rough-prior cell: the frozen tier says so, or the name is a registered rough prior.
+
+    The tier is the rule (issue #17, review S3-S5 P2-5): any predictor frozen with tier
+    `rough_prior` stays out of tier tables and headlines, whatever its name.
+    """
+    return c.predictor_tier == "rough_prior" or c.key[5] in ROUGH_PRIOR_NAMES
+
+
 def headline_cells(cells: Iterable[Cell]) -> list[Cell]:
-    """What the README and the go-bar checks may use: sufficient cells only, never eff_transfer.
+    """What the README and the go-bar checks may use: sufficient cells only, never a rough prior.
 
     Only class `transferable`: `feature_gap` is reported after one target sweep, never zero-shot,
     never in the headline (v2 section 5.5, review S9 P1-2).
@@ -320,7 +362,7 @@ def headline_cells(cells: Iterable[Cell]) -> list[Cell]:
         for c in cells
         if c.sufficient
         and c.key[1] == "transferable"
-        and c.key[5] != "eff_transfer"
+        and not is_rough_prior(c)
         and c.key[0] != "T0"
     ]
 
@@ -404,6 +446,7 @@ def load_records(led: Ledger) -> list[Rec]:
                 order_witness=s.order_witness,
                 precondition_violated=s.precondition_violated,
                 calib_k=calib_k.get(s.pred_id, 0),
+                order_proven=s.order_proven,
             )
         )
     return out

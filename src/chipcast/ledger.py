@@ -45,6 +45,9 @@ repos:
 """
 
 
+CHAINED_FILES = ("settled.jsonl", "runs.jsonl", "spend.jsonl", "abstentions.jsonl")
+
+
 class LedgerError(Exception):
     pass
 
@@ -134,6 +137,7 @@ class Ledger:
         self.root = self.repo / WORKTREE_DIR
         self.remote = remote
         self.tsa_trust = tsa_trust
+        self._fetched: set[str] = set()  # chained files whose remote copy was fetched
 
     # -- setup
     @classmethod
@@ -293,15 +297,65 @@ class Ledger:
         return self.push()
 
     # -- chained files
-    def append(self, name: str, body: dict[str, Any]) -> dict[str, Any]:
-        """Append to a chained file under `ledger/` (settled, runs, spend, abstentions)."""
-        if name not in {
-            "settled.jsonl",
-            "runs.jsonl",
-            "spend.jsonl",
-            "abstentions.jsonl",
-        }:
+    def remote_copy(self, rel: str) -> bytes | None:
+        """Bytes of `rel` on the remote-tracking `ledger` ref, or None (no ref, or not there)."""
+        ref = f"refs/remotes/{self.remote}/{BRANCH}"
+        if not self.git("rev-parse", "--verify", "--quiet", ref, check=False):
+            return None
+        p = subprocess.run(
+            ["git", "show", f"{ref}:{rel}"],
+            cwd=self.root,
+            capture_output=True,
+            check=False,
+        )
+        return p.stdout if p.returncode == 0 else None
+
+    def check_append(self, name: str, *, fetch: bool = True) -> None:
+        """Refuse to append to a chained file that is not intact (issue #17, review S3-S5 P2-1).
+
+        Two checks, both before any write: (1) `verify_chain` over the local file; (2) the
+        remote copy (`origin/ledger:ledger/<name>`) must be a byte prefix of the local file, so
+        a file that was rewritten with a still-valid chain is caught too. The remote copy is
+        fetched once per file per `Ledger` object (`fetch=False` skips it). A fetch that fails
+        (offline) is not an error here: the last known remote-tracking ref is used, and the
+        push at the end of the step fails anyway when the remote cannot be reached.
+        Raises `LedgerError` and writes nothing.
+        """
+        if name not in CHAINED_FILES:
             raise LedgerError(f"unknown ledger file {name!r}")
+        self.assert_on_ledger()
+        path = self.path("ledger", name)
+        try:
+            verify_chain(path)
+        except LedgerError as e:
+            raise LedgerError(
+                f"refusing to append to {name}: the local file is not an intact hash chain "
+                f"({e}). Nothing was written."
+            ) from e
+        if fetch and name not in self._fetched:
+            self.git(
+                "fetch",
+                self.remote,
+                f"+refs/heads/{BRANCH}:refs/remotes/{self.remote}/{BRANCH}",
+                check=False,
+            )
+            self._fetched.add(name)
+        remote = self.remote_copy(f"ledger/{name}")
+        if remote is not None:
+            local = path.read_bytes() if path.exists() else b""
+            if not is_byte_prefix(remote, local):
+                raise LedgerError(
+                    f"refusing to append to {name}: {self.remote}/{BRANCH}:ledger/{name} is not a "
+                    "byte prefix of the local file (rewritten, truncated, or behind the remote). "
+                    "Nothing was written."
+                )
+
+    def append(self, name: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Append to a chained file under `ledger/` (settled, runs, spend, abstentions).
+
+        Runs `check_append` first: the chain must verify and the remote copy must be a prefix.
+        """
+        self.check_append(name)
         return append_chained(self.path("ledger", name), body)
 
     def store_measurement(

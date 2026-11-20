@@ -50,6 +50,24 @@ InstrClass = Literal["mma_sync", "wgmma", "tcgen05", "none", "unknown"]
 ChipTier = Literal["T0", "T1", "T2", "T3"]
 SourceStatus = Literal["seed", "adopted", "superseded", "withdrawn"]
 
+# The one list of predictors that may write a record (issue #17, review S3-S5 P2-5 / E12).
+# A (name, tier) pair outside it is refused by `PredictorRef` and by `freeze`. Only a name listed
+# here with tier `rough_prior` is a rough prior; score and report filter on the frozen TIER, so a
+# new rough-prior predictor cannot reach a headline just by getting a new name. Adding a predictor
+# is a change to this list (a reviewed change on `main`), never a change to a ledger record.
+ALLOWED_PREDICTORS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("spec_roofline", "baseline"),
+        ("spec_roofline", "default"),
+        ("wave_scaling", "candidate"),
+        ("wave_scaling", "default"),
+        ("eff_transfer", "rough_prior"),
+    }
+)
+ROUGH_PRIOR_NAMES: frozenset[str] = frozenset(
+    n for n, t in ALLOWED_PREDICTORS if t == "rough_prior"
+)
+
 
 # ---------------------------------------------------------------- canonical form
 
@@ -191,10 +209,15 @@ class PredictorRef(_Strict):
     tier: PredictorTier
 
     @model_validator(mode="after")
-    def _rough_prior_never_default(self) -> PredictorRef:
-        # v3 section 4.1: eff_transfer is a rough prior and may never be promoted.
-        if self.name == "eff_transfer" and self.tier != "rough_prior":
-            raise ValueError("eff_transfer must carry tier rough_prior (never default)")
+    def _allowed_pair(self) -> PredictorRef:
+        # v3 section 4.1: eff_transfer is a rough prior and may never be promoted. Issue #17:
+        # the rule is a list of allowed (name, tier) pairs, not one exact name.
+        if (self.name, self.tier) not in ALLOWED_PREDICTORS:
+            allowed = ", ".join(f"{n}:{t}" for n, t in sorted(ALLOWED_PREDICTORS))
+            raise ValueError(
+                f"predictor {self.name!r} with tier {self.tier!r} is not an allowed pair "
+                f"({allowed}); eff_transfer must carry tier rough_prior (never default)"
+            )
         return self
 
 
@@ -244,7 +267,7 @@ class Prediction(_Strict):
             raise ValueError("slice=in must have no failed precondition reasons")
         if self.slice == "in" and self.instr_match != "same":
             raise ValueError("slice=in needs instr_match=same (check 1 of the slice)")
-        if self.predictor.name == "eff_transfer" and self.slice != "in":
+        if self.predictor.tier == "rough_prior" and self.slice != "in":
             raise ValueError(
                 "eff_transfer abstains outside the slice; it cannot write a record"
             )
@@ -262,16 +285,30 @@ class Prediction(_Strict):
         return self
 
     def compute_id(self) -> str:
-        body = self.dump()
-        body.pop("pred_id")
+        """sha256 of the canonical body as it was STORED, without `pred_id`.
+
+        Only the fields that were present in the stored record are hashed (`exclude_unset`).
+        A field added to the schema later is absent from every old record, so it is not part of
+        an old record's hash and an old `pred_id` still verifies (issue #17, review P2-6).
+        `make_prediction` marks every field as set when it creates a record, so a new record
+        hashes everything it writes.
+        """
+        body = self.model_dump(by_alias=True, mode="json", exclude_unset=True)
+        body.pop("pred_id", None)
         return sha256_hex(canonical_bytes(body))
 
 
 def make_prediction(data: dict[str, Any]) -> Prediction:
-    """Validate `data` (any key spelling) and fill `pred_id`."""
+    """Validate `data` (any key spelling) and fill `pred_id`.
+
+    The record is rebuilt from its full dump first, so every field (defaults too) counts as
+    present: what `dump()` writes to disk is exactly what `compute_id` hashed.
+    """
     data = {k: v for k, v in data.items() if k != "pred_id"}
     data["pred_id"] = GENESIS_SHA256
-    p = Prediction.model_validate(data, context={"skip_id_check": True})
+    ctx = {"skip_id_check": True}
+    full = Prediction.model_validate(data, context=ctx).dump()
+    p = Prediction.model_validate(full, context=ctx)
     return p.model_copy(update={"pred_id": p.compute_id()})
 
 
@@ -429,6 +466,10 @@ class Settlement(_Strict):
     precondition_violated: bool = False
     # sha256 of the stored raw provider answer that proved the start time (None: no such proof)
     provider_raw_sha256: Sha256Hex | None = None
+    # True only when the order check passed on a provider witness (start more than 60 s after
+    # the freeze). Additive (issue #17): absent in older rows (None), which readers derive from
+    # `ok` and `order_witness`. A rented-chip row with this False means go-bar item 1 fails.
+    order_proven: bool | None = None
     prev_sha256: Sha256Hex
     sha256: Sha256Hex
 

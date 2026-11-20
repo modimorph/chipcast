@@ -4,8 +4,10 @@ Rules the template enforces:
 - `n_chips` is printed next to every tier, and the one-chip sentence is fixed text.
 - An INSUFFICIENT cell prints its label and nothing else: no percentage, no bar.
 - T1 and T2 zero-shot cells appear in two rows (`instr_match` same and differs); neither is hidden.
-- `eff_transfer` never appears in a tier table. It has its own rough-prior section with an
-  abstention count.
+- A rough prior (frozen tier `rough_prior`, today `eff_transfer`) never appears in a tier table.
+  It has its own section with an abstention count.
+- `go-bar item 1: FAIL (N target records)` is printed when N settled records on a rented chip
+  have no provider-proven order (issue #17).
 - Each bar is point + 95% interval + n; `pass (fragile)` when the interval crosses the bar.
 - The header sentence about `eff_transfer` is the one from v3 S6.
 """
@@ -19,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from chipcast.ledger import Ledger
+from chipcast.schema import ROUGH_PRIOR_NAMES
 from chipcast.score import (
     BOOTSTRAP_RESAMPLES,
     BOOTSTRAP_SEED,
@@ -26,7 +29,9 @@ from chipcast.score import (
     Cell,
     bar_status,
     headline_cells,
+    is_rough_prior,
     load_records,
+    order_unproven_count,
     score,
 )
 
@@ -154,6 +159,7 @@ def render_report(
     *,
     title: str,
     abstentions: Iterable[dict[str, Any]] = (),
+    order_unproven: int = 0,
 ) -> tuple[str, dict[str, Any]]:
     abst = list(abstentions)
     by_tier: dict[str, list[Cell]] = defaultdict(list)
@@ -169,9 +175,21 @@ def render_report(
         ),
         "",
     ]
+    if order_unproven > 0:
+        lines += [
+            f"go-bar item 1: FAIL ({order_unproven} target records)",
+            "",
+            (
+                "Target records are settled records on a rented chip. For these the provider "
+                "did not prove that the run started more than 60 s after the freeze "
+                "(order_witness=self, or the order check failed). They are excluded from "
+                "scoring and counted above."
+            ),
+            "",
+        ]
     chips_per_tier: dict[str, int] = {}
     for tier in sorted(by_tier):
-        tcells = [c for c in by_tier[tier] if c.key[5] != "eff_transfer"]
+        tcells = [c for c in by_tier[tier] if not is_rough_prior(c)]
         chips = max((c.n_chips for c in tcells), default=0)
         chips_per_tier[tier] = chips
         lines += [
@@ -201,14 +219,14 @@ def render_report(
         bl = bars_lines(tcells, tier)
         if bl:
             lines += ["Bars (point, 95% interval, n):", *bl, ""]
-    eff = [c for c in cells if c.key[5] == "eff_transfer" and c.key[3] == "in"]
+    eff = [c for c in cells if is_rough_prior(c) and c.key[3] == "in"]
     reasons = Counter(
         r.split(":")[0]
         for a in abst
-        if a.get("predictor") == "eff_transfer"
+        if a.get("predictor") in ROUGH_PRIOR_NAMES
         for r in a.get("reasons", [])
     )
-    n_abst = sum(1 for a in abst if a.get("predictor") == "eff_transfer")
+    n_abst = sum(1 for a in abst if a.get("predictor") in ROUGH_PRIOR_NAMES)
     lines += [
         "## Rough prior: eff_transfer",
         "",
@@ -245,6 +263,10 @@ def render_report(
         "cells": [c.as_dict() for c in cells],
         "headline_cells": [c.as_dict() for c in headline_cells(cells)],
         "eff_transfer_abstentions": n_abst,
+        "go_bar_item_1": {
+            "status": "FAIL" if order_unproven > 0 else "no unproven target records",
+            "unproven_target_records": order_unproven,
+        },
         "excluded": dropped,
     }
     return md, js
@@ -260,7 +282,13 @@ def write_report(led: Ledger, name: str, title: str) -> tuple[Path, Path]:
         if ab_path.exists()
         else []
     )
-    md, js = render_report(cells, dropped, title=title, abstentions=abst)
+    md, js = render_report(
+        cells,
+        dropped,
+        title=title,
+        abstentions=abst,
+        order_unproven=order_unproven_count(recs),
+    )
     out = led.path("reports")
     out.mkdir(parents=True, exist_ok=True)
     mp, jp = out / f"{name}.md", out / f"{name}.json"

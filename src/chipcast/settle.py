@@ -14,7 +14,9 @@
    The Settlement carries `provider_raw_sha256`. For `pc4090` the witness is `self` (T0 only).
 4. `measurement_tsa`: the measurement file's token verifies (t_end_tsa) and
    `t_start_provider <= t_end_tsa`; `t_freeze_tsa <= t_end_tsa` for every record.
-5. `workload_env`: ids match, env fields present, run belongs to this freeze, no anomaly,
+5. `workload_env`: ids match, env fields present, run belongs to this freeze, each line's
+   `run_id` equals the run file's name, the workload appears once in the file (issue #17: a
+   rerun that keeps the best line is refused), no anomaly,
    the workload is not one of the manifest's `calibration_points`, and the calibration
    rules hold: `held_out` is computed here (a claim of true is checked, never trusted;
    false whenever the chip+workload has a measurement stamped before the freeze, any
@@ -25,6 +27,9 @@
    This is bookkeeping, never evidence of time.
 
 Every check runs and is recorded. The record is written even when a check fails.
+
+Before anything is written, `settle_run` asks the ledger to verify `settled.jsonl` (hash chain
+and byte prefix of the remote copy). A file that fails is refused and nothing is written.
 """
 
 from __future__ import annotations
@@ -301,6 +306,9 @@ def settle_run(
 ) -> list[Settlement]:
     """Settle every prediction of `freeze_id` that has a measurement in `run_id`."""
     led.assert_on_ledger()
+    # Issue #17 / review S3-S5 P2-1: refuse before ANY local write (the provider record below is
+    # written to the worktree too) when the settled file is not an intact copy of the remote.
+    led.check_append("settled.jsonl")
     manifest_rel = f"ledger/manifests/{freeze_id}.json"
     manifest_path = led.path(*manifest_rel.split("/"))
     if not manifest_path.exists():
@@ -319,6 +327,10 @@ def settle_run(
         raise SettleError(f"measurement file for run {run_id} not found")
     measurements = _read_measurements(meas_path)
     by_workload = {m.workload_id: m for m in measurements}
+    # issue #17 / review S3-S5 P2-2 (E5): a workload may appear once per run file
+    line_count: dict[str, int] = {}
+    for m in measurements:
+        line_count[m.workload_id] = line_count.get(m.workload_id, 0) + 1
 
     preds, file_problems = _load_predictions(led, manifest)
     chain_dir = led.path(*TSA_CHAIN_DIR.split("/"))
@@ -494,6 +506,15 @@ def settle_run(
             c5.append(f"chip differs ({m.chip} vs {p.chip})")
         if m.freeze_id != freeze_id:
             c5.append(f"measurement belongs to freeze {m.freeze_id}")
+        if m.run_id != run_id:
+            c5.append(
+                f"measurement line has run_id {m.run_id!r} but the run file is {run_id!r}"
+            )
+        if line_count[p.workload_id] > 1:
+            c5.append(
+                f"workload appears {line_count[p.workload_id]} times in the run file "
+                "(a repeated line is refused; no line is used)"
+            )
         if m.anomaly:
             c5.append(f"measurement is flagged anomaly: {m.anomaly}")
         if p.workload_id in manifest.calibration_points:
@@ -561,6 +582,8 @@ def settle_run(
             precondition_violated=p.predictor.tier == "rough_prior"
             and observed != "same",
             provider_raw_sha256=prov.sha256 if witness == "provider" else None,
+            # true only when the order check passed on a provider witness (gap > 60 s)
+            order_proven=bool(ok3 and witness == "provider"),
             prev_sha256="0" * 64,
             sha256="0" * 64,
         )

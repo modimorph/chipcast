@@ -26,6 +26,7 @@ from chipcast.calibration import (
 from chipcast.ledger import GENESIS_SHA256, Ledger, LedgerError
 from chipcast.predictors.base import Abstention
 from chipcast.schema import (
+    ALLOWED_PREDICTORS,
     CalibratedFrom,
     Manifest,
     ManifestFile,
@@ -90,6 +91,13 @@ def freeze(
     if len(set(ids)) != len(ids):
         raise FreezeError("duplicate pred_id in one freeze")
     for p in predictions:
+        # issue #17 (review S3-S5 P2-5, E12): only listed (name, tier) pairs may be frozen,
+        # even when the object was built around the schema check
+        if (p.predictor.name, p.predictor.tier) not in ALLOWED_PREDICTORS:
+            raise FreezeError(
+                f"predictor {p.predictor.name!r} with tier {p.predictor.tier!r} is not an "
+                "allowed (name, tier) pair"
+            )
         if p.suite != suite or p.chip != chip:
             raise FreezeError(f"prediction {p.pred_id[:8]} is for {p.suite}/{p.chip}")
         if p.workload_id in calibration_points:
