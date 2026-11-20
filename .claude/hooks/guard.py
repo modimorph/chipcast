@@ -21,6 +21,7 @@ again. Force pushes, --all and --mirror stay blocked in every phase.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -33,6 +34,59 @@ _SPEND_REASON = (
     "they set what a launch may spend and only the owner changes them"
 )
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+# git's global options (before the subcommand). A rule that reads `git push` as two adjacent
+# words misses `git -C dir push origin main` and `git -c k=v push` (issue #17, v0.1.1).
+_GIT_OPT_WITH_ARG = ("-C", "-c")
+_GIT_LONG_WITH_ARG = (
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--super-prefix",
+    "--config-env",
+    "--exec-path",
+    "--attr-source",
+)
+
+
+def _tokens(seg):
+    try:
+        return shlex.split(seg)
+    except ValueError:
+        return seg.split()
+
+
+def strip_git_globals(seg):
+    """`seg` with git's global options removed: `git -C d -c k=v push x` -> `git push x`.
+
+    Returns (normalized segment, the last `-C` directory or None). Only the words after the first
+    `git` word are touched; a segment without a `git` word comes back unchanged. Over-matching
+    is fine here: a wrong strip can only make the later rules see `git <subcommand>`.
+    """
+    toks = _tokens(seg)
+    for i, tok in enumerate(toks):
+        if tok == "git" or tok.endswith("/git"):
+            break
+    else:
+        return seg, None
+    j = i + 1
+    cdir = None
+    while j < len(toks) and toks[j].startswith("-"):
+        o = toks[j]
+        if o in _GIT_OPT_WITH_ARG:
+            if o == "-C" and j + 1 < len(toks):
+                cdir = toks[j + 1]
+            j += 2
+        elif o[:2] in _GIT_OPT_WITH_ARG and not o.startswith("--"):
+            # attached form: -Cdir, -ck=v
+            if o.startswith("-C"):
+                cdir = o[2:]
+            j += 1
+        elif o.split("=", 1)[0] in _GIT_LONG_WITH_ARG:
+            j += 1 if "=" in o else 2
+        else:
+            j += 1  # a flag such as --no-pager, -P, --bare, --no-replace-objects
+    return " ".join([*toks[:i], "git", *toks[j:]]), cdir
 
 
 def current_branch(cwd):
@@ -99,7 +153,7 @@ def spend_config_writes(cmd):
     ):
         found.append(_SPEND_REASON)
     for seg in re.split(r"[;&|\n]", cmd):
-        s = re.sub(r"\s+", " ", seg)
+        s = re.sub(r"\s+", " ", strip_git_globals(seg)[0])
         if _READ_ONLY_GIT.match(s) and ">" not in s:
             continue
         named = [n for n in SPEND_NAMES if n in s]
@@ -128,9 +182,12 @@ def reasons(cmd, cwd):
         found.append("gh api with /reviews or /merge is blocked")
     if re.search(r"\bgh\s+repo\s+create\b.*--push\b", c):
         found.append("gh repo create --push is blocked: main is already pushed")
-    for seg in re.split(r"[;&|\n]", cmd):
+    for raw_seg in re.split(r"[;&|\n]", cmd):
+        seg, cdir = strip_git_globals(raw_seg)
         if not re.search(r"\bgit\s+push\b", seg):
             continue
+        # `git -C <dir> push` acts on the repository in <dir>
+        where = os.path.join(cwd or ".", cdir) if cdir else cwd
         if re.search(r"--(all|mirror)\b", seg):
             found.append("push --all or --mirror is blocked")
         elif re.search(r"(^|\s)(-f|--force\S*|--delete)(\s|$)", seg) or re.search(
@@ -139,8 +196,8 @@ def reasons(cmd, cwd):
             found.append("force or delete push is blocked")
         elif (
             re.search(r"(^|[\s:/])(main|master)(\s|$)", seg)
-            or current_branch(cwd) in ("main", "master")
-        ) and not build_phase_open(cwd):
+            or current_branch(where) in ("main", "master")
+        ) and not build_phase_open(where):
             found.append(
                 "push to main is blocked: tag v0.1.0 exists on origin "
                 "(or origin was unreachable)"
