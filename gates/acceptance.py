@@ -473,11 +473,9 @@ def crit_sources(ctx: Ctx, chs) -> list[Criterion]:
 def crit_adapted(ctx: Ctx, chs) -> list[Criterion]:
     touched = []
     for c in chs:
-        if c.status in ("A", "M"):
+        if c.status in ("A", "M") and check_sources.scannable(c.path):
             data = ctx.read_head(c.path)
-            if data and check_sources.ADAPTED.search(
-                data.decode("utf-8", errors="replace")
-            ):
+            if data and check_sources.adapted_in_bytes(data):
                 touched.append(c.path)
     if not touched:
         return []

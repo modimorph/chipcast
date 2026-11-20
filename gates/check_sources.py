@@ -8,7 +8,9 @@ has no UPSTREAMS.md at all, and `UPSTREAMS.md` is append-only, so it cannot be d
   earlier one. Every rule below reads the last row per name (18 Nov 2026, S12 review P1-2);
 - a table row with the wrong cell count, an empty Name/Role/Pinned/License cell, or a table line
   outside a recognized table is an error (P2-2);
-- every "Adapted from <name>@<commit>" header in a tracked source file matches exactly one row by
+- every "Adapted from <name>@<commit>" header in ANY tracked text file (issue #11: source, skill,
+  note, card, doc; only `research/archive/`, `uv.lock` and binary files are skipped) matches
+  exactly one row by
   exact name; that row has role `adapted code`, an allowlisted license, and a pinned cell that
   holds the header's commit (one is a prefix of the other, at least 7 hex chars); NOTICE names it (P1-1);
 - every row's license is in the allowlist (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause). Only rows
@@ -34,16 +36,66 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from _common import Ctx, run_main, tracked_files
+from _common import RELEASE_TAG, Ctx, run_main, tracked_files
 
 from chipcast.schema import parse_sources_text
 
 ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"}
-ADAPTED = re.compile(r"Adapted from\s+([^\s@]+)(?:@([0-9a-f]{7,64}))?")
+# A header starts a line, after an optional comment or docstring opener. A phrase in the middle of
+# a sentence (a doc, a message, this file's own text) is not a header (issue #11).
+ADAPTED = re.compile(
+    r"^[ \t]*(?:#|//|<#|/\*|\*|\"\"\"|'''|<!--|;|%|--)?[ \t]*Adapted from\s+([^\s@]+)(?:@([0-9a-f]{7,64}))?",
+    re.MULTILINE,
+)
+# SOURCE_SUFFIXES and SOURCE_DIRS no longer limit the scan; older tests still import them.
 SOURCE_SUFFIXES = (".py", ".sh", ".ps1", ".yaml", ".yml", ".toml")
 SOURCE_DIRS = ("src/", "runners/", "bench/", "scripts/", "gates/")
-# This file quotes the phrase "Adapted from" in its docstring, regex and messages. It adapts nothing.
-HEADER_SCAN_SKIP = frozenset({"gates/check_sources.py"})
+# Deny list of the header scan: everything else that git tracks and that is text is scanned.
+SCAN_DENY_PREFIXES = ("research/archive/",)
+SCAN_DENY_FILES = frozenset({"uv.lock"})
+BINARY_SUFFIXES = frozenset(
+    [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".ico",
+        ".bmp",
+        ".tif",
+        ".tiff",
+        ".pdf",
+        ".zip",
+        ".gz",
+        ".tgz",
+        ".bz2",
+        ".xz",
+        ".7z",
+        ".tar",
+        ".whl",
+        ".so",
+        ".dylib",
+        ".dll",
+        ".exe",
+        ".pyc",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".mp3",
+        ".mp4",
+        ".mov",
+        ".wav",
+        ".parquet",
+        ".safetensors",
+        ".pt",
+        ".bin",
+        ".npy",
+        ".npz",
+        ".sqlite",
+        ".db",
+    ]
+)
 
 
 def norm_name(s: str) -> str:
@@ -234,18 +286,48 @@ def upstream_problems(
     return out
 
 
+def scannable(path: str) -> bool:
+    """True when the header scan reads this tracked path (issue #11: every text file but a deny list)."""
+    if path in SCAN_DENY_FILES or path.startswith(SCAN_DENY_PREFIXES):
+        return False
+    return Path(path).suffix.lower() not in BINARY_SUFFIXES
+
+
+def adapted_in_bytes(data: bytes) -> list[tuple[str, str | None]]:
+    """(name, commit) of every header in a file's bytes; a file with a NUL byte is binary, no headers."""
+    if b"\0" in data:
+        return []
+    text = data.decode("utf-8", errors="replace")
+    return [(m.group(1), m.group(2)) for m in ADAPTED.finditer(text)]
+
+
 def adapted_headers(ctx: Ctx) -> list[tuple[str, str, str | None]]:
     found = []
     for f in tracked_files(ctx):
-        if f in HEADER_SCAN_SKIP:
+        if not scannable(f):
             continue
-        if f.startswith(SOURCE_DIRS) and f.endswith(SOURCE_SUFFIXES):
-            p = ctx.root / f
-            if not p.is_file():
-                continue
-            for m in ADAPTED.finditer(p.read_text(encoding="utf-8", errors="replace")):
-                found.append((f, m.group(1), m.group(2)))
+        p = ctx.root / f
+        if not p.is_file():
+            continue
+        for name, commit in adapted_in_bytes(p.read_bytes()):
+            found.append((f, name, commit))
     return found
+
+
+def release_tag_on_origin(ctx: Ctx) -> bool:
+    """True only when `git ls-remote` reaches origin and lists the tag v0.1.0 (fails open: no origin, no tag)."""
+    try:
+        p = subprocess.run(
+            ["git", "ls-remote", "--tags", "origin", RELEASE_TAG],
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return p.returncode == 0 and p.stdout.strip() != ""
 
 
 def sources_problems(ctx: Ctx) -> tuple[list[str], list[str]]:
@@ -330,7 +412,12 @@ def check(ctx: Ctx) -> tuple[list[str], list[str]]:
             "never a dependency"
         )
     up = ctx.read_head("UPSTREAMS.md")
-    if up is None:
+    if up is None and release_tag_on_origin(ctx):
+        problems.append(
+            f"UPSTREAMS.md is absent but the tag {RELEASE_TAG} exists on origin: after the tag the "
+            "dependency, adapted-header and license rules cannot be skipped"
+        )
+    elif up is None:
         notes.append(
             "UPSTREAMS.md absent: dependency, adapted-header and license rules SKIPPED until S12"
         )
