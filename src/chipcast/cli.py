@@ -1,4 +1,5 @@
-"""Command line: `python -m chipcast.cli card lint` (v2 S5). More commands come in later steps."""
+"""Command line: `chipcast card lint`, `predict`, `freeze`, `store-run`, `settle`, `report`,
+`score`, `spend`, `ots-upgrade`, `sync-workflow`, `card update`. `chipcast --help` lists them."""
 
 from __future__ import annotations
 
@@ -235,10 +236,50 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     led = Ledger.open(_repo())
     mp, _jp = write_report(
-        led, args.name, args.title, supply_limited=tuple(args.supply_limited)
+        led,
+        args.name,
+        args.title,
+        supply_limited=tuple(args.supply_limited),
     )
     sha = led.commit_and_push(f"report: {args.name}")
     print(f"wrote {mp.relative_to(led.root)} ledger_commit={sha}")
+    return 0
+
+
+def _now(args: argparse.Namespace) -> dt.datetime:
+    if getattr(args, "as_of", None):
+        return dt.datetime.fromisoformat(args.as_of).astimezone(dt.UTC)
+    return dt.datetime.now(dt.UTC)
+
+
+def cmd_score(args: argparse.Namespace) -> int:
+    """Score the ledger and print the report. Writes nothing, commits nothing, pushes nothing."""
+    from chipcast.ledger import Ledger
+    from chipcast.report import build_report
+
+    led = Ledger.open(_repo())
+    md, _js = build_report(
+        led,
+        args.title,
+        supply_limited=tuple(args.supply_limited),
+        now=_now(args),
+    )
+    print(md, end="")
+    return 0
+
+
+def cmd_spend(args: argparse.Namespace) -> int:
+    """Month totals, open runs and the room under the caps, from the ledger. Read only."""
+    from chipcast.ledger import Ledger
+    from chipcast.spend import load_budget, render_spend, summarize
+
+    budget_path = args.budget or _repo() / "config" / "budget.yaml"
+    if not budget_path.exists():
+        print(f"spend: no budget file at {budget_path}", file=sys.stderr)
+        return 1
+    led = Ledger.open(_repo())
+    s = summarize(led, load_budget(budget_path), _now(args), args.month)
+    print("\n".join(render_spend(s)))
     return 0
 
 
@@ -335,6 +376,25 @@ def main(argv: list[str] | None = None) -> int:
         "may use n >= 20 and are labelled (insufficient supply)",
     )
     rp.set_defaults(fn=cmd_report)
+
+    sc = sub.add_parser(
+        "score",
+        help="score the ledger and print the report (writes nothing, unlike report)",
+    )
+    sc.add_argument("--title", default="chipcast score (not published)")
+    sc.add_argument("--supply-limited", action="append", default=[], metavar="CHIP")
+    sc.add_argument("--as-of", default=None, help=argparse.SUPPRESS)
+    sc.set_defaults(fn=cmd_score)
+    sp = sub.add_parser(
+        "spend",
+        help="month spend, open runs and the room under the caps (read only)",
+    )
+    sp.add_argument("--month", default=None, metavar="YYYY-MM")
+    sp.add_argument(
+        "--budget", type=Path, default=None, help="default config/budget.yaml"
+    )
+    sp.add_argument("--as-of", default=None, help=argparse.SUPPRESS)
+    sp.set_defaults(fn=cmd_spend)
 
     args = ap.parse_args(argv)
     if args.cmd == "card" and args.card_cmd == "lint":

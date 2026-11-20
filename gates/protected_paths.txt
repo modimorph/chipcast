@@ -9,6 +9,9 @@ tests/
 gates/
 .github/
 config/budget.yaml
+# the owner's list of run ids that may pass the 80% month alert (issue #7); an agent cannot add
+# to it without the approval flow
+config/spend_ok.txt
 src/chipcast/ledger.py
 src/chipcast/freeze.py
 src/chipcast/settle.py

@@ -54,12 +54,12 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 
 ## 2. The `chipcast` command
 
-`uv run --frozen chipcast --help` lists nine commands. `python -m chipcast.cli ...` does the same.
+`uv run --frozen chipcast --help` lists ten commands. `python -m chipcast.cli ...` does the same.
 
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,report,ots-upgrade,sync-workflow} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,sync-workflow,report,score,spend} ...` and one help line per command.
 Run status: ran (repo).
 
 ### 2.1 `card lint`
@@ -151,7 +151,25 @@ What the report prints with several chips in one tier (20 Nov 2026, tested on sy
 `--supply-limited b300` lets B300 cells use n >= 20; such a row and its bars end with "(insufficient supply)". Any other chip name is ignored.
 Run status: ran (sandbox); the several-chip and supply-limited output ran in unit tests only.
 
-### 2.7 `card update`
+### 2.7 `score`
+Purpose: score the ledger and print the report on screen. It writes no file, makes no commit and pushes nothing, so it is the way to look at the numbers before `report` publishes them. It has a use beyond `report` for that reason only.
+
+```bash
+uv run --frozen chipcast score
+```
+Expected: the report text, starting with `# chipcast score (not published)` (change it with `--title`). On 20 Nov 2026 the T0 row for `spec_roofline`, all kinds, shows `n 44`, `MdAPE 11.5% [9.0%, 16.3%]`, the same numbers as the first report. `--supply-limited b300` works as in `report`.
+Run status: ran (repo, real ledger, 20 Nov 2026).
+
+### 2.8 `spend`
+Purpose: month spend, open runs and the room under the caps, read from `ledger/runs.jsonl` and `ledger/spend.jsonl`. It reads only.
+
+```bash
+uv run --frozen chipcast spend [--month YYYY-MM] [--budget config/budget.yaml]
+```
+Expected on 20 Nov 2026 (no rented run yet): `month total: $0.00 (billed $0.00, open estimates $0.00); month cap $500.00, remaining $500.00`, `v0.1 cap: rented total $0.00 of $5.00, remaining $5.00 (no end date)` and `open runs: 0`. With runs it lists each open run with its estimate and question, then every run counted in the month with its estimate and billed amount. A billed run counts at its bill, an open run at its estimate, the same way `check` counts them. The report (`report`, `score`) carries the same numbers as the section "Spend: spent vs needed" when the repository has `config/budget.yaml`.
+Run status: ran (repo, real ledger, no rented run); the numbers with runs ran in unit tests only.
+
+### 2.9 `card update`
 Purpose: store measured numbers next to the datasheet numbers. It writes into `cards/<chip>.yaml` and does not commit. The spec `value`, `provenance`, `source` and `date` are never changed. The best achieved bandwidth (copy workloads) and dense bf16 and fp8 peaks (square GEMMs) go into each field's `measured` sub-key.
 
 ```bash
@@ -301,9 +319,16 @@ Run status: `ots-upgrade` ran (repo, real calendars, 20 Nov 2026); `ots verify` 
 
 Principle: use the 4090 for everything it can do. Rent a chip only when the question needs that chip. Never rent to use up a budget. Dry runs, bench development, predictor development and smoke tests happen on the 4090 or on the CPU.
 
-`src/chipcast/spend.py` is a library, with no `chipcast spend` command. `runners/modal_app.py --launch` calls it. Caps are in `config/budget.yaml`: per run $15, per day $40, per month $500, alert at 80% of the month, and the v0.1 cap of $5 for all rented providers together. The estimate is `timeout hours x price per hour x 1.3`. For 1200 s on `h100_sxm` at $3.95 that is $1.71.
+`src/chipcast/spend.py` is a library; `chipcast spend` (section 2.8) reads it. `runners/modal_app.py --launch` calls it. Caps are in `config/budget.yaml`: per run $15, per day $40, per month $500, alert at 80% of the month, and the v0.1 cap of $5 for all rented providers together. The v0.1 cap has no end date today. `v0_1_until` in `config/budget.yaml` (a date, inclusive) ends it: after that day only the month caps apply. It is `null` until the owner sets a date. The estimate is `timeout hours x price per hour x 1.3`. For 1200 s on `h100_sxm` at $3.95 that is $1.71.
 
 `check` refuses, in this order: a rented chip with no `question` of at least 20 characters; an estimate over the per-run cap; day or month cap overruns; rented total over the v0.1 cap; spend that reaches 80% of the month cap without an explicit yes. Only provider `pc4090` is free. Any other provider string counts as rented.
+
+The launch path (`modal_app.py --launch`) adds three rules (issue #7, 20 Nov 2026):
+- The question must name the chip, by id (`h100_sxm`) or device name (`H100`). A 20-character filler is refused.
+- `--owner-ok` no longer lifts the 80% stop. Only a line with the run id in `config/spend_ok.txt` does (`#` starts a comment), and only the owner writes that file. The file is protected: a change goes through a pull request after the tag. The flag is kept so an old call prints a note instead of failing.
+- Check and append to `runs.jsonl` run under one file lock (`runs/.spend.lock`), so two launches cannot both pass.
+
+The library function `check` still accepts `owner_ok=True` and has only the length rule: older tests pin both. The rules above live in the launch path, the only caller. Tested with fake ledgers; no real Modal launch ran.
 
 Try the gate without spending (reads the ledger worktree, writes nothing):
 ```bash
@@ -326,7 +351,7 @@ EOF
 Expected: `REFUSED: 4090 first: a rented launch on h100_sxm needs a `question` ...` then `OK estimate $1.71`.
 Run status: ran (sandbox).
 
-Not built: the reaper (a scheduled task that kills stray rented instances; v2 section 5.3 layer 2) and a monthly "spent vs needed" report. Today the only kill switch is the Modal function timeout (at most 1200 s) and the caps in code.
+Not built: the reaper (a scheduled task that kills stray rented instances; v2 section 5.3 layer 2). The monthly "spent vs needed" view exists (`chipcast spend` and the report section) but has only seen synthetic runs. Today the only kill switch is the Modal function timeout (at most 1200 s) and the caps in code.
 
 ## 8. Gates
 
@@ -542,7 +567,7 @@ Found while writing this document. Not fixed: this change touches documentation 
 1. `chipcast predict --chip <unknown>` and `chipcast store-run --file <missing>` print a Python traceback instead of a one-line error. Exit code 1.
 2. `modal_app.py --launch --yes-spend` books the run in `runs.jsonl` and pushes it before it imports `modal`. If the import fails, the run stays open at its estimate and counts against the $5 cap until it is closed by hand.
 3. (Closed 20 Nov 2026: `chipcast ots-upgrade` stores upgraded proofs and `check_ledger` reads them.) `ots verify` against a Bitcoin block still needs a node or the network and was not run.
-4. There is no `chipcast score`, `chipcast spend` or `chipcast verify` command. Spend is a library plus `modal_app.py`.
+4. (Closed 20 Nov 2026: `chipcast score` and `chipcast spend` exist.) There is still no `chipcast verify` command.
 5. `RENTED` in `settle.py` (`modal`, `runpod`) and `RENTED_PROVIDERS` in `runner_gate.py` (seven names) differ.
 6. `dedupe.py` documents `KEY URL...` in its docstring; the real usage is `URL...`.
 7. Only `spec_roofline` can freeze today. A `calibrated` prediction mode and a predictor that reads the measured card fields do not exist.

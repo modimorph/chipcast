@@ -6,5 +6,9 @@ per_run_cap_usd: 15
 day_cap_usd: 40
 alert_pct: 80
 v0_1_cap_usd: 5
+# Last day (UTC, inclusive) on which the v0.1 cap blocks a launch; after it only the month caps
+# apply. null: no end date, the cap counts all rented spend ever (the state until the owner sets a
+# date; DECISIONS.md "Issue #7").
+v0_1_until: null
 # estimate = timeout_h x price x safety_factor (v2 S9)
 safety_factor: 1.3

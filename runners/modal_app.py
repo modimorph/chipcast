@@ -41,6 +41,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chipcast.runner_gate import (
     CONTAINER_TIMEOUT_S,
+    OWN_PROVIDERS,
     PYYAML_PIN,
     RFC3161_PIN,
     TORCH_INDEX_URL,
@@ -168,6 +169,8 @@ def launch(args, route, routes, gate) -> int:
         authorize,
         check,
         load_budget,
+        owner_approved,
+        require_chip_in_question,
     )
 
     try:
@@ -180,8 +183,19 @@ def launch(args, route, routes, gate) -> int:
     now = dt.datetime.now(dt.UTC)
     run_id = args.run_id or f"run-{now:%Y%m%dT%H%M%S}"
     req = RunRequest(run_id, gate.freeze_id, route.chip, args.question, timeout_s)
+    # The 80% alert is lifted only by the owner's file `config/spend_ok.txt` (a line with this run
+    # id), never by a flag the caller passes (issue #7, review S9 P2-11).
+    owner_ok = owner_approved(ROOT, run_id)
+    if getattr(args, "owner_ok", False) and not owner_ok:
+        print(
+            "note: --owner-ok does not lift the 80% stop; the owner lists the run id in "
+            "config/spend_ok.txt",
+            file=sys.stderr,
+        )
     try:
-        est = check(led, req, route, budget, now, owner_ok=args.owner_ok)
+        if route.provider not in OWN_PROVIDERS:
+            require_chip_in_question(req, route)
+        est = check(led, req, route, budget, now, owner_ok=owner_ok)
     except SpendRefused as e:
         print(f"REFUSED by the spend gate: {e}", file=sys.stderr)
         return 3
@@ -191,7 +205,7 @@ def launch(args, route, routes, gate) -> int:
     if not args.yes_spend:
         print("not launched: add --yes-spend to start (this spends money)")
         return 0
-    authorize(led, req, route, budget, now, owner_ok=args.owner_ok)
+    authorize(led, req, route, budget, now, owner_ok=owner_ok)
     led.commit_and_push(f"runs: {run_id} ({route.chip})")
     try:
         import modal
@@ -280,7 +294,10 @@ def main(argv: list[str] | None = None) -> int:
         "--yes-spend", action="store_true", help="actually launch (spends money)"
     )
     ap.add_argument(
-        "--owner-ok", action="store_true", help="the owner said yes past the 80% alert"
+        "--owner-ok",
+        action="store_true",
+        help="no effect (kept so old calls get a clear note): the 80% stop is lifted only by "
+        "a line with the run id in config/spend_ok.txt, written by the owner",
     )
     ap.add_argument("--repo", default=str(ROOT))
     ap.add_argument("--config", default=str(ROOT / "config" / "chips.yaml"))

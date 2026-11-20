@@ -14,6 +14,7 @@ Rules the template enforces:
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -35,6 +36,7 @@ from chipcast.score import (
     order_unproven_count,
     score,
 )
+from chipcast.spend import load_budget, summarize
 
 EFF_TRANSFER_HEADER = (
     "Outside the slice, the expected error is about 2-3x. That is the default, not an edge case. "
@@ -209,6 +211,49 @@ def _rank_lines(c: Cell, tag: str) -> list[str]:
     ]
 
 
+def spend_section(s: dict[str, Any]) -> list[str]:
+    """The monthly "spent vs needed" section (v3 section 5.4). The cap is shown only as the room
+    that is left under a ceiling; the table pairs each run's question (what was needed) with
+    its estimate and its billed amount."""
+    out = [
+        "## Spend: spent vs needed",
+        "",
+        (
+            f"{s['month']}: ${s['month_usd']:.2f} counted (billed ${s['month_billed_usd']:.2f}, "
+            f"open run estimates ${s['month_open_estimate_usd']:.2f}). Unspent money is not a "
+            f"target. The month ceiling is ${s['month_cap_usd']:.2f}, room left "
+            f"${s['month_remaining_usd']:.2f}."
+        ),
+        "",
+    ]
+    if s["v0_1_in_force"]:
+        cap_text = (
+            f"v0.1 cap: rented total ${s['rented_total_usd']:.2f} of ${s['v0_1_cap_usd']:.2f}, "
+            f"room left ${s['v0_1_remaining_usd']:.2f}."
+        )
+        out += [cap_text, ""]
+    else:
+        out += [f"v0.1 cap: not in force since {s['v0_1_until']}.", ""]
+    runs = s["runs_in_month"]
+    if not runs:
+        return [*out, "No rented run is counted in this month.", ""]
+    out += [
+        "| run | chip | needed (the question) | estimate | billed |",
+        "|---|---|---|---|---|",
+    ]
+    for e in runs:
+        billed = (
+            "open (not billed yet)"
+            if e["billed_usd"] is None
+            else f"${e['billed_usd']:.2f}"
+        )
+        question = str(e["question"]).replace("|", "/")
+        out.append(
+            f"| {e['run_id']} | {e['chip']} | {question} | ${e['est_usd']:.2f} | {billed} |"
+        )
+    return [*out, ""]
+
+
 def render_report(
     cells: list[Cell],
     dropped: dict[str, int],
@@ -216,6 +261,7 @@ def render_report(
     title: str,
     abstentions: Iterable[dict[str, Any]] = (),
     order_unproven: int = 0,
+    spend: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     abst = list(abstentions)
     by_tier: dict[str, list[Cell]] = defaultdict(list)
@@ -311,6 +357,8 @@ def render_report(
         if eff
         else ["No in-slice eff_transfer records.", ""]
     )
+    if spend is not None:
+        lines += spend_section(spend)
     if dropped:
         lines += [
             "## Excluded records",
@@ -333,16 +381,23 @@ def render_report(
         },
         "excluded": dropped,
     }
+    if spend is not None:
+        js["spend"] = spend
     return md, js
 
 
-def write_report(
-    led: Ledger, name: str, title: str, *, supply_limited: Iterable[str] = ()
-) -> tuple[Path, Path]:
-    """Score the whole ledger and write `reports/<name>.md` and `.json` in the ledger worktree.
+def build_report(
+    led: Ledger,
+    title: str,
+    *,
+    supply_limited: Iterable[str] = (),
+    now: dt.datetime | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Score the whole ledger and render the report. Writes nothing.
 
     `supply_limited` names chips that may use n >= 20 (only `b300` is honoured); their cells carry
-    the label "(insufficient supply)". Rows the loader refused are counted under "Excluded records".
+    the label "(insufficient supply)". Rows the loader refused are counted under "Excluded
+    records". The spend section appears when the repo has `config/budget.yaml`.
     """
     recs, refused = load_records_counted(led)
     cells, dropped = score(recs, supply_limited=supply_limited, prior_dropped=refused)
@@ -352,13 +407,32 @@ def write_report(
         if ab_path.exists()
         else []
     )
-    md, js = render_report(
+    budget_path = led.repo / "config" / "budget.yaml"
+    spend = (
+        summarize(led, load_budget(budget_path), now or dt.datetime.now(dt.UTC))
+        if budget_path.exists()
+        else None
+    )
+    return render_report(
         cells,
         dropped,
         title=title,
         abstentions=abst,
         order_unproven=order_unproven_count(recs),
+        spend=spend,
     )
+
+
+def write_report(
+    led: Ledger,
+    name: str,
+    title: str,
+    *,
+    supply_limited: Iterable[str] = (),
+    now: dt.datetime | None = None,
+) -> tuple[Path, Path]:
+    """`build_report`, then write `reports/<name>.md` and `.json` in the ledger worktree."""
+    md, js = build_report(led, title, supply_limited=supply_limited, now=now)
     out = led.path("reports")
     out.mkdir(parents=True, exist_ok=True)
     mp, jp = out / f"{name}.md", out / f"{name}.json"

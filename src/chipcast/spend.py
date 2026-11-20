@@ -5,7 +5,8 @@
   (principle P1, "4090 first": use the 4090 for everything it can do);
 - `estimate = timeout_h x price x safety_factor` is over the per-run cap;
 - spent plus estimate is over the day cap or the month cap;
-- rented spend (every provider but the own machine) plus the estimate is over the v0.1 cap ($5, the owner, 17 Nov 2026);
+- rented spend (every provider but the own machine) plus the estimate is over the v0.1 cap ($5, the owner, 17 Nov 2026),
+  while the cap is in force (it has no end unless `config/budget.yaml` sets `v0_1_until`);
 - spent plus estimate reaches `alert_pct` of the month cap and the owner has not said yes.
 
 Money already committed = the `usd` of every `ledger/spend.jsonl` row, plus the estimate of
@@ -17,7 +18,10 @@ so the reaper (v2 section 5.3) knows the run and its `max_end_utc`.
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +32,9 @@ from chipcast.ledger import Ledger
 from chipcast.runner_gate import OWN_PROVIDERS, ChipRoute
 
 MIN_QUESTION_CHARS = 20
+# The owner's file for the 80% alert: one run id per line, `#` starts a comment. The flag
+# `--owner-ok` cannot lift the alert; only a line in this file for that run can (issue #7).
+OWNER_OK_FILE = "config/spend_ok.txt"
 
 
 class SpendRefused(Exception):
@@ -42,6 +49,19 @@ class Budget:
     alert_pct: float
     v0_1_cap_usd: float
     safety_factor: float
+    # Last day (UTC, inclusive) on which the v0.1 cap blocks a launch. None: the cap has no end
+    # (the all-time total of rented spend counts). After this day only the month caps apply.
+    v0_1_until: dt.date | None = None
+
+
+def _until(value: Any) -> dt.date | None:
+    if value is None:
+        return None
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    return dt.date.fromisoformat(str(value))
 
 
 def load_budget(path: Path) -> Budget:
@@ -53,6 +73,7 @@ def load_budget(path: Path) -> Budget:
         alert_pct=float(d["alert_pct"]),
         v0_1_cap_usd=float(d["v0_1_cap_usd"]),
         safety_factor=float(d["safety_factor"]),
+        v0_1_until=_until(d.get("v0_1_until")),
     )
 
 
@@ -103,6 +124,63 @@ def _t(text: str) -> dt.datetime:
     return dt.datetime.fromisoformat(text).astimezone(dt.UTC)
 
 
+def chip_names(route: ChipRoute) -> list[str]:
+    """The ways a question may name a chip: its id (`h100_sxm`) or its device name (`H100`)."""
+    names = [route.chip]
+    for extra in (route.expect_device, (route.modal_gpu or "").rstrip("!")):
+        if extra:
+            names.append(extra)
+    return [n.lower() for n in dict.fromkeys(names)]
+
+
+def question_names_chip(question: str | None, route: ChipRoute) -> bool:
+    """The question contains the chip id or device name (case-insensitive). Filler does not."""
+    q = (question or "").lower()
+    return any(n in q for n in chip_names(route))
+
+
+def require_chip_in_question(req: RunRequest, route: ChipRoute) -> None:
+    """Raise SpendRefused unless the question names the chip it asks for (review S9 P2-11).
+
+    `check` does not call this one: its length rule is pinned by older tests. The launch path
+    (`runners/modal_app.py`) calls it before `check`.
+    """
+    if not question_names_chip(req.question, route):
+        raise SpendRefused(
+            f"4090 first: the question for a rented launch must name the chip, as "
+            f"{' or '.join(repr(n) for n in chip_names(route))}; got "
+            f"{(req.question or '').strip()!r}"
+        )
+
+
+def owner_approved(root: Path, run_id: str) -> bool:
+    """True when `<root>/config/spend_ok.txt` lists `run_id` (the owner wrote it, not a flag)."""
+    path = root / OWNER_OK_FILE
+    if not path.exists():
+        return False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.split("#", 1)[0].strip() == run_id:
+            return True
+    return False
+
+
+@contextmanager
+def spend_lock(led: Ledger) -> Iterator[None]:
+    """An exclusive file lock around check + append, so two launches cannot both pass.
+
+    The lock file sits in `runs/` (git-ignored), not in the ledger worktree, which the ledger
+    commit stages as a whole.
+    """
+    lock = led.repo / "runs" / ".spend.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 def check(
     led: Ledger,
     req: RunRequest,
@@ -143,7 +221,8 @@ def check(
         )
     # The owner's $5 (17 Nov 2026) was for Modal; no other rented provider is approved, so every
     # rented provider counts against the same cap.
-    if rented_total + est > budget.v0_1_cap_usd:
+    cap_in_force = budget.v0_1_until is None or now.date() <= budget.v0_1_until
+    if cap_in_force and rented_total + est > budget.v0_1_cap_usd:
         raise SpendRefused(
             f"rented total ${rented_total:.2f} + estimate ${est:.2f} is over the v0.1 cap ${budget.v0_1_cap_usd:.2f} (the owner, 17 Nov 2026)"
         )
@@ -163,7 +242,23 @@ def authorize(
     *,
     owner_ok: bool = False,
 ) -> dict[str, Any]:
-    """`check`, then append the run to `ledger/runs.jsonl`. Returns the entry."""
+    """`check`, then append the run to `ledger/runs.jsonl`. Returns the entry.
+
+    Check and append run under one file lock (`spend_lock`): a second launch waits, then sees
+    the first one's entry and is checked against it.
+    """
+    with spend_lock(led):
+        return _authorize_locked(led, req, route, budget, now, owner_ok)
+
+
+def _authorize_locked(
+    led: Ledger,
+    req: RunRequest,
+    route: ChipRoute,
+    budget: Budget,
+    now: dt.datetime,
+    owner_ok: bool,
+) -> dict[str, Any]:
     est = check(led, req, route, budget, now, owner_ok=owner_ok)
     start = now.astimezone(dt.UTC)
     entry = {
@@ -201,3 +296,143 @@ def record_spend(
             "note": note,
         },
     )
+
+
+# ------------------------------------------------------------------ the monthly "spent vs needed" view
+
+
+def _month_of(text: str) -> str:
+    t = _t(text)
+    return f"{t.year:04d}-{t.month:02d}"
+
+
+def summarize(
+    led: Ledger, budget: Budget, now: dt.datetime, month: str | None = None
+) -> dict[str, Any]:
+    """Spend for one month from `ledger/runs.jsonl` and `ledger/spend.jsonl`, plus the caps.
+
+    Money counts the way `check` counts it: a billed run at its `spend.jsonl` amount (dated by
+    the spend row), an open run at its estimate (dated by its start). v3 section 5.4: the view
+    shows what each run was for ("needed": its question) next to what it cost, and the cap
+    appears only as the room that is left, never as a target.
+    """
+    now = now.astimezone(dt.UTC)
+    month = month or f"{now.year:04d}-{now.month:02d}"
+    runs = _rows(led.path("ledger", "runs.jsonl"))
+    spent = _rows(led.path("ledger", "spend.jsonl"))
+    billed = {r["run_id"]: r for r in spent}
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for r in runs:
+        rid = r["run_id"]
+        seen.add(rid)
+        b = billed.get(rid)
+        when = b["utc"] if b else r["start_utc"]
+        entries.append(
+            {
+                "run_id": rid,
+                "chip": r["chip"],
+                "provider": r["provider"],
+                "question": r.get("question", ""),
+                "start_utc": r["start_utc"],
+                "est_usd": float(r["est_usd"]),
+                "status": "billed" if b else "open",
+                "billed_usd": float(b["usd"]) if b else None,
+                "counted_usd": float(b["usd"]) if b else float(r["est_usd"]),
+                "counted_utc": when,
+                "month": _month_of(when),
+            }
+        )
+    for (
+        r
+    ) in spent:  # a spend row with no run entry still counts (as `committed` counts it)
+        if r["run_id"] not in seen:
+            entries.append(
+                {
+                    "run_id": r["run_id"],
+                    "chip": "?",
+                    "provider": r.get("provider", "modal"),
+                    "question": "(no runs.jsonl entry)",
+                    "start_utc": r["utc"],
+                    "est_usd": 0.0,
+                    "status": "billed",
+                    "billed_usd": float(r["usd"]),
+                    "counted_usd": float(r["usd"]),
+                    "counted_utc": r["utc"],
+                    "month": _month_of(r["utc"]),
+                }
+            )
+    in_month = [e for e in entries if e["month"] == month]
+    month_usd = sum(e["counted_usd"] for e in in_month)
+    day_usd = sum(
+        e["counted_usd"] for e in entries if _t(e["counted_utc"]).date() == now.date()
+    )
+    rented = sum(
+        e["counted_usd"] for e in entries if e["provider"] not in OWN_PROVIDERS
+    )
+    in_force = budget.v0_1_until is None or now.date() <= budget.v0_1_until
+    return {
+        "month": month,
+        "as_of_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "month_usd": round(month_usd, 6),
+        "month_billed_usd": round(
+            sum(e["billed_usd"] or 0.0 for e in in_month if e["status"] == "billed"), 6
+        ),
+        "month_open_estimate_usd": round(
+            sum(e["est_usd"] for e in in_month if e["status"] == "open"), 6
+        ),
+        "month_cap_usd": budget.month_cap_usd,
+        "month_remaining_usd": round(budget.month_cap_usd - month_usd, 6),
+        "day_usd": round(day_usd, 6),
+        "day_cap_usd": budget.day_cap_usd,
+        "alert_pct": budget.alert_pct,
+        "alert_reached": month_usd >= budget.alert_pct / 100.0 * budget.month_cap_usd,
+        "rented_total_usd": round(rented, 6),
+        "v0_1_cap_usd": budget.v0_1_cap_usd,
+        "v0_1_until": budget.v0_1_until.isoformat() if budget.v0_1_until else None,
+        "v0_1_in_force": in_force,
+        "v0_1_remaining_usd": round(budget.v0_1_cap_usd - rented, 6)
+        if in_force
+        else None,
+        "open_runs": [e for e in entries if e["status"] == "open"],
+        "runs_in_month": in_month,
+    }
+
+
+def render_spend(s: dict[str, Any]) -> list[str]:
+    """Plain text lines for `chipcast spend` (the report section uses `report_section`)."""
+    cap_line = (
+        f"v0.1 cap: rented total ${s['rented_total_usd']:.2f} of ${s['v0_1_cap_usd']:.2f}, "
+        f"remaining ${s['v0_1_remaining_usd']:.2f}"
+        + (f" (until {s['v0_1_until']})" if s["v0_1_until"] else " (no end date)")
+        if s["v0_1_in_force"]
+        else f"v0.1 cap: not in force since {s['v0_1_until']}; the month caps apply"
+    )
+    month_line = (
+        f"month total: ${s['month_usd']:.2f} (billed ${s['month_billed_usd']:.2f}, "
+        f"open estimates ${s['month_open_estimate_usd']:.2f}); month cap ${s['month_cap_usd']:.2f}, "
+        f"remaining ${s['month_remaining_usd']:.2f}"
+    )
+    out = [
+        f"spend {s['month']} (as of {s['as_of_utc']})",
+        month_line,
+        f"today: ${s['day_usd']:.2f} of the ${s['day_cap_usd']:.2f} day cap",
+        cap_line,
+    ]
+    if s["alert_reached"]:
+        out.append(
+            f"alert: the month total is at or over {s['alert_pct']:g}% of the cap"
+        )
+    out.append(f"open runs: {len(s['open_runs'])}")
+    for e in s["open_runs"]:
+        out.append(
+            f"  {e['run_id']} {e['chip']} est ${e['est_usd']:.2f} started {e['start_utc']}: "
+            f"{e['question']}"
+        )
+    out.append(f"runs counted in {s['month']}: {len(s['runs_in_month'])}")
+    for e in s["runs_in_month"]:
+        paid = "open" if e["billed_usd"] is None else f"billed ${e['billed_usd']:.2f}"
+        out.append(
+            f"  {e['run_id']} {e['chip']} est ${e['est_usd']:.2f} {paid}: {e['question']}"
+        )
+    return out
