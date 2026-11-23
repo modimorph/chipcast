@@ -110,3 +110,23 @@ Suite v1 generator, issue #48 part 1 (PR-A). MINOR: a new suite workload table a
 
 ### Open after this version
 - PR-B1 (`v1c`, `v1x` files and hash pins) and PR-B2 (`v1y` file and hash pin). Each needs the owner's approval and merge.
+
+## 0.4.0 (2026-11-23)
+
+Suite v1 files, issue #48 part 2 (PR-B1). MINOR: two suite files and a bench change, new tests and one bench fix. No ledger write, no run, no spend, no v1 id measured or predicted. Appended at the end because `CHANGELOG.md` is append-only.
+
+### Added
+- `suites/v1c.yaml` (7 rows) and `suites/v1x.yaml` (219 rows), written by `chipcast.workloads.render_v1`. `suites/v1y.yaml` follows in PR-B2.
+- `tests/test_suite_v1_files.py`: sha256 pin of each file, file equals a fresh render, run order pinned for all three blocks, the unaligned-N rule (a multiple of 8, not of 64, with an aligned twin), v0 smoke ids for any `--only` subset.
+
+### Fixed
+- `bench/run_suite.py`: `smoke_ids` returns the fixed v0 pair whenever no id starts with `v1.`. In 0.3.0 an `--only` subset of v0 without `copy.1GiB` or `gemm_bf16.8192x8192x8192` checked the largest row of the subset. It checks nothing again, as before 0.3.0.
+
+### Sources
+- None.
+
+### Scores
+- No settled-score change.
+
+### Open after this version
+- PR-B2 (`v1y` file and hash pin).
