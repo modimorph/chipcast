@@ -91,6 +91,7 @@ ALLOWED_PREDICTORS: frozenset[tuple[str, str]] = frozenset(
         ("spec_roofline", "default"),
         ("wave_scaling", "candidate"),
         ("wave_scaling", "default"),
+        ("roofline_floor", "candidate"),
         ("eff_transfer", "rough_prior"),
     }
 )
@@ -200,6 +201,10 @@ class Card(_Strict):
     # the schema so older card dicts still load (tests pin `iter_fields()` at 13 and build cards
     # without it); `chipcast card lint` demands it for every card file.
     arch_source: CardField | None = None
+    # The measured empty-kernel launch time in MICROSECONDS (issue #46): `value` is a `launch.empty`
+    # median from a stored run. Optional and outside `iter_fields()`: no card file needs it today and
+    # `roofline_floor` abstains while it is absent. The card PR that fills it is a separate change.
+    launch_empty_us: MeasuredValue | None = None
     mem_bandwidth_gb_s: CardField
     peak_tflops: PeakTflops
     sm_count: CardField

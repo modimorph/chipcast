@@ -150,3 +150,19 @@ Suite v1 held-out file, issue #48 part 3 (PR-B2). MINOR: one suite file and a ru
 
 ### Open after this version
 - Freeze order for v1y (freeze B), `suite` field in the score record, per-arch expected kernel, kinds beyond GEMM, copy and attention decode.
+
+## 0.6.0 (2026-11-23)
+
+New predictor `roofline_floor`, sum form, issue #46 (PR-2). MINOR: a new predictor and an additive card field. No ledger write, no run, no spend, no freeze. This version number is the next one the acceptance check accepts from `main` at 0.5.0. Open PR #56 also claims 0.6.0 and merges first, so a rebase and a re-bump to 0.7.0 follow after it.
+
+### Added
+- `chipcast.predictors.roofline_floor` (tier `candidate`): `t = t_launch + max(FLOPs / P_ach, bytes / BW_ach)` from the target card only. It abstains, naming the key, when `peak_tflops.<dtype>.measured`, `mem_bandwidth_gb_s.measured` or `launch_empty_us` is missing, and on a workload with no FLOPs and no bytes. Registered in `loop.PREDICTORS` and `schema.ALLOWED_PREDICTORS`; like `spec_roofline` it needs no source run. It reads target-card measurements, so it is not zero_shot: `RooflineFloor.zero_shot_ok = False` and `build_records` abstains on every workload (check `mode`) until the card update PR adds a calibrated freeze path. No zero_shot record can carry its numbers.
+- Optional card field `launch_empty_us` (a measured value in microseconds, outside `iter_fields()`). No card file sets it yet. `tests/test_issue46_launch_provenance.py` checks a filled value: ledger run, `launch.*` workload, source prefix, value = ledger ms x 1e3.
+- `tests/test_issue46_roofline_floor.py` and `tests/fixtures/h100_20261120b_ms.json` (the 56 `value` numbers of ledger run `h100-20261120b`, copied read-only).
+
+### Sources
+- None.
+
+### Scores
+- No settled-score change. Reproduces the look-back on the fixture: H100 gemm and GEMV, n=46, MdAPE 4.86% against 4.9% (exact 4.8627%; in-sample: constants from the run it scores; not a held-out result).
+- Known limit, launch double count: each peak is F / t_measured, so one launch is inside it already; the sum counts it twice on the peak-setting rows (+0.9% on `gemm_fp8.8192^3` and `copy.1GiB`). Formula unchanged.

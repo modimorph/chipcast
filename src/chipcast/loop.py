@@ -23,6 +23,7 @@ from chipcast.ledger import Ledger, LedgerError
 from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.eff_transfer import EffTransfer
 from chipcast.predictors.records import build_records, write_abstentions
+from chipcast.predictors.roofline_floor import RooflineFloor
 from chipcast.predictors.spec_roofline import SpecRoofline
 from chipcast.predictors.wave_scaling import WaveScaling
 from chipcast.schema import Card, Kernel, Prediction, sha256_hex
@@ -42,7 +43,11 @@ PREDICTORS: dict[str, type] = {
     "spec_roofline": SpecRoofline,
     "eff_transfer": EffTransfer,
     "wave_scaling": WaveScaling,
+    "roofline_floor": RooflineFloor,
 }
+CARD_ONLY = frozenset(
+    {"spec_roofline", "roofline_floor"}
+)  # read the target card, no source run
 
 
 class LoopError(Exception):
@@ -184,21 +189,21 @@ def predict(
         raise LoopError(
             f"unknown predictor {unknown[0]!r}; known: {sorted(PREDICTORS)}"
         )
-    needs_source = [n for n in predictors if n != "spec_roofline"]
+    needs_source = [n for n in predictors if n not in CARD_ONLY]
     src: SourceRun | None = None
     src_card_path = repo / "cards" / f"{SOURCE_CHIP}.yaml"
     if needs_source:
         if chip == SOURCE_CHIP:
             raise LoopError(
-                f"{needs_source[0]} needs a source measurement on another chip; only "
-                "spec_roofline can predict the first 4090 loop"
+                f"{needs_source[0]} needs a source measurement on another chip; the card-only "
+                "predictors (spec_roofline, roofline_floor) need none"
             )
         src = load_source_run(led or Ledger.open(repo), SOURCE_CHIP, source_run)
     preds: list[Prediction] = []
     abst: list[Abstention] = []
     for name in predictors:
         predictor: Predictor = PREDICTORS[name]()  # type: ignore[assignment]
-        if name == "spec_roofline" or src is None:
+        if name in CARD_ONLY or src is None:
             src_card, src_ref, history = card, ref, {}
         else:
             src_card = load_card(src_card_path)

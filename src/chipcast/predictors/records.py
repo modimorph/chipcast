@@ -30,6 +30,7 @@ def build_records(
     """zero_shot records for every workload the predictor will answer for.
 
     `held_out` is written True for a zero_shot record; settle recomputes it anyway.
+    A predictor with `zero_shot_ok = False` (it reads target measurements) abstains, check `mode`.
     """
     preds: list[Prediction] = []
     abstentions: list[Abstention] = []
@@ -41,6 +42,21 @@ def build_records(
             src_obs=history.get(w.workload_id),
             log_errors=errors_for(w) if errors_for else (),
         )
+        if not getattr(predictor, "zero_shot_ok", True):
+            why = (
+                f"{predictor.name} uses target-card measurements: not zero_shot, "
+                "and no calibrated freeze path exists yet (card update PR)"
+            )
+            abstentions.append(
+                Abstention(
+                    workload_id=w.workload_id,
+                    predictor=predictor.name,
+                    chip=dst_card.chip,
+                    failed_checks=["mode"],
+                    reasons=[why],
+                )
+            )
+            continue
         est, abst = predictor.predict(ctx)
         if abst is not None:
             abstentions.append(abst)
