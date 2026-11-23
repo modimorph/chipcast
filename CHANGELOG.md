@@ -130,3 +130,23 @@ Suite v1 files, issue #48 part 2 (PR-B1). MINOR: two suite files and a bench cha
 
 ### Open after this version
 - PR-B2 (`v1y` file and hash pin).
+
+## 0.5.0 (2026-11-23)
+
+Suite v1 held-out file, issue #48 part 3 (PR-B2). MINOR: one suite file and a runner change. No ledger write, no run, no spend. No v1y id is measured, predicted or run; the file only lists the ids.
+
+### Added
+- `suites/v1y.yaml` (204 rows), written by `chipcast.workloads.render_v1`. It completes the three v1 files.
+- `tests/test_suite_v1y.py`: sha256 pin of the file, file equals a fresh render, families pinned per block (v1c 3, v1x 39, v1y 33) and per regime of v1x and v1y, smoke ids keyed on the suite field.
+
+### Changed
+- `bench/run_suite.py`: `smoke_ids` returns the fixed v0 pair only when every row is suite v0 (a row without `suite` counts as v0, an empty list too). Any other suite uses its own largest copy and bf16 GEMM, so a future `v2.` suite gets a smoke check. v0 runs and `--only` subsets of v0 behave as in 0.4.0.
+
+### Sources
+- None.
+
+### Scores
+- No settled-score change.
+
+### Open after this version
+- Freeze order for v1y (freeze B), `suite` field in the score record, per-arch expected kernel, kinds beyond GEMM, copy and attention decode.

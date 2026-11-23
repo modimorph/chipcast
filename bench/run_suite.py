@@ -55,9 +55,9 @@ def load_card_numbers(path: Path) -> dict[str, float]:
 def smoke_ids(workloads: list[dict[str, Any]]) -> tuple[str, str]:
     """(copy id, bf16 GEMM id) of the smoke gate. Suite v0 keeps its fixed pair. Any other suite
     uses its own largest copy and largest bf16 GEMM, so it needs no v0 id (issue #48)."""
-    # Suite v0 ids never start with "v1.". A v0 run, or any `--only` subset of it, keeps the
-    # fixed pair, as before issue #48. A subset that lacks them then checks nothing.
-    if not any(w["workload_id"].startswith("v1.") for w in workloads):
+    # Rows carry `suite`. A v0 run, or any `--only` subset of it, keeps the fixed pair, as before
+    # issue #48; a subset that lacks them then checks nothing. A row without `suite` counts as v0.
+    if not any(w.get("suite", "v0") != "v0" for w in workloads):
         return SMOKE_COPY, SMOKE_GEMM
     copies = [w for w in workloads if w["kind"] == "copy"]
     gemms = [w for w in workloads if w["kind"] == "gemm" and w["dtype"] == "bf16"]
