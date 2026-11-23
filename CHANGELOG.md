@@ -90,3 +90,23 @@ Owner exception for protected paths and the diff budget (pull request #45). PATC
 
 ### Never waived
 - Every other gate, the new-dependency budget, `gates/`, `.github/`, `Makefile`, `.gitleaks.toml`, `research/sources.jsonl`, and deleting or renaming an existing test. See `DECISIONS.md`.
+
+## 0.3.0 (2026-11-23)
+
+Suite v1 generator, issue #48 part 1 (PR-A). MINOR: a new suite workload table and a bench change. No suite file is written yet: `suites/v1c.yaml`, `v1x.yaml` and `v1y.yaml` follow in PR-B1 and PR-B2. No ledger write, no run, no spend, no v1 id measured or predicted. Appended at the end because `CHANGELOG.md` is append-only.
+
+### Added
+- `src/chipcast/workloads.py`: `v1_suites()` builds `v1c` (7 calibration rows), `v1x` (219 dev rows, 4090 first) and `v1y` (204 test rows, H100 only) from 17 (N, K) pairs of Llama-3.1-8B, Mistral-7B-v0.3, Qwen3-14B, Qwen3-32B and Llama-3.3-70B. Seeds 20261122 (split) and 20261123 (run order). No (N, K) pair is in both `v1x` and `v1y`; no id, shape or (N, K) pair is in suite v0. `render_v1()` writes one line per workload.
+- `tests/test_suite_v1.py`: row counts 7/219/204, 17 pairs, zero overlap with v0, determinism, hand-computed `analytic()` values, pinned sha256 of each id list.
+
+### Changed
+- `bench/run_suite.py`: the smoke gate takes its copy and GEMM ids per suite (`smoke_ids`). Suite v0 keeps `copy.1GiB` and `gemm_bf16.8192x8192x8192`. Any other suite uses its own largest copy and largest bf16 GEMM row.
+
+### Sources
+- None. Model configs read from each model's public `config.json` on 22 Nov 2026 (see the plan for issue #48).
+
+### Scores
+- No settled-score change.
+
+### Open after this version
+- PR-B1 (`v1c`, `v1x` files and hash pins) and PR-B2 (`v1y` file and hash pin). Each needs the owner's approval and merge.

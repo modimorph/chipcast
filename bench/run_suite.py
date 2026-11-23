@@ -52,12 +52,34 @@ def load_card_numbers(path: Path) -> dict[str, float]:
     }
 
 
+def smoke_ids(workloads: list[dict[str, Any]]) -> tuple[str, str]:
+    """(copy id, bf16 GEMM id) of the smoke gate. Suite v0 keeps its fixed pair. Any other suite
+    uses its own largest copy and largest bf16 GEMM, so it needs no v0 id (issue #48)."""
+    ids = {w["workload_id"] for w in workloads}
+    if SMOKE_COPY in ids and SMOKE_GEMM in ids:
+        return SMOKE_COPY, SMOKE_GEMM
+    copies = [w for w in workloads if w["kind"] == "copy"]
+    gemms = [w for w in workloads if w["kind"] == "gemm" and w["dtype"] == "bf16"]
+    pick = lambda ws, i: max(
+        ws, key=lambda w: (common.analytic(w)[i], w["workload_id"])
+    )
+    return (
+        pick(copies, 1)["workload_id"] if copies else "",
+        pick(gemms, 0)["workload_id"] if gemms else "",
+    )
+
+
 def smoke_verdict(
-    wid: str, ms: float, w: dict[str, Any], card: dict[str, float]
+    wid: str,
+    ms: float,
+    w: dict[str, Any],
+    card: dict[str, float],
+    smoke: tuple[str, str] = (SMOKE_COPY, SMOKE_GEMM),
 ) -> str | None:
     """Return an anomaly text if the smoke gate fails for this workload, else None."""
     flops, nbytes = common.analytic(w)
-    if wid == SMOKE_COPY:
+    smoke_copy, smoke_gemm = smoke
+    if wid == smoke_copy:
         got = nbytes / (ms * 1e-3) / 1e9
         need = SMOKE_COPY_MIN * card["bw_gb_s"]
         if got < need:
@@ -65,7 +87,7 @@ def smoke_verdict(
                 f"smoke gate: {wid} reached {got:.0f} GB/s, "
                 f"{got / card['bw_gb_s']:.0%} of {card['bw_gb_s']:.0f} (need {SMOKE_COPY_MIN:.0%})"
             )
-    if wid == SMOKE_GEMM:
+    if wid == smoke_gemm:
         got = flops / (ms * 1e-3) / 1e12
         need = SMOKE_GEMM_MIN * card["bf16_tflops"]
         if got < need:
@@ -161,9 +183,8 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
     )
     start = utc_now()
     # smoke workloads first, whatever the suite order is
-    order = sorted(
-        workloads, key=lambda w: w["workload_id"] not in (SMOKE_COPY, SMOKE_GEMM)
-    )
+    smoke = smoke_ids(workloads)
+    order = sorted(workloads, key=lambda w: w["workload_id"] not in smoke)
     for w in order:
         wid = w["workload_id"]
         try:
@@ -182,7 +203,7 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
             print(f"FAIL {wid}: {type(e).__name__}: {e}", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             return 4
-        anomaly = smoke_verdict(wid, med, w, card)
+        anomaly = smoke_verdict(wid, med, w, card, smoke)
         line = make_measurement(
             args=args,
             w=w,

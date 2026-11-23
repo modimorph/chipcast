@@ -13,6 +13,7 @@ head_dim 128, vocab 151936.
 
 from __future__ import annotations
 
+import random
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -180,6 +181,148 @@ def render_suite(workloads: list[Workload]) -> str:
 def load_suite(path: Path) -> list[Workload]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     return [Workload.model_validate(d) for d in raw["workloads"]]
+
+
+# ------------------------------------------------------------------ suite v1 (issue #48, part 1)
+# Shapes no chip has measured. v1c: calibration. v1x: dev rows (4090 first). v1y: test rows
+# (H100 only). v1x and v1y share no (N, K) pair. All ids start with `v1.`, so none meets a v0 id.
+V1_SEED = 20261122  # splits pairs and copy sizes between v1x and v1y
+V1_SHUFFLE_SEED = 20261123  # run order inside each file
+# (N, K, model tag). Config values read from each model's config.json on 22 Nov 2026. Left out on
+# purpose: (4096, 4096) and (1024, 4096) (Qwen3-8B pairs in v0) and (8192, 8192) (a v0 square).
+V1_PAIRS = [
+    (14336, 4096, "llama31_8b"),
+    (4096, 14336, "llama31_8b"),
+    (128256, 4096, "llama31_8b"),
+    (32768, 4096, "mistral7b_v03"),
+    (5120, 5120, "qwen3_14b"),
+    (1024, 5120, "qwen3_14b"),
+    (17408, 5120, "qwen3_14b"),
+    (5120, 17408, "qwen3_14b"),
+    (151936, 5120, "qwen3_14b"),
+    (8192, 5120, "qwen3_32b"),
+    (5120, 8192, "qwen3_32b"),
+    (25600, 5120, "qwen3_32b"),
+    (5120, 25600, "qwen3_32b"),
+    (1024, 8192, "llama33_70b"),
+    (28672, 8192, "llama33_70b"),
+    (8192, 28672, "llama33_70b"),
+    (128256, 8192, "llama33_70b"),
+]
+V1_BF16_M = {
+    "small_m": [1, 2, 4, 8, 12],  # m = 1 is kind gemv, as in v0
+    "mid_m": [32, 64, 256, 512, 1024],
+    "large_m": [2048, 3072, 4096, 6144, 8192],
+}
+V1_FP8_M = [16, 64, 256, 1024, 4096]
+V1_UNALIGNED_M = [8, 256, 2048]  # N' = N - 40: a multiple of 8, not of 64
+V1_UNALIGNED_PAIRS = 5  # the largest pairs of each block
+V1_COPY_MIB = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 96, 128, 192, 384, 512, 768]
+V1_ATTN = [(40, 8, 128, "qwen3_14b"), (64, 8, 128, "qwen3_32b"), (32, 32, 128, "mha32")]
+V1_ATTN_BATCH = [2, 4, 16]
+V1_ATTN_KV = [512, 2048, 4096, 16384]
+V1_ATTN_KV_CAP = 4 * GIB  # K plus V bytes per call
+V1_CAL_GEMM = [("bf16", 12288), ("bf16", 16384), ("fp8", 12288), ("fp8", 16384)]
+V1_CAL_COPY_MIB = [1536, 2048, 3072]
+V1_SUITES = ("v1c", "v1x", "v1y")
+
+
+def _split_by_coin(items: list, key) -> tuple[list, list]:
+    """Sort by `key`, take couples; a seeded coin sends one of each couple to Y. Odd one: Y."""
+    rng = random.Random(V1_SEED)
+    s = sorted(items, key=key)
+    x: list = []
+    y: list = []
+    for i in range(0, len(s) - 1, 2):
+        a, b = s[i], s[i + 1]
+        if rng.random() < 0.5:
+            x.append(a)
+            y.append(b)
+        else:
+            y.append(a)
+            x.append(b)
+    if len(s) % 2:
+        y.append(s[-1])
+    return x, y
+
+
+def _v1(suite: str, wid: str, kind: str, dtype: str | None, **params) -> Workload:
+    return Workload.model_validate(
+        {
+            "workload_id": f"v1.{wid}",
+            "suite": suite,
+            "kind": kind,
+            "class": "transferable",
+            "dtype": dtype,
+            "params": params,
+        }
+    )
+
+
+def _v1_gemm(suite, dtype, m, n, k, fam) -> Workload:
+    if m == 1:
+        return _v1(suite, f"decode_gemv.{n}x{k}", "gemv", dtype, m=m, n=n, k=k,
+                   family=f"decode_gemv.{n}x{k}")  # fmt: skip
+    return _v1(suite, f"gemm_{dtype}.{m}x{n}x{k}", "gemm", dtype, m=m, n=n, k=k,
+               family=f"gemm_{dtype}.{fam}")  # fmt: skip
+
+
+def v1_suites() -> tuple[dict[str, list[Workload]], dict[str, str]]:
+    """The three suite v1 blocks (shuffled run order) and the regime of every id."""
+    xp, yp = _split_by_coin(V1_PAIRS, key=lambda p: (p[0] * p[1], p[0]))
+    out: dict[str, list[Workload]] = {s: [] for s in V1_SUITES}
+    regime: dict[str, str] = {}
+
+    def add(w: Workload, reg: str) -> None:
+        out[w.suite].append(w)
+        regime[w.workload_id] = reg
+
+    for suite, pairs in (("v1x", xp), ("v1y", yp)):
+        for n, k, tag in pairs:
+            for reg, ms in V1_BF16_M.items():
+                for m in ms:
+                    add(_v1_gemm(suite, "bf16", m, n, k, f"{tag}.{n}x{k}"), reg)
+            for m in V1_FP8_M:
+                add(_v1_gemm(suite, "fp8", m, n, k, f"{tag}.{n}x{k}"), "fp8")
+        big = sorted(pairs, key=lambda p: (-p[0] * p[1], p[0]))[:V1_UNALIGNED_PAIRS]
+        for n, k, tag in big:
+            for m in V1_UNALIGNED_M:
+                fam = f"{tag}.{n - 40}x{k}.unaligned"
+                add(_v1_gemm(suite, "bf16", m, n - 40, k, fam), "unaligned_n")
+    cx, cy = _split_by_coin(V1_COPY_MIB, key=lambda v: v)
+    for suite, sizes in (("v1x", cx), ("v1y", cy)):
+        for s in sizes:
+            add(_v1(suite, f"copy.{s}MiB", "copy", None, bytes=s * MIB, family="copy"),
+                "memory_bound")  # fmt: skip
+    for hq, hkv, d, tag in V1_ATTN:  # 4090 only: v1x has them, v1y has none
+        for b in V1_ATTN_BATCH:
+            for kv in V1_ATTN_KV:
+                assert 2 * b * hkv * kv * d * 2 <= V1_ATTN_KV_CAP
+                add(_v1("v1x", f"attn_decode.hq{hq}kv{hkv}.b{b}.kv{kv}", "attn_decode",
+                        "bf16", batch=b, kv_len=kv, heads_q=hq, heads_kv=hkv, head_dim=d,
+                        family=f"attn_decode.hq{hq}kv{hkv}.b{b}"), "attn_decode_4090_only")  # fmt: skip
+    for dt, s in V1_CAL_GEMM:
+        add(_v1("v1c", f"gemm_{dt}.{s}x{s}x{s}", "gemm", dt, m=s, n=s, k=s,
+                family=f"gemm_{dt}.square"), "calibration")  # fmt: skip
+    for s in V1_CAL_COPY_MIB:
+        add(_v1("v1c", f"copy.{s}MiB", "copy", None, bytes=s * MIB, family="copy"),
+            "calibration")  # fmt: skip
+    for suite in V1_SUITES:
+        random.Random(V1_SHUFFLE_SEED).shuffle(out[suite])
+    return out, regime
+
+
+def render_v1(suite: str, workloads: list[Workload]) -> str:
+    """Compact text: one flow-style line per workload (about 215 lines for v1x)."""
+    head = f"suite: {suite}\nnote: Generated by `chipcast.workloads.render_v1`. Do not edit by hand.\n"
+    rows = (
+        "- "
+        + yaml.safe_dump(
+            w.dump(), sort_keys=False, default_flow_style=True, width=10**6
+        ).strip()
+        for w in workloads
+    )
+    return head + "workloads:\n" + "\n".join(rows) + "\n"
 
 
 if __name__ == "__main__":
