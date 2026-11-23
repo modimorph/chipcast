@@ -14,6 +14,8 @@ permissions:
   contents: read
   pull-requests: read
   statuses: write
+  # re-run `gate` after an owner-exception comment (DECISIONS 20 Nov 2026)
+  actions: write
 
 # Runs of one pull request go one after another, so two runs cannot finish out of order and leave
 # a stale `success` (review P2-2). Each run reads the whole comment list, so the last one wins.
@@ -34,11 +36,12 @@ jobs:
       (startsWith(github.event.comment.body, '/approve') ||
       startsWith(github.event.changes.body.from, '/approve')))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0  # the merge base, for the owner-exception check
       - name: Check the approval and post the status
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,3 +62,44 @@ jobs:
           fi
           gh api "repos/${REPO}/statuses/${sha}" \
             -f state="${state}" -f context=approval -f description="${desc}" > /dev/null
+      # Owner exception (DECISIONS 20 Nov 2026). The default branch's gates/check_exception.py reads
+      # the PR head as data (a detached worktree; no PR code runs) and posts the commit status
+      # `owner-exception`. A comment run re-runs the head's `gate` run when there is something to
+      # waive, so a new, edited or deleted `/approve-protected` comment turns `gate` green or red.
+      - name: Check the owner exception, post the status, re-run gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EVENT: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ ! -f gates/check_exception.py ]; then
+            echo "the default branch has no gates/check_exception.py yet"; exit 0
+          fi
+          pr_json="$(gh api "repos/${REPO}/pulls/${PR}")"
+          sha="$(jq -r .head.sha <<< "${pr_json}")"
+          base="$(jq -r .base.ref <<< "${pr_json}")"
+          git fetch -q origin "+refs/pull/${PR}/head:refs/remotes/origin/pr-head-${PR}"
+          git worktree add -q --detach "${RUNNER_TEMP}/pr-head" "${sha}"
+          out="${RUNNER_TEMP}/exception.json"
+          python3 -I gates/check_exception.py --root "${RUNNER_TEMP}/pr-head" --base "origin/${base}" \
+            --repo "${REPO}" --pr "${PR}" --sha "${sha}" --status-file "${out}" || true
+          if [ ! -s "${out}" ]; then
+            echo '{"state":"failure","description":"exception check could not run","has_findings":true}' > "${out}"
+          fi
+          gh api "repos/${REPO}/statuses/${sha}" -f context=owner-exception \
+            -f state="$(jq -r .state "${out}")" -f description="$(jq -r .description "${out}")" \
+            -f target_url="${RUN_URL}" > /dev/null
+          if [ "${EVENT}" = issue_comment ] && [ "$(jq -r .has_findings "${out}")" = true ]; then
+            id="$(gh run list -R "${REPO}" --workflow gate.yml --commit "${sha}" --event pull_request \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "${id}" ]; then
+              if [ "$(gh run view "${id}" -R "${REPO}" --json status --jq .status)" != completed ]; then
+                gh run cancel "${id}" -R "${REPO}" || true
+                gh run watch "${id}" -R "${REPO}" --interval 5 > /dev/null 2>&1 || true
+              fi
+              gh run rerun "${id}" -R "${REPO}" || echo "::warning::could not re-run gate; re-run it by hand"
+            fi
+          fi

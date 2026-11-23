@@ -2,7 +2,7 @@
 """PreToolUse hook for Bash. Exit 2 blocks the command and shows the reason to the agent.
 
 Blocks: gh pr review, gh pr merge, gh api with /reviews or /merge, push to main,
-and posting a "/approve" comment. Over-blocking (a quoted string that contains a
+and posting a "/approve" or "/approve-protected" comment. Over-blocking (a quoted string that contains a
 blocked phrase) is accepted: false blocks are cheap, a missed block is not.
 
 Also blocks (review 20 Nov 2026, P1-2) any Write/Edit/MultiEdit/NotebookEdit of, and any Bash
@@ -202,10 +202,16 @@ def reasons(cmd, cwd):
                 "push to main is blocked: tag v0.1.0 exists on origin "
                 "(or origin was unreachable)"
             )
-    if re.search(r"/approve\b", c) and re.search(
-        r"\bgh\s+(pr|issue)\s+comment\b|\bgh\s+api\b.*comments|\bgh\s+pr\s+review\b", c
+    # `/approve` and `/approve-protected` (owner exception, 20 Nov 2026); GraphQL (addComment,
+    # updateIssueComment) and curl to the API are comment channels too
+    if re.search(r"/approve(-protected)?\b", c) and re.search(
+        r"\bgh\s+(pr|issue)\s+comment\b|\bgh\s+api\b.*(comments|graphql)"
+        r"|\bgh\s+pr\s+review\b|\bcurl\b.*api\.github\.com",
+        c,
     ):
-        found.append("posting a /approve comment is blocked: only the owner approves")
+        found.append(
+            "posting a /approve or /approve-protected comment is blocked: only the owner approves"
+        )
     found += spend_config_writes(cmd)
     return found
 

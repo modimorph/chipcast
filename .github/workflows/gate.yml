@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: read
+  # read the PR comments and body for the owner exception (DECISIONS 20 Nov 2026)
+  pull-requests: read
 
 concurrency:
   group: gate-${{ github.event.pull_request.number || github.sha }}
@@ -26,11 +28,39 @@ jobs:
           # the PR head itself, not the synthetic merge commit (attribution checks real commits)
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: ./.github/actions/setup-chipcast
+      # Owner exception (DECISIONS 20 Nov 2026): the DEFAULT BRANCH's gates/check_exception.py judges
+      # protected paths and the line budget against this checkout as data. It is extracted outside
+      # the work tree, so it adds no untracked file. Without a valid `/approve-protected <head sha>`
+      # by modimorph the job fails, even if the PR changed its own gate code. With one, `make gate`
+      # skips only check_protected and check_diff_budget (--owner-waived); every other gate runs.
       - name: "make gate (pull request, strict, no build-phase relief)"
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: make gate BASE="origin/${BASE_REF}" GATE_FLAGS="--history"
+          DEFAULT_REF: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          main_code="${RUNNER_TEMP}/main-code"
+          mkdir -p "${main_code}"
+          git archive "origin/${DEFAULT_REF}" gates | tar -x -C "${main_code}"
+          flags="--history"
+          ex=0
+          if [ -f "${main_code}/gates/check_exception.py" ]; then
+            python3 -I "${main_code}/gates/check_exception.py" --root . --base "origin/${BASE_REF}" \
+              --repo "${REPO}" --pr "${PR}" --sha "${HEAD_SHA}" \
+              --status-file "${RUNNER_TEMP}/exception.json" || ex=$?
+            if [ "${ex}" -eq 0 ] && [ "$(jq -r .has_findings "${RUNNER_TEMP}/exception.json")" = true ]; then
+              flags="${flags} --owner-waived"
+            fi
+          else
+            echo "the default branch has no gates/check_exception.py: nothing can be waived"
+          fi
+          make gate BASE="origin/${BASE_REF}" GATE_FLAGS="${flags}"
+          exit "${ex}"
       - name: "make gate (push to main, build-phase relief only while v0.1.0 is untagged)"
         if: github.event_name == 'push'
         env:

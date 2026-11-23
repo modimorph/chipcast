@@ -75,3 +75,18 @@ Owner decisions after `v0.1.0`, in one pull request (issues #16, #17, #7, #33 an
 - The owner edit in the pull request body (two parts, the owner only): #7 `v0_1_until` set to `2026-11-20` in the budget config file (the guard hook blocks agents), and the #16 C3 `adopted` line for Habitat (three existing tests pin the sources file). Until it is pushed, `v0_1_until` stays `null` and the sources file stays at 150 lines. The same patch edits the existing tests that pin both values.
 - #2: the +24 h sample of R16 (about 13:10Z on 21 Nov 2026); go-bar item 1 stays at FAIL.
 - #7 and #33: the loaded-clock line and sampler (need the 4090); #13: the guard hook for sessions opened in the parent folder.
+
+## 0.2.1 (2026-11-22)
+
+Owner exception for protected paths and the diff budget (pull request #45). PATCH: gates, CI files, the guard hook and docs only; the bump is computed from the diff. `release.yml` tags `v0.2.1` when this is merged. Appended at the end because `CHANGELOG.md` is append-only.
+
+### Added
+- `gates/check_exception.py`: a PR comment `/approve-protected <40 hex head sha>` by `modimorph` waives only the `check_protected` findings and the `check_diff_budget` line count at that sha, and only when the PR body's `protected-exception` block names exactly those paths and that count. The checking code comes from the default branch, never the PR head.
+- `owner-exception` commit status, posted by `approval.yml`, which re-runs the latest `gate` run of the head sha when the grant appears, is edited or is deleted.
+
+### Changed
+- `gates/run_gates.py` accepts `--owner-waived` (skips only `check_protected` and `check_diff_budget` and prints why); `gate.yml` passes it only after the default branch's `check_exception.py` exits 0.
+- `.claude/hooks/guard.py` also blocks posting `/approve-protected`, and treats `gh api graphql` and `curl` to the GitHub API as comment channels.
+
+### Never waived
+- Every other gate, the new-dependency budget, `gates/`, `.github/`, `Makefile`, `.gitleaks.toml`, `research/sources.jsonl`, and deleting or renaming an existing test. See `DECISIONS.md`.

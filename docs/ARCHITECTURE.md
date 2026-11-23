@@ -138,3 +138,27 @@ flowchart TD
 ```
 
 Caption: `approval.yml` runs on every pull request event, and on a comment only when the comment is on a pull request and its body starts with `/approve` (or it is a deleted or edited `/approve` comment, so a withdrawn approval resets the status). `check_approval.py` passes only for a comment by the login `modimorph` whose body is exactly `/approve <40 hex head sha>`. A new push changes the sha, so old approvals die. Nothing in the repository merges a pull request automatically. The independent-review step and the automated research workflow that would open issues and draft pull requests (`/chipcast-reinforce`) are planned, not built. `.github/PULL_REQUEST_TEMPLATE.md` and `CHANGELOG.md` do not exist yet.
+
+## 6. Owner exception for protected paths (20 Nov 2026)
+
+A pull request that edits a protected path, or changes more than 400 lines, goes green only with the owner's comment `/approve-protected <head sha>`. The rule is judged by the default branch's code, never by the PR's.
+
+```mermaid
+flowchart TD
+  PR["PR head sha S<br/>body declares paths + lines"] --> GY["gate.yml (pull_request)"]
+  GY --> MC["git archive origin/main gates<br/>into RUNNER_TEMP"]
+  MC --> CE["main's check_exception.py<br/>reads the PR tree as data"]
+  CE -->|"no protected change"| MG1["make gate (all gates)"]
+  CE -->|"findings, no grant"| RED["gate red<br/>(pending)"]
+  CE -->|"un-waivable path,<br/>2nd dependency,<br/>declaration differs"| RED2["gate red<br/>(failure)"]
+  CE -->|"valid grant for S"| MG2["make gate --owner-waived<br/>skips only check_protected<br/>and check_diff_budget"]
+  Z["the owner comments<br/>/approve-protected S"] --> AY["approval.yml (issue_comment,<br/>default branch workflow)"]
+  AY --> ST["status owner-exception on S<br/>waived N files, M lines"]
+  AY --> RR["re-run gate run of S"]
+  RR --> GY
+  PUSH["new push: sha S2"] --> GY2["fresh gate run for S2<br/>grant for S does not match"]
+  ED["comment edited or deleted"] --> AY
+```
+
+Caption: `check_exception.py` passes when nothing needs a waiver, or when an unedited comment by `modimorph` has the exact body `/approve-protected <head sha>`, the PR body's `protected-exception` block names exactly the protected paths and the line count, and no finding is un-waivable (`gates/`, `.github/`, `Makefile`, `.gitleaks.toml`, `research/sources.jsonl`, a deleted or renamed test, a second new dependency). Every other gate always runs. Statuses and check runs belong to one sha, so a push never inherits a green. Residual: on `pull_request` events GitHub runs the PR's own workflow files, so a PR that edits `.github/` can post any status; such a PR is never waivable and is read by the owner. See `DECISIONS.md` "Owner exception".
+

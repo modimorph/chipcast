@@ -462,6 +462,7 @@ uv run --frozen python gates/release_check.py --before <sha>             # noop:
 ```
 - `check_ledger` checks the ledger branch: hash chains, the prefix property against `--prev <ref>`, every manifest and measurement token, and that each settlement re-derives from the stored files (the six settle checks are run again from stored files; the ancestry check and every network call are skipped and printed as skipped), plus the OpenTimestamps state of every manifest. Failure: `FAIL check_ledger` / `  - chain: settled.jsonl line 1: hash does not match the body (tampered)` / `  - settled.jsonl line 1: abs_pct_error does not re-derive`.
 - `check_approval` passes only for a comment by `modimorph` whose body is exactly `/approve <40 hex head sha>`. Failures: `no approval for 6be86a6373: 1 earlier /approve comment(s) name another sha`, or `head sha 'abc' is not 40 lowercase hex characters`. With a pull request, use `--repo OWNER/NAME --pr N --sha <sha>` instead of `--comments-file`. The `comments-file` is the GitHub issue-comments JSON list.
+- `check_exception` (owner exception, section 15.1) judges protected paths and the line budget for a pull request: `python3 -I gates/check_exception.py --root . --base origin/main --sha <40 hex> --comments-file c.json --body-file body.md`. It prints `OK   check_exception (success)` with one `WAIVED ...` line per file, or `FAIL check_exception (pending)` / `(failure)` with the reason. CI runs the default branch's copy of it, never the PR's.
 - `acceptance` builds criteria from the diff only: cards, predictors, sources, adapted code, version bump, secrets. Offline, criteria that need a web page show `manual`. `--online` fetches every cited card source and looks for the value and unit (needs `pdftotext` for PDFs). With no diff it prints `Path classes in the diff: none`.
 - `release_check` decides whether `release.yml` creates a tag (section 9).
 Run status: `check_ledger`, `check_approval` (with fixture files), `acceptance` (offline) and `release_check` ran (repo); the `check_ledger` failure ran (sandbox); `acceptance --online` not run (no card diff to check).
@@ -659,3 +660,34 @@ The tag `v0.1.0` (20 Nov 2026) ended the build phase. Nobody pushes to `main` an
 5. **Version.** A merge that changes the version carries a `CHANGELOG.md` heading `## <version> (<date>)` and a bumped `pyproject.toml`. `release.yml` then creates the tag `v<version>` with the default token (`gates/release_check.py` decides). The bump must equal the one `version.py` computes from the diff.
 
 Run status: not run (the first pull request after the tag has not been opened).
+
+### 15.1 Owner exception: a protected change you approve
+
+`check_protected` and `check_diff_budget` fail any PR that edits a protected path or changes more than 400 lines. When you want such a PR anyway, you grant an exception for its exact head commit.
+
+1. **The PR declares it.** The agent puts one block in the PR body: each protected path on its own line, and the counted lines (`make gate` prints both):
+
+   ````
+   ```protected-exception
+   src/chipcast/settle.py
+   tests/test_settle.py
+   lines: 512
+   ```
+   ````
+2. **You read the diff and post one comment** (the full 40-character head sha, nothing else in the body; a new comment, not an edit):
+
+   ```
+   /approve-protected <head sha>
+   ```
+3. **CI turns green.** `approval.yml` posts the status `owner-exception` (`waived for <sha>: N files, M lines: ...`) and re-runs `gate`. The `gate` log lists every waived file. If the re-run does not start, open the `gate` run of that commit and click "Re-run all jobs".
+4. **You approve and merge as usual:** `/approve <head sha>`, then merge. The two commands are separate: `/approve` never waives protection, and `/approve-protected` is not an approval.
+
+Rules:
+- A push changes the head sha. The old grant no longer counts; post a new one for the new sha.
+- Editing or deleting the comment withdraws the grant (`gate` re-runs and turns red).
+- The declaration must match the diff exactly (paths and line count). Otherwise the status is `failure`.
+- Never waived, even with your comment: every other gate (tests, ruff, attribution, secrets, trust pin, sources, README table, replay, acceptance, approval, ledger), a second new dependency, any change under `gates/` or `.github/`, the `Makefile`, `.gitleaks.toml`, `research/sources.jsonl`, and deleting or renaming an existing test. Such a PR stays red; you merge it only as a declared red merge (as PR #44).
+- Waived files are named in the status and the log, so you see each one.
+
+Run status: unit tests only (`tests/test_owner_exception.py`); the CI path runs for the first time on the first PR after this rule is on `main`.
+
