@@ -166,3 +166,11 @@ New predictor `roofline_floor`, sum form, issue #46 (PR-2). MINOR: a new predict
 ### Scores
 - No settled-score change. Reproduces the look-back on the fixture: H100 gemm and GEMV, n=46, MdAPE 4.86% against 4.9% (exact 4.8627%; in-sample: constants from the run it scores; not a held-out result).
 - Known limit, launch double count: each peak is F / t_measured, so one launch is inside it already; the sum counts it twice on the peak-setting rows (+0.9% on `gemm_fp8.8192^3` and `copy.1GiB`). Formula unchanged.
+
+## 0.7.0 (2026-11-23)
+
+Freeze-order guard, issue #48. MINOR: a library module and a bench change. No ledger write, no run, no spend. #57 merged first as 0.6.0; #56 is open.
+
+### Added
+- `src/chipcast/freeze_order.py`: a held-out row (a `v1y` id, or any id with a `v1y` shape or its m<->n transpose; truth from the generator, not from files) runs only if it is the generator's row for its id and the named freeze predicts that id, stamped before the start. `store-run` checks by id only (a line has no shape). Fails closed; never creates a ledger worktree. `bench/run_suite.py` (real runs, exit 5; a package-free copy of the keys in `bench/common.py`) and `store-run` call it. v0, v1c, v1x never open the ledger.
+- Open: `Ledger.store_measurement`, a direct push to `ledger`, `check_ledger` (protected), `runner_gate.check_launch` and the Modal host check (runners PR) skip the guard; the freeze's predictors are not checked.

@@ -50,6 +50,39 @@ def load_suite(path: Path) -> list[dict[str, Any]]:
     return list(raw["workloads"])
 
 
+# Held-out keys of suite v1y (#48) for a bench with no package; a test pins them to the generator.
+NK = {(14336, 4096), (1024, 5120), (5120, 5120), (8192, 5120), (25600, 5120)}
+NK |= {(151936, 5120), (5120, 25600), (8192, 28672), (128256, 8192)}
+NK_UNALIGNED = {
+    (25560, 5120),
+    (151896, 5120),
+    (5080, 25600),
+    (8152, 28672),
+    (128216, 8192),
+}
+M = (1, 2, 4, 8, 12, 16, 32, 64, 256, 512, 1024, 2048, 3072, 4096, 6144, 8192)
+HELD_KEYS = {("mm", n, k) for n, k in NK | NK_UNALIGNED}
+HELD_KEYS |= {("t", n, m, k) for n, k in NK for m in M}
+HELD_KEYS |= {("t", n, m, k) for n, k in NK_UNALIGNED for m in (8, 256, 2048)}
+HELD_KEYS |= {("copy", s * MIB) for s in (1, 3, 6, 12, 32, 48, 128, 512, 768)}
+
+
+def keys(w: dict[str, Any]) -> set[tuple]:
+    p, kind = w.get("params") or {}, w.get("kind")
+    if kind in ("gemm", "gemv"):
+        m, n, k = (int(p[x]) for x in "mnk")
+        return {("mm", n, k), ("t", m, n, k)}
+    return {("copy", int(p["bytes"]))} if kind == "copy" else set()
+
+
+def held_out(w: dict[str, Any]) -> bool:
+    """A row with a held-out key, under any id. Unreadable params: held out."""
+    try:
+        return bool(keys(w) & HELD_KEYS)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return True
+
+
 def analytic(w: dict[str, Any]) -> tuple[float, float]:
     """(flops, bytes) of one call. Mirrors `chipcast.workloads.analytic` (a test checks it)."""
     p, kind = w["params"], w["kind"]

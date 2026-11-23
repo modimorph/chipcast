@@ -36,6 +36,7 @@ SMOKE_GEMM = "gemm_bf16.8192x8192x8192"
 SMOKE_COPY_MIN = 0.70
 SMOKE_GEMM_MIN = 0.50
 EXIT_SMOKE = 3
+EXIT_FREEZE_ORDER = 5
 
 
 def utc_now() -> str:
@@ -175,6 +176,23 @@ def builder_for(w: dict[str, Any]):
     return mod.build
 
 
+def freeze_order_guard(
+    chip: str, freeze_id: str, ws: list[dict[str, Any]]
+) -> str | None:
+    """Refusal text unless freeze `freeze_id` covers every held-out row (#48), else None.
+    With no `chipcast` package (the PC copy: no ledger) every held-out row is refused."""
+    try:
+        from chipcast import freeze_order as fo
+    except ImportError:
+        bad = [w.get("workload_id") for w in ws if common.held_out(w)]
+        return f"no chipcast package: held-out row {bad[0]!r} refused" if bad else None
+    try:
+        fo.check_rows(chip, freeze_id, ws, dt.datetime.now(dt.UTC))
+    except fo.FreezeOrderError as e:
+        return str(e)
+    return None
+
+
 def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
     card = load_card_numbers(Path(args.card))
     env = common.capture_env()
@@ -258,6 +276,10 @@ def main(argv: list[str] | None = None) -> int:
             "a real run needs: "
             + ", ".join("--" + m.replace("_", "-") for m in missing)
         )
+    refusal = freeze_order_guard(args.chip, args.freeze_id, workloads)
+    if refusal:
+        print(f"REFUSED {refusal}", file=sys.stderr)
+        return EXIT_FREEZE_ORDER
     return run(args, workloads)
 
 

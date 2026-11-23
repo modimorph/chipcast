@@ -19,6 +19,7 @@ import yaml
 
 from chipcast.cards import card_ref, load_card
 from chipcast.freeze import FreezeResult, freeze
+from chipcast.freeze_order import FreezeOrderError, check_measurement_file
 from chipcast.ledger import Ledger, LedgerError
 from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.eff_transfer import EffTransfer
@@ -279,6 +280,10 @@ def store_run(
     led.assert_on_ledger()
     if not measurements.read_bytes().strip():
         raise LoopError(f"{measurements} is empty; nothing to store")
+    try:  # a held-out id with no earlier frozen prediction is never stored (issue #48)
+        check_measurement_file(led, chip, measurements)
+    except FreezeOrderError as e:
+        raise LoopError(str(e)) from e
     # copy into a neutral name so `ots` and the TSA write next to a file we own
     work = measurements.with_name(f"{run_id}.jsonl")
     if work != measurements:
