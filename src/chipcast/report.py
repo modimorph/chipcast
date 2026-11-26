@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from chipcast import kernel_sanity, prereg
+from chipcast import family_deltas, kernel_sanity, prereg
 from chipcast import score as score_module
 from chipcast.ledger import Ledger, LedgerError
 from chipcast.schema import ROUGH_PRIOR_NAMES, sha256_hex
@@ -567,6 +567,7 @@ def build_report(
     bar_lines, bar_rows = prereg.report_section(led.root, recs)
     md += "\n" + "\n".join(bar_lines)
     md += _kernel_sanity_text(led)
+    md += "\n".join(family_deltas.report_section(recs, cells))
     pins = provenance(led)
     md += "\n## Provenance\n\n" + "".join(f"- `{k}`: `{v}`\n" for k, v in pins.items())
     return md, {**js, **pins, "preregistered_bars": bar_rows}
