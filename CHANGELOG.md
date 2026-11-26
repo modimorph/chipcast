@@ -174,3 +174,11 @@ Freeze-order guard, issue #48. MINOR: a library module and a bench change. No le
 ### Added
 - `src/chipcast/freeze_order.py`: a held-out row (a `v1y` id, or any id with a `v1y` shape or its m<->n transpose; truth from the generator, not from files) runs only if it is the generator's row for its id and the named freeze predicts that id, stamped before the start. `store-run` checks by id only (a line has no shape). Fails closed; never creates a ledger worktree. `bench/run_suite.py` (real runs, exit 5; a package-free copy of the keys in `bench/common.py`) and `store-run` call it. v0, v1c, v1x never open the ledger.
 - Open: `Ledger.store_measurement`, a direct push to `ledger`, `check_ledger` (protected), `runner_gate.check_launch` and the Modal host check (runners PR) skip the guard; the freeze's predictors are not checked.
+
+## 0.8.0 (2026-11-26)
+
+Re-score a report from its pinned commits, issue #60. MINOR: a new command and three additive report fields. No settled-score change; no ledger write, run, spend or gate. On `v0.1-h100` and `v0.3-rtx4090` (unpinned) the re-score is EQUAL: it proves the table follows from the ledger bytes and the code, nothing more. #56 and #59 are open at 0.8.0, so a re-bump may be needed at merge.
+
+### Added
+- `scripts/rescore.py --report <name> [--ledger-ref origin/ledger]`: archives the pinned commit and the ledger before the report's first commit, scores again, compares every numeric field by path tuple. Exit 0 EQUAL (EQUAL UNPINNED for an old report: numbers only), 1 DIFFERENT, 2 cannot run, 3 OVERRIDDEN (`--chipcast-commit` differs from the pin). The last line names the sections not compared (`spend` and the pins).
+- Report fields `chipcast_commit`, `scorer_sha256` and `ledger_inputs_sha256`, in the JSON and a Provenance section. Old reports still load; a pinned report missing a pin field is DIFFERENT. Tests in `tests/test_issue60_rescore.py`.

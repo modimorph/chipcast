@@ -21,8 +21,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from chipcast.ledger import Ledger
-from chipcast.schema import ROUGH_PRIOR_NAMES
+from chipcast import score as score_module
+from chipcast.ledger import Ledger, LedgerError
+from chipcast.schema import ROUGH_PRIOR_NAMES, sha256_hex
 from chipcast.score import (
     BOOTSTRAP_RESAMPLES,
     BOOTSTRAP_SEED,
@@ -77,6 +78,40 @@ MODAL_RESIDUAL_SENTENCE = (
     "frozen name started after the freeze, but Modal signs nothing, so a dishonest author "
     "could start an empty app with that name and run the real job elsewhere first."
 )
+
+
+LEDGER_INPUT_GLOBS = (
+    "ledger/settled.jsonl",
+    "ledger/abstentions.jsonl",
+    "ledger/measurements/**/*.jsonl",
+    "ledger/manifests/*.json",
+    "ledger/predictions/**/*.json",
+)
+
+
+def ledger_inputs_sha256(root: Path) -> str:
+    """sha256 over `<path>\\0<file sha256>\\n` lines, in sorted path order, of the input files."""
+    paths = sorted({p for g in LEDGER_INPUT_GLOBS for p in root.glob(g) if p.is_file()})
+    rows = (
+        f"{p.relative_to(root).as_posix()}\0{sha256_hex(p.read_bytes())}\n"
+        for p in paths
+    )
+    return sha256_hex("".join(rows).encode("utf-8"))
+
+
+def provenance(led: Ledger) -> dict[str, str | None]:
+    """The three pins of a report. The commit gets `+dirty` when tracked `src/` files differ."""
+    try:
+        commit = led._git(["rev-parse", "HEAD"], led.repo)
+        if led._git(["status", "--porcelain", "-uno", "--", "src"], led.repo):
+            commit += "+dirty"
+    except LedgerError:
+        commit = None
+    return {
+        "chipcast_commit": commit,
+        "scorer_sha256": sha256_hex(Path(score_module.__file__).read_bytes()),
+        "ledger_inputs_sha256": ledger_inputs_sha256(led.root),
+    }
 
 
 def pct(x: float) -> str:
@@ -478,7 +513,7 @@ def build_report(
         if budget_path.exists()
         else None
     )
-    return render_report(
+    md, js = render_report(
         cells,
         dropped,
         title=title,
@@ -487,6 +522,9 @@ def build_report(
         spend=spend,
         repeats=split_with_repeats(recs)[2],
     )
+    pins = provenance(led)
+    md += "\n## Provenance\n\n" + "".join(f"- `{k}`: `{v}`\n" for k, v in pins.items())
+    return md, {**js, **pins}
 
 
 def write_report(
