@@ -186,3 +186,7 @@ Re-score a report from its pinned commits, issue #60. MINOR: a new command and t
 ## 0.9.0 (2026-11-26)
 Run-to-run noise floor, step 1, issue #62. MINOR: a library module, a report function and a read-only script (`scripts/noise_floor.py`, `git show` only). No ledger write, no run, no spend, no settled-score change. H100 pair `a` vs `b`: median gap 30.5%, P90 76.0%, n 56 in 21 families (this one pair; cause untested). 4090 pair: median 0.7%.
 - `chipcast.noise_floor`: gap `|a-b| / mean(a,b)`, median, P90, families, unpaired and excluded counts. Input rows are validated: a bad row gives one stderr line with file and physical line number, exit 2, no traceback.
+
+## 0.10.0 (2026-11-26)
+
+Kernel sanity counts, issue #64. MINOR: a derived flag and a new report section; no score change, no ledger write, no run, no spend. A line is flagged for review when a stored kernel name holds an `sm<NN>` tag other than the card's arch. Lines with no such tag are not checked (70 of the 112 RTX 4090 lines in the four stored runs). `scripts/kernel_sanity_counts.py` prints the section over `origin/ledger`: exit 0 when a tag was compared, 1 when none was, 2 on an error. Tests in `tests/test_issue64_kernel_sanity.py`.

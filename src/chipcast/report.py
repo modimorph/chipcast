@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from chipcast import kernel_sanity
 from chipcast import score as score_module
 from chipcast.ledger import Ledger, LedgerError
 from chipcast.schema import ROUGH_PRIOR_NAMES, sha256_hex
@@ -518,6 +519,14 @@ def render_report(
     return md, js
 
 
+def _kernel_sanity_text(led: Ledger) -> str:
+    """The kernel sanity section; "" when the ledger has no measurements folder (issue #64)."""
+    if not (root := led.path("ledger", "measurements")).is_dir():
+        return ""
+    lines = kernel_sanity.read_jsonl_dir(root)
+    return "\n" + "\n".join(kernel_sanity.report_section(lines, led.repo / "cards")[1])
+
+
 def build_report(
     led: Ledger,
     title: str,
@@ -554,6 +563,7 @@ def build_report(
         spend=spend,
         repeats=split_with_repeats(recs)[2],
     )
+    md += _kernel_sanity_text(led)
     pins = provenance(led)
     md += "\n## Provenance\n\n" + "".join(f"- `{k}`: `{v}`\n" for k, v in pins.items())
     return md, {**js, **pins}
