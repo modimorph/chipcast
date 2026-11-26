@@ -1,10 +1,12 @@
-"""`chipcast try` library (issue #65, part A): `compare` scores a candidate against a baseline with an
-exact sign-flip test. A library: no command, no log, no write."""
+"""`chipcast try` (issue #65): `compare` scores a candidate against a baseline with an exact sign-flip
+test (part A); `run` and `main` are the read-only command (part B1). Nothing here opens a file for writing."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import sys
 from array import array
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -14,12 +16,19 @@ from chipcast.schema import sha256_hex
 from chipcast.score import median
 
 ALPHA, MAX_G, MIN_G = 0.05, 22, 6  # MIN_G: the smallest G whose floor 2/2^G is <= ALPHA
+REPO = Path(__file__).resolve().parents[2]
+HELP = """Score a candidate predictor against a baseline on settled v0 data. Advice only: this command is read-only (nothing is frozen, merged, logged or written). v1x workloads cannot be compared yet.
+There is no attempts log and no attempt cap yet: they arrive in a later release, so this is a calculator, not a brake.
+Every result names its ledger: path, commit, `dirty` (uncommitted or untracked change under ledger/), branch, and freshness against the local origin/ledger ref (never fetched; unknown = "freshness not checked"). A verdict word is printed only for a clean checkout of the ledger branch that origin/ledger also has; any other source prints the numbers with the verdict UNVERIFIED SOURCE (exit 5). Git state is read with git --no-optional-locks. Python may write .pyc files in the package folder, like any Python tool.
+Exit codes: exit 0 a verdict on committed ledger data (IMPROVED, NOT SHOWN, REGRESSED); exit 2 usage or data error; exit 3 INCOMPARABLE; exit 4 INSUFFICIENT; exit 5 UNVERIFIED SOURCE."""
+NOT_RESULT = "not a result: the data read is not shown to be the committed ledger"
+CODES = {"INCOMPARABLE": 3, "INSUFFICIENT": 4, "UNVERIFIED SOURCE": 5}
 
 
 BOUND = 1e6  # a score further than this factor from the measurement is a unit error, not a prediction
 
 
-class TryError(Exception): ...  # one clear line for the caller
+class TryError(Exception): ...  # one clear line for the caller; the command exits 2
 
 
 @dataclass(frozen=True)
@@ -85,7 +94,7 @@ def evaluate(rows: list[Row], base, cand) -> dict:
         why = f"the candidate abstained on {only} rows the baseline scored, on chips {', '.join(sorted(+gone))}; no IMPROVED verdict; try chip scope {ok[0] if ok else '(none has every answer)'}"
         return no | {"verdict": "INCOMPARABLE", "reason": why}
     if g < MIN_G:
-        why = f"G={g}: the smallest two-sided p is {2 / 2**g:.3g}, above {ALPHA}; need G >= {MIN_G}"
+        why = f"G={g}: too few families to reach p <= {ALPHA}; need G >= {MIN_G}"
         return no | {"verdict": "INSUFFICIENT", "reason": why}
     res["p"] = exact_p(ms)
     v = "NOT SHOWN" if res["p"] > ALPHA else "IMPROVED" if effect > 0 else "REGRESSED"
@@ -158,8 +167,49 @@ def scope_of(res: dict) -> str:
     return f"chips {c}; runs {r}; source runs {src}; {res['pairs']} pairs; G={res['G']}"
 
 
-def render(res: dict, names: tuple, ids: list[str], chip: str | None) -> str:
+def provenance(led) -> tuple[str, str, str]:
+    """(long line, short form, why this is not a result on the ledger or ""). Read-only git, no fetch."""
+    from chipcast.ledger import BRANCH, LedgerError
+
+    def g(*a):
+        return led.git("--no-optional-locks", *a, check=False)  # "" when git fails
+
+    out = g("rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD").split("\n")
+    if len(out) != 3 or Path(out[0]).resolve() != led.root.resolve():
+        no = "not a git checkout"
+        return f"ledger: {led.root} ({no}, commit not determined)", f"ledger {no}", no
+    _, sha, br = out
+    why, name = [], f"{led.remote}/{BRANCH}"
+    try:
+        led.assert_on_ledger()  # two rev-parse calls; writes nothing
+    except LedgerError as e:
+        why += [str(e)]
+    # a failed status prints nothing, not even its `# branch` header line
+    st = g("status", "--porcelain=v2", "--branch", "-uall", "--", "ledger")
+    bad = [x for x in st.splitlines() if x[0] != "#"]
+    d = " dirty" if bad else "" if st else " status unreadable"
+    why += ["uncommitted or untracked changes under ledger/"] * bool(bad)
+    why += ["git status failed: cleanliness not shown"] * (not st)
+    ref = f"refs/remotes/{name}"
+    a, b = g("rev-list", "--left-right", "--count", f"HEAD...{ref}").split() or "??"
+    fresh = f"{name} (local ref, not fetched): ahead {a}, behind {b}"
+    if a == "?":
+        fresh = f"no {name} ref"
+        why += [f"{fresh}: source not shown to be the ledger"]
+    elif a != "0":
+        why += [f"{a} local commits not on {name}"]
+    elif b != "0":
+        fresh += ": not the newest ledger"
+    return (
+        f"ledger: {led.root} @ {sha}{d} (branch {br}; {fresh})",
+        f"ledger {sha[:12]}{d}, branch {br}",
+        "; ".join(why),
+    )
+
+
+def render(res: dict, names: tuple, ids: list[str], chip: str | None, prov=None) -> str:
     g, h = res["G"], sha256_hex("\n".join(ids).encode())[:12]
+    src = f"; {prov[1]}" if prov else ""
     mde = "not computed (no honest closed form at small G); simulate this test on the family medians"
     if g < MIN_G:
         mde = f"not computable at G = {g} (the test cannot reach {ALPHA} below G = {MIN_G})"
@@ -168,15 +218,16 @@ def render(res: dict, names: tuple, ids: list[str], chip: str | None) -> str:
         stat = f"""effect {res["effect"]:+.2f} pp (mean of family medians of APE_base - APE_cand; positive = candidate better)
 exact two-sided sign-flip p = {res["p"]:.4g}; smallest p possible: {res["p_min"]:.3g}"""
     return f"""chipcast try: baseline {names[0]}, candidate {names[1]}, id list {h} ({len(ids)} ids), chip scope {chip or "all chips in the id list"}
+{prov[0] if prov else "ledger: not stated"}
 scope: {scope_of(res)}; the baseline abstained on {res["base_only"]} rows the candidate answered (the rule does not guard that); exchangeability under sign flip of family medians is assumed; one settled data set; not a held-out result
 G={g} families; abstained: baseline {res["base_abstained"]}, candidate {res["cand_abstained"]}, both {res["both_abstained"]} ({res["dropped"]} rows dropped)
 {stat}
 minimum detectable effect: {mde}
 {res["reason"]}. Advice only: nothing kept, merged, frozen, logged or written.
-VERDICT: {res["verdict"]} ({scope_of(res)})"""
+VERDICT: {res["verdict"]} ({scope_of(res)}{src})"""
 
 
-def compare(repo, baseline, candidate, led, ids, chip=None) -> dict:
+def compare(repo, baseline, candidate, led, ids, chip=None, prov=None) -> dict:
     """Result dict (`evaluate`'s fields plus `src`, `scope`, `text`); `ids` are checked before any record is read."""
     from chipcast.loop import SOURCE_CHIP
 
@@ -187,7 +238,78 @@ def compare(repo, baseline, candidate, led, ids, chip=None) -> dict:
     if not scope:
         raise TryError(f"no settled rows on chip {chip!r} for this id list")
     res = evaluate(scope, base, cand)
+    if prov and prov[2]:  # not a clean ledger checkout: no verdict word
+        res["verdict"] = "UNVERIFIED SOURCE"
+        res["reason"] = f"not a result on the ledger: {prov[2]}.\n{NOT_RESULT}"
     res["src"] = sorted({f"{r.chip}:{r.run}" for r in rows if r.chip == SOURCE_CHIP})
     res["scope"] = scope_of(res)
-    res["text"] = render(res, (baseline, candidate), ids, chip)
+    res["text"] = render(res, (baseline, candidate), ids, chip, prov)
     return res
+
+
+def read_ids(path: Path | None) -> list[str]:
+    if path is None:
+        from chipcast.workloads import v0_workloads
+
+        return sorted(w.workload_id for w in v0_workloads())
+    try:
+        lines = path.read_text("utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as e:
+        raise TryError(f"cannot read the id list {path}: {type(e).__name__}") from e
+    ids = sorted({x.strip() for x in lines} - {""})
+    if not ids:
+        raise TryError(f"the id list {path} is empty; nothing to score")
+    return ids
+
+
+def run(repo, baseline, candidate, ids_file, open_ledger, chip=None) -> dict:
+    ids = read_ids(ids_file)
+    refuse_held_out(ids)  # before the ledger is touched
+    led = open_ledger()
+    return compare(repo, baseline, candidate, led, ids, chip, provenance(led))
+
+
+class OneLine(argparse.ArgumentParser):
+    def error(self, message):
+        raise TryError(message)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from chipcast.ledger import Ledger
+
+    ap = OneLine(prog="chipcast_try", description=HELP)
+    ap.add_argument("--candidate", required=True)
+    ap.add_argument("--baseline", default="spec_roofline")
+    ap.add_argument("--chip", help="score only this chip's rows (default: all chips)")
+    ap.add_argument(
+        "--ids", type=Path, help="id list file, one id per line (default: suite v0)"
+    )
+    ap.add_argument(
+        "--ledger-root",
+        type=Path,
+        help="a checkout of the ledger branch (default: <repo>/.ledger)",
+    )
+
+    def open_ledger():  # never `Ledger.open`: that can create a worktree, and this command writes nothing
+        led = Ledger(REPO)
+        led.root = a.ledger_root or led.root
+        if not (led.root / "ledger").is_dir():
+            raise TryError(f"no ledger checkout at {led.root}; pass --ledger-root DIR")
+        return led
+
+    try:
+        a = ap.parse_args(argv)
+        res = run(REPO, a.baseline, a.candidate, a.ids, open_ledger, a.chip)
+        print(res["text"])
+    except Exception as e:  # noqa: BLE001 - one line for any failure, never a traceback
+        text = (str(e).splitlines() or [""])[0]
+        print(
+            f"chipcast try: {text if isinstance(e, TryError) else f'{type(e).__name__}: {text}'}",
+            file=sys.stderr,
+        )
+        return 2
+    return CODES.get(res["verdict"], 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

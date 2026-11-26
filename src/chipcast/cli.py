@@ -428,6 +428,11 @@ def cmd_card_update(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["try"]:  # `chipcast try ...` = `python -m chipcast.try_loop ...`
+        from chipcast.try_loop import main as try_main
+
+        return try_main(args[1:])
     ap = argparse.ArgumentParser(prog="chipcast")
     sub = ap.add_subparsers(dest="cmd", required=True)
     card = sub.add_parser("card", help="hardware card tools").add_subparsers(

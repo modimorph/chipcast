@@ -218,3 +218,7 @@ Pre-registered bar committed into the stamped freeze, issue #63 (freeze side; ve
 
 ## 0.14.0 (2026-11-26)
 Per-family medians in the report, issue #61 part B, first half (part of). `chipcast.family_deltas`: one table per scored cell and predictor, built from the scorer's own rows and shown only if its n, median and G equal the cell's; held-out ids dropped before any value is read; mixed suites refused. No `score.py` change, no ledger write, no settled-score change. Side-by-side difference and scope lines follow in a second PR. Tests in `tests/test_issue61_family_deltas.py`. Open PRs that bump too: whichever merges later re-bumps.
+
+## 0.15.0 (2026-11-26)
+
+`chipcast try`, issue #65, part B1 (part of): the read-only command `python -m chipcast.try_loop` / `chipcast try` (`--candidate`, `--baseline`, `--chip`, `--ids`, `--ledger-root`), no file opened for writing. Every result prints the ledger it read (path, commit, `dirty`, branch, freshness against the local `origin/ledger`, never fetched); a verdict word only when the data is a clean checkout of the `ledger` branch that the local `origin/ledger` ref also has (not ahead, ref present, git calls succeeded), otherwise `UNVERIFIED SOURCE`. Exit 0 verdict, 2 error, 3 INCOMPARABLE, 4 INSUFFICIENT, 5 UNVERIFIED SOURCE. INSUFFICIENT prints no p bound. The attempts log and the 5-attempt cap arrive in B2. Whichever of #68, #78, #79 merges second re-bumps.
