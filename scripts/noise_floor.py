@@ -14,6 +14,13 @@ from chipcast.noise_floor import BLANK, compare, values_by_workload
 from chipcast.report import noise_floor_section
 
 
+def _no_dup_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    d = dict(pairs)
+    if len(d) != len(pairs):
+        raise ValueError("duplicate key in a JSON object")
+    return d
+
+
 def read_ref(repo: Path, ref: str, path: str) -> list[Any]:
     """Read a JSONL file at `ref` with `git show` (no checkout, nothing written). A blank
     line becomes `BLANK`, so a row's index is its physical line number."""
@@ -22,7 +29,9 @@ def read_ref(repo: Path, ref: str, path: str) -> list[Any]:
     rows = []
     for n, x in enumerate(txt.splitlines(), 1):
         try:
-            rows.append(json.loads(x) if x.strip() else BLANK)
+            rows.append(
+                json.loads(x, object_pairs_hook=_no_dup_keys) if x.strip() else BLANK
+            )
         except ValueError as e:
             raise ValueError(f"{ref}:{path} row {n}: invalid JSON ({e})") from None
     return rows
@@ -60,8 +69,18 @@ def main(argv: list[str] | None = None) -> int:
         for label, pa, pb, note in PAIRS:
             res = compare(load(repo, a.ref, pa), load(repo, a.ref, pb))
             out.append((label, note, res))
+        if a.json:
+            text = json.dumps(
+                [{"label": lb, "note": n, **r} for lb, n, r in out], indent=1
+            )
+        else:
+            text = "\n".join(
+                "\n".join(noise_floor_section(r, lb, n)) for lb, n, r in out
+            )
+        sys.stdout.write(text + "\n")  # printed last, inside the handler
     except subprocess.CalledProcessError as e:
-        why = (e.stderr or str(e)).strip().splitlines()[-1]
+        lines = (e.stderr or "").strip().splitlines()
+        why = lines[-1] if lines else str(e)
         print(f"noise_floor: cannot read from ref {a.ref!r}: {why}", file=sys.stderr)
         return 2
     except Exception as e:  # noqa: BLE001  ValueError = bad data; the rest = last resort
@@ -69,11 +88,6 @@ def main(argv: list[str] | None = None) -> int:
         kind = "" if isinstance(e, ValueError) else f"{type(e).__name__}: "
         print(f"noise_floor: {kind}{msg}", file=sys.stderr)
         return 2
-    if a.json:
-        print(json.dumps([{"label": lb, "note": n, **r} for lb, n, r in out], indent=1))
-    else:
-        for lb, n, r in out:
-            print("\n".join(noise_floor_section(r, lb, n)))
     return 0
 
 

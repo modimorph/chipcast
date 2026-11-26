@@ -21,12 +21,30 @@ def signed_gap(a: float, b: float) -> float:
     """`(a-b) / mean(a,b)`. Both values must be finite and positive."""
     if not (_usable(a) and _usable(b)):
         raise ValueError(f"values must be positive, got {a!r} and {b!r}")
-    x, y = a / max(a, b), b / max(a, b)  # scaled into (0, 1]: no overflow near 1e308
+    if isfinite(a + b):  # exact subtraction first: scaling first loses a bit near 0.10
+        return 2.0 * (a - b) / (a + b)
+    x, y = a / max(a, b), b / max(a, b)  # a + b overflows: scale into (0, 1]
     return 2.0 * (x - y) / (x + y)
 
 
 def rel_gap(a: float, b: float) -> float:
     return abs(signed_gap(a, b))
+
+
+def _short(raw: Any) -> str:
+    """`str(raw)[:40]` that cannot raise (`str` of an int over 4300 digits does)."""
+    try:
+        return str(raw)[:40]
+    except ValueError:
+        return f"<{type(raw).__name__}, too long to print>"
+
+
+def _utf8(s: str) -> bool:
+    try:
+        s.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate would crash the table print
+        return False
+    return True
 
 
 BLANK = object()  # stands for a blank file line, so row numbers stay physical
@@ -46,6 +64,8 @@ def values_by_workload(lines: Iterable[Any], source: str = "run") -> dict[str, f
             why = (
                 "workload_id must be a non-empty string"
                 if not isinstance(wid, str) or not wid
+                else "workload_id must encode as UTF-8"
+                if not _utf8(wid)
                 else "value must be a finite positive number"
                 if not _usable(v)
                 else "workload_id appears twice"
@@ -55,7 +75,7 @@ def values_by_workload(lines: Iterable[Any], source: str = "run") -> dict[str, f
         except (TypeError, ValueError, OverflowError) as e:
             why = f"value is not a number ({e})"
         if why:
-            raise ValueError(f"{source} row {i}: {why}; got {wid!r}, {str(raw)[:40]!r}")
+            raise ValueError(f"{source} row {i}: {why}; got {wid!r}, {_short(raw)!r}")
         out[wid] = v
     return out
 

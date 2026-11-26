@@ -190,3 +190,17 @@ Run-to-run noise floor, step 1, issue #62. MINOR: a library module, a report fun
 ## 0.10.0 (2026-11-26)
 
 Kernel sanity counts, issue #64. MINOR: a derived flag and a new report section; no score change, no ledger write, no run, no spend. A line is flagged for review when a stored kernel name holds an `sm<NN>` tag other than the card's arch. Lines with no such tag are not checked (70 of the 112 RTX 4090 lines in the four stored runs). `scripts/kernel_sanity_counts.py` prints the section over `origin/ledger`: exit 0 when a tag was compared, 1 when none was, 2 on an error. Tests in `tests/test_issue64_kernel_sanity.py`.
+
+## 0.11.0 (2026-11-26)
+Run-to-run noise floor, follow-up to 0.9.0, issue #62 (part of; step 2 stays deferred). MINOR because `src/chipcast/noise_floor.py` changes (library code). No ledger write, no run, no spend, no settled-score change; the printed table of both pairs is unchanged. Open PRs #56, #59 and #68 may force a re-bump at merge.
+
+### Added
+- `docs/NOISE-FLOOR.md`: the full write-up (counts from one H100 pair and one 4090 pair; no interval, cause untested, no threshold) and a `DECISIONS.md` entry.
+
+### Fixed
+- A workload id that cannot encode as UTF-8 (a lone surrogate) is refused with file and row; the table is built and printed inside the error handler.
+- A JSON object with a duplicate key is refused with file and row.
+- A Python int over 4300 digits keeps the row context in the error.
+- A git error with a blank stderr gives one line, not `IndexError`.
+- The gap subtracts before scaling (scaling stays as the overflow fallback), so it is within one ulp of exact near the 10% line.
+- New tests in `tests/test_issue62_followup.py`, including a two-file success run through `main`.
