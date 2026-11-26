@@ -27,6 +27,7 @@ from chipcast.report import ledger_inputs_sha256
 from chipcast.schema import sha256_hex
 
 SKIP_FIELDS = {"spend", "chipcast_commit", "scorer_sha256", "ledger_inputs_sha256"}
+SKIP_FIELDS.add("preregistered_bars")  # issue #63: not a score; older reports lack it
 PROSE = (".go_bar_item_1", ".residual")
 
 RUNNER = """

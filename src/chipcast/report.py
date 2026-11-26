@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from chipcast import kernel_sanity
+from chipcast import kernel_sanity, prereg
 from chipcast import score as score_module
 from chipcast.ledger import Ledger, LedgerError
 from chipcast.schema import ROUGH_PRIOR_NAMES, sha256_hex
@@ -87,6 +87,7 @@ LEDGER_INPUT_GLOBS = (
     "ledger/measurements/**/*.jsonl",
     "ledger/manifests/*.json",
     "ledger/predictions/**/*.json",
+    "ledger/bars/*.json",
 )
 
 
@@ -563,10 +564,12 @@ def build_report(
         spend=spend,
         repeats=split_with_repeats(recs)[2],
     )
+    bar_lines, bar_rows = prereg.report_section(led.root, recs)
+    md += "\n" + "\n".join(bar_lines)
     md += _kernel_sanity_text(led)
     pins = provenance(led)
     md += "\n## Provenance\n\n" + "".join(f"- `{k}`: `{v}`\n" for k, v in pins.items())
-    return md, {**js, **pins}
+    return md, {**js, **pins, "preregistered_bars": bar_rows}
 
 
 def write_report(

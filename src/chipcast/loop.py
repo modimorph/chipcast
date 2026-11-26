@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,15 +19,16 @@ from typing import Any
 import yaml
 
 from chipcast.cards import card_ref, load_card
-from chipcast.freeze import FreezeResult, freeze
+from chipcast.freeze import FreezeResult, _previous_manifest_sha, freeze
 from chipcast.freeze_order import FreezeOrderError, check_measurement_file
-from chipcast.ledger import Ledger, LedgerError
+from chipcast.ledger import BRANCH, Ledger, LedgerError, head_bytes
 from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.eff_transfer import EffTransfer
 from chipcast.predictors.records import build_records, write_abstentions
 from chipcast.predictors.roofline_floor import RooflineFloor
 from chipcast.predictors.spec_roofline import SpecRoofline
 from chipcast.predictors.wave_scaling import WaveScaling
+from chipcast.prereg import BarError, bar_file, bar_path
 from chipcast.schema import Card, Kernel, Prediction, sha256_hex
 from chipcast.witness import (
     TSA_CHAIN_DIR,
@@ -235,22 +237,65 @@ def freeze_chip(
     suite: str = "v0",
     predictors: tuple[str, ...] = ("spec_roofline",),
     source_run: str | None = None,
+    bar: Any = None,
 ) -> tuple[FreezeResult, int, int]:
     """Predict, freeze (TSA + OTS, push to `ledger`), then push the stamped abstentions.
 
+    `bar` (#63) is committed before the stamp and taken back if the freeze makes none.
     Returns (freeze result, predictions, abstentions).
     """
     version = code_version(repo)
     preds, abst = predict(
         repo, chip, suite, predictors, version=version, source_run=source_run, led=led
     )
-    res = freeze(led, net, preds, suite, chip, [], abstentions=abst)
+    try:  # the bar is committed before the stamp, in this freeze's slot (issue #63)
+        data = None if bar is None else bar_file(preds, bar, suite)
+    except BarError as e:
+        raise LoopError(str(e)) from None
+    slot = led.root / (rel := bar_path(_previous_manifest_sha(led), chip))
+    held = slot.read_bytes() if slot.exists() else None
+    tip = led.git("log", "-1", "--format=%h %s")
+    if (  # a freeze killed between its bar commit and its stamp (SIGKILL skips the undo)
+        tip.split(" ", 1)[1].startswith("bar: ")
+        and not led.is_ancestor("HEAD", f"{led.remote}/{BRANCH}")
+        and not (f"bar: {slot.name} " in tip and held == data)
+    ):
+        undo = f"git -C {shlex.quote(str(led.root))} reset --keep HEAD~1"
+        raise LoopError(
+            f"ledger tip {tip.split()[0]} (not pushed): a freeze stopped before its stamp; undo: {undo}"
+        )
+    if held is not None and held != data:
+        raise LoopError(f"{slot.name}: another bar holds this freeze's slot")
+    sha = None
+    try:
+        if data is not None:
+            slot.parent.mkdir(parents=True, exist_ok=True)
+            slot.write_bytes(data)
+            sha = led.commit(f"bar: {slot.name} for {suite} {chip}")
+            if head_bytes(led.root, rel) != data:
+                raise LoopError(f"{rel} was not committed (ignored by git?)")
+        res = freeze(led, net, preds, suite, chip, [], abstentions=abst)
+    except BaseException:
+        if data is not None:
+            _take_back(led, sha, slot, held is not None)
+        raise
     n_abst = write_abstentions(led, abst, res.freeze_id)
     if n_abst:
         led.commit_and_push(
             f"abstentions: {res.freeze_id} {n_abst} listed in the manifest"
         )
     return res, len(preds), n_abst
+
+
+def _take_back(led: Ledger, sha: str | None, slot: Path, existed: bool) -> None:
+    """Undo the bar step of a freeze that made no commit, locally: never a pushed commit."""
+    published = sha is not None and led.is_ancestor(sha, f"{led.remote}/{BRANCH}")
+    if published or (sha is not None and led.head() != sha):
+        return  # the freeze committed (its push failed), or the bar is published: keep it
+    led.assert_on_ledger()
+    if sha is not None:
+        led.git("reset", "-q", f"{sha}~1")
+    led.reset_worktree([] if existed else [slot])  # unstage, drop a file it wrote
 
 
 def store_run(

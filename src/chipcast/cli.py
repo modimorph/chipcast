@@ -152,8 +152,21 @@ def cmd_freeze(args: argparse.Namespace) -> int:
     from chipcast.freeze import FreezeError
     from chipcast.ledger import Ledger
     from chipcast.loop import LoopError, freeze_chip
+    from chipcast.prereg import BarError, load_bar, loads
+    from chipcast.settle import CHIP_TIER
     from chipcast.witness import RealNet
 
+    bar = None  # read and checked before the ledger is touched (issue #63)
+    if args.bar is not None:
+        try:
+            bar = loads(args.bar.read_text(encoding="utf-8"))
+            b, tier = load_bar(bar), CHIP_TIER.get(args.chip)
+            if (b.suite, b.tier) != (args.suite, tier):
+                raise BarError(f"bar is {b.suite} {b.tier}, not {args.suite} {tier}")
+        except (OSError, ValueError) as e:
+            why = e if isinstance(e, BarError) else f"cannot read the bar file: {e}"
+            print(f"freeze: {why}", file=sys.stderr)
+            return 1
     led = Ledger.open(_repo())
     try:
         res, n, na = freeze_chip(
@@ -164,6 +177,7 @@ def cmd_freeze(args: argparse.Namespace) -> int:
             args.suite,
             tuple(args.predictors.split(",")),
             source_run=args.source_run,
+            bar=bar,
         )
     except (LoopError, FreezeError) as e:
         print(f"freeze: {e}", file=sys.stderr)
@@ -457,6 +471,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         if name == "predict":
             sp.add_argument("--version", default="dryrun")
+        else:
+            sp.add_argument("--bar", type=Path, help="pre-registered bar, JSON (#63)")
         sp.set_defaults(fn=fn)
     sr = sub.add_parser(
         "store-run", help="stamp and store a measurement file on ledger"
