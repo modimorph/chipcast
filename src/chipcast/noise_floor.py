@@ -1,0 +1,109 @@
+"""Run-to-run gap `|a-b| / mean(a,b)` of two runs of one suite (issue #62). Pure functions."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from math import isfinite
+from typing import Any
+
+from chipcast.score import median, quantile
+from chipcast.workloads import family, v0_workloads
+
+OVER = 0.10  # a workload gap above this is listed
+
+
+def _usable(v: float) -> bool:
+    return isfinite(v) and v > 0
+
+
+def signed_gap(a: float, b: float) -> float:
+    """`(a-b) / mean(a,b)`. Both values must be finite and positive."""
+    if not (_usable(a) and _usable(b)):
+        raise ValueError(f"values must be positive, got {a!r} and {b!r}")
+    x, y = a / max(a, b), b / max(a, b)  # scaled into (0, 1]: no overflow near 1e308
+    return 2.0 * (x - y) / (x + y)
+
+
+def rel_gap(a: float, b: float) -> float:
+    return abs(signed_gap(a, b))
+
+
+BLANK = object()  # stands for a blank file line, so row numbers stay physical
+
+
+def values_by_workload(lines: Iterable[Any], source: str = "run") -> dict[str, float]:
+    """`{id: value}`. Any bad field raises `ValueError` naming `source` and the 1-based row
+    (= physical line when blank lines are `BLANK`)."""
+    out: dict[str, float] = {}
+    for i, r in enumerate(lines, 1):
+        if r is BLANK:
+            continue
+        r = r if isinstance(r, dict) else {}  # a non-object row fails the id check
+        wid, raw = r.get("workload_id"), r.get("value")
+        try:
+            v = 0.0 if isinstance(raw, bool) or raw is None else float(raw)
+            why = (
+                "workload_id must be a non-empty string"
+                if not isinstance(wid, str) or not wid
+                else "value must be a finite positive number"
+                if not _usable(v)
+                else "workload_id appears twice"
+                if wid in out
+                else ""
+            )
+        except (TypeError, ValueError, OverflowError) as e:
+            why = f"value is not a number ({e})"
+        if why:
+            raise ValueError(f"{source} row {i}: {why}; got {wid!r}, {str(raw)[:40]!r}")
+        out[wid] = v
+    return out
+
+
+def compare(
+    a: dict[str, float],
+    b: dict[str, float],
+    families: dict[str, str] | None = None,
+    *,
+    over: float = OVER,
+) -> dict[str, Any]:
+    """Per-workload gap of two runs. Only workloads in both runs with finite positive values
+    count; unpaired ids are counted (`only_a`, `only_b`), unusable ones listed (`excluded`)."""
+    fam = (
+        families
+        if families is not None
+        else {w.workload_id: family(w) for w in v0_workloads()}
+    )
+    both = sorted(set(a) & set(b))
+    ids = [i for i in both if _usable(a[i]) and _usable(b[i])]
+    if not ids:
+        raise ValueError("the two runs share no usable workload")
+    rows = [
+        {
+            "workload_id": i,
+            "family": fam.get(i, "?"),
+            "a": a[i],
+            "b": b[i],
+            "gap": rel_gap(a[i], b[i]),
+            "signed": signed_gap(a[i], b[i]),
+        }
+        for i in ids
+    ]
+    gaps = sorted(r["gap"] for r in rows)
+    by_fam: dict[str, list[float]] = defaultdict(list)
+    for r in rows:
+        by_fam[r["family"]].append(r["gap"])
+    return {
+        "n": len(rows),
+        "n_families": len(by_fam),
+        "only_a": len(set(a) - set(b)),
+        "only_b": len(set(b) - set(a)),
+        "excluded": [i for i in both if i not in ids],
+        "median_gap": median(gaps),
+        "p90_gap": quantile(gaps, 0.90),
+        "max_gap": gaps[-1],
+        "median_signed": median([r["signed"] for r in rows]),
+        "family_median_gaps": {k: median(v) for k, v in sorted(by_fam.items())},
+        "over_threshold": over,
+        "over": [r for r in sorted(rows, key=lambda r: -r["gap"]) if r["gap"] > over],
+    }

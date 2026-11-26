@@ -1,0 +1,1 @@
+Run-to-run noise floor, step 1 (issue #62): `scripts/noise_floor.py` reads two measurement files with `git show origin/ledger:...` and writes nothing. Gap per workload: `|a-b| / mean(a,b)`. One pair gives no interval; the cause of the H100 gap is untested. The full write-up follows in a docs PR.

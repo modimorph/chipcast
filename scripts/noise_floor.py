@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Compare two measurement files of one suite (issue #62). Read-only: `git show`, no checkout."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from chipcast.noise_floor import BLANK, compare, values_by_workload
+from chipcast.report import noise_floor_section
+
+
+def read_ref(repo: Path, ref: str, path: str) -> list[Any]:
+    """Read a JSONL file at `ref` with `git show` (no checkout, nothing written). A blank
+    line becomes `BLANK`, so a row's index is its physical line number."""
+    cmd = ["git", "-C", str(repo), "show", f"{ref}:{path}"]
+    txt = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    rows = []
+    for n, x in enumerate(txt.splitlines(), 1):
+        try:
+            rows.append(json.loads(x) if x.strip() else BLANK)
+        except ValueError as e:
+            raise ValueError(f"{ref}:{path} row {n}: invalid JSON ({e})") from None
+    return rows
+
+
+def load(repo: Path, ref: str, path: str) -> dict[str, float]:
+    return values_by_workload(read_ref(repo, ref, path), f"{ref}:{path}")
+
+
+M = "ledger/measurements"
+PAIRS = [
+    (
+        "H100 SXM, `h100-20261120a` vs `h100-20261120b` (same freeze; settled ledger: a self, b provider)",
+        f"{M}/h100_sxm/h100-20261120a.jsonl",
+        f"{M}/h100_sxm/h100-20261120b.jsonl",
+        "The median gap of this one pair. Not a threshold, not go-bar 8.",
+    ),
+    (
+        "RTX 4090, `rtx4090-20261118a` vs `rtx4090-20261120a` (two freezes of suite v0)",
+        f"{M}/rtx4090/rtx4090-20261118a.jsonl",
+        f"{M}/rtx4090/rtx4090-20261120a.jsonl",
+        "Run `rtx4090-20261120a` shared the GPU with an idle 4B model server. Not a clean repeat.",
+    ),
+]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--ref", default="origin/ledger")
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    repo, out = Path(a.repo), []
+    try:
+        for label, pa, pb, note in PAIRS:
+            res = compare(load(repo, a.ref, pa), load(repo, a.ref, pb))
+            out.append((label, note, res))
+    except subprocess.CalledProcessError as e:
+        why = (e.stderr or str(e)).strip().splitlines()[-1]
+        print(f"noise_floor: cannot read from ref {a.ref!r}: {why}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001  ValueError = bad data; the rest = last resort
+        msg = (str(e).splitlines() or [""])[0]
+        kind = "" if isinstance(e, ValueError) else f"{type(e).__name__}: "
+        print(f"noise_floor: {kind}{msg}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps([{"label": lb, "note": n, **r} for lb, n, r in out], indent=1))
+    else:
+        for lb, n, r in out:
+            print("\n".join(noise_floor_section(r, lb, n)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

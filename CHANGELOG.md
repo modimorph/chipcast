@@ -182,3 +182,7 @@ Re-score a report from its pinned commits, issue #60. MINOR: a new command and t
 ### Added
 - `scripts/rescore.py --report <name> [--ledger-ref origin/ledger]`: archives the pinned commit and the ledger before the report's first commit, scores again, compares every numeric field by path tuple. Exit 0 EQUAL (EQUAL UNPINNED for an old report: numbers only), 1 DIFFERENT, 2 cannot run, 3 OVERRIDDEN (`--chipcast-commit` differs from the pin). The last line names the sections not compared (`spend` and the pins).
 - Report fields `chipcast_commit`, `scorer_sha256` and `ledger_inputs_sha256`, in the JSON and a Provenance section. Old reports still load; a pinned report missing a pin field is DIFFERENT. Tests in `tests/test_issue60_rescore.py`.
+
+## 0.9.0 (2026-11-26)
+Run-to-run noise floor, step 1, issue #62. MINOR: a library module, a report function and a read-only script (`scripts/noise_floor.py`, `git show` only). No ledger write, no run, no spend, no settled-score change. H100 pair `a` vs `b`: median gap 30.5%, P90 76.0%, n 56 in 21 families (this one pair; cause untested). 4090 pair: median 0.7%.
+- `chipcast.noise_floor`: gap `|a-b| / mean(a,b)`, median, P90, families, unpaired and excluded counts. Input rows are validated: a bad row gives one stderr line with file and physical line number, exit 2, no traceback.

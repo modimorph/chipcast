@@ -346,6 +346,38 @@ def repeat_section(rows: list[dict[str, Any]]) -> list[str]:
     return [*out, ""]
 
 
+def noise_floor_section(res: dict[str, Any], label: str, note: str = "") -> list[str]:
+    """Markdown lines for one `noise_floor.compare` result (issue #62). Pure; no ledger access."""
+    out = [
+        f"## Run-to-run gap: {label}",
+        "",
+        (
+            f"n = {res['n']} workloads in {res['n_families']} families. Median gap "
+            f"{pct(res['median_gap'] * 100)}, P90 {pct(res['p90_gap'] * 100)}, max "
+            f"{pct(res['max_gap'] * 100)}. Median signed gap "
+            f"{res['median_signed'] * 100:+.2f}%. One pair: no interval."
+        ),
+        "",
+        f"Unpaired ids: only in a: {res['only_a']}, only in b: {res['only_b']}.",
+    ]
+    if res.get("excluded"):
+        out[-1] += (
+            f" Excluded (not finite or not positive): {', '.join(res['excluded'])}."
+        )
+    if note:
+        out += ["", note]
+    over = res["over"]
+    out += ["", f"Workloads over {res['over_threshold'] * 100:.0f}%: {len(over)}."]
+    if over:
+        out += ["", "| id | family | a (ms) | b (ms) | gap |", "|---|---|---|---|---|"]
+        out += [
+            f"| {r['workload_id']} | {r['family']} | {r['a']:.6g} | {r['b']:.6g} | "
+            f"{pct(r['gap'] * 100)} |"
+            for r in over
+        ]
+    return [*out, ""]
+
+
 def render_report(
     cells: list[Cell],
     dropped: dict[str, int],
