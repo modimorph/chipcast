@@ -204,3 +204,7 @@ Run-to-run noise floor, follow-up to 0.9.0, issue #62 (part of; step 2 stays def
 - A git error with a blank stderr gives one line, not `IndexError`.
 - The gap subtracts before scaling (scaling stays as the overflow fallback), so it is within one ulp of exact near the 10% line.
 - New tests in `tests/test_issue62_followup.py`, including a two-file success run through `main`.
+
+## 0.12.0 (2026-11-26)
+
+`chipcast try`, issue #65, part A of two (part of): a library only, no command and no log yet (part B). `chipcast.try_loop.compare` scores a candidate against a baseline on settled data: family medians, exact sign-flip test, INCOMPARABLE (no effect, no p) when the candidate abstains on a baseline-scored row. Criterion: under a true null, false IMPROVED at most 2.5%; tested with 300 seeded runs and a binomial bound. Re-bump after #68.
