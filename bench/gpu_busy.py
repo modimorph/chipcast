@@ -1,10 +1,14 @@
+#!/usr/bin/env python3
 """GPU-busy gate (issue #71): refuse to measure while another job uses the GPU.
 
 A measurement taken with foreign GPU load is contaminated. Before the suite starts, this reads
 `utilization.gpu` and `memory.used` of GPU 0 a few times over about two seconds. Above a limit
 the result is `busy`; with `allow_busy` it is `busy_overridden` and `contaminated` is true.
 
-`run_suite.py` runs this gate before measuring. Stdlib only: the PC copy of `bench/` has no `chipcast` package. Limits come from the
+    python gpu_busy.py [--allow-busy-gpu] [--allow-unchecked-gpu] [--gpu-max-util N] [--gpu-max-mem-mib N]
+
+Prints one JSON line; exit 6 on a refusal. `run_suite.py` runs the same gate before measuring.
+Stdlib only: the PC copy of `bench/` has no `chipcast` package. Limits come from the
 arguments or from `CHIPCAST_GPU_MAX_UTIL` and `CHIPCAST_GPU_MAX_MEM_MIB` read on the machine
 that runs the code (the PC): a variable set on the Mac does not travel over ssh.
 
@@ -23,9 +27,11 @@ default for both `busy` and `not_checked`.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from typing import Any
@@ -218,3 +224,21 @@ def gate_from_args(args: argparse.Namespace) -> dict[str, Any]:
         allow_busy=args.allow_busy_gpu,
         allow_unchecked=args.allow_unchecked_gpu,
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    add_arguments(ap)
+    try:
+        r = gate_from_args(ap.parse_args(argv))
+    except ValueError as e:
+        ap.error(str(e))
+    print(json.dumps(r, sort_keys=True))
+    print(r["message"], file=sys.stderr)
+    return EXIT_GPU_BUSY if refused(r) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -31,9 +31,18 @@ CMD="~/plan40-sglang/bin/python /mnt/c/cluster/chipcast/bench/run_suite.py --sui
 if [ "$DRY" = 1 ]; then
   echo "gate ok: $GATE"
   echo "would: hotspot guard, copy bench/*.py suites/v0.yaml cards/rtx4090.yaml to pc:C:/cluster/chipcast/"
+  echo "would gate GPU: run_suite.py reads GPU 0 up to three times (about 2 s) on the PC and refuses with exit 6 when a value is over the limit (default util 10 %, memory 1536 MiB) or the GPU cannot be read; --allow-busy-gpu and --allow-unchecked-gpu run anyway and mark every line, which settle then does not score (issue #71); no GPU is read in a dry run"
+  echo "gate command: ${CHIPCAST_GPU_GATE_CMD:-unset} (optional, owner's own guard; non-zero exit refuses with exit 6)"
   echo "would run in WSL: $CMD"
   echo "would write: $OUT/measurements.jsonl and $OUT/notes.log"
   exit 0
+fi
+
+# (1b) the owner's own GPU gate (optional, issue #71): the command in CHIPCAST_GPU_GATE_CMD, for
+# example a reservation check. A non-zero exit means: no run. Unset means only the nvidia-smi
+# gate inside run_suite.py applies. It runs before anything is copied.
+if [ -n "${CHIPCAST_GPU_GATE_CMD:-}" ]; then
+  bash -c "$CHIPCAST_GPU_GATE_CMD" || { echo "GPU gate command refused the run" >&2; exit 6; }
 fi
 
 # (2) hotspot guard: abort when the phone hotspot adapter is up or carries the default route.
@@ -46,7 +55,7 @@ ssh pc 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\cluster\chipcast\
 scp -q "$R"/bench/*.py "$R/suites/v0.yaml" "$R/cards/rtx4090.yaml" "pc:C:/cluster/chipcast/" || exit 98
 ssh pc 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force C:\cluster\chipcast\bench | Out-Null; Move-Item -Force C:\cluster\chipcast\*.py C:\cluster\chipcast\bench"' || exit 98
 
-# (4) + (5) run in WSL; stdout is the measurement JSONL, stderr the notes (SKIP, ENVINFO, STOP).
+# (4) + (5) run in WSL (exit 6 = GPU busy, refused by run_suite.py before any measurement); stdout is the measurement JSONL, stderr the notes (SKIP, ENVINFO, STOP).
 mkdir -p "$OUT"
 ssh pc 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\cluster\chipcast\run_wsl.ps1 "'"$CMD"'"' \
   2> "$OUT/notes.log" | tr -d '\r' > "$OUT/measurements.jsonl"
