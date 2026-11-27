@@ -6,7 +6,8 @@ G equal the cell's. Held-out ids are dropped before any value is read and never 
 
 from __future__ import annotations
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from chipcast import freeze_order
@@ -22,12 +23,34 @@ INTRO = (
     "workload on one chip. Settled rows here are the rows the scorer counts: invalid "
     "settlements, duplicates and repeat runs are out, as in n. Rough-prior (eff_transfer) "
     "cells are not shown here. Until the records carry their suite (PR #56), a row's suite "
-    "is read from its workload id, so suites sharing ids look alike."
+    "is read from its workload id, so suites sharing ids look alike. Where exactly two "
+    "predictors' cells share a heading, a side-by-side table follows; its scope lines say "
+    "how many of each predictor's rows sit in other cells."
 )
+DIFF_NOTE = (
+    "Difference = {} minus {}, in percentage points. It is computed from unrounded medians "
+    "and can differ by 0.1 from the printed values. It is shown only when the two predictors have the same rows in the family (same chips, "
+    "workloads and runs, same number of rows per workload)."
+)
+
+
+def _tok(x) -> str:
+    """Every value read from a file is printed through this: one short single-line token."""
+    return re.sub(r"[^A-Za-z0-9_.+=-]", "_", str(x))[:64] or "_"
 
 
 def _pc(x: float) -> str:
     return f"{x:.1f}%"
+
+
+def _matches(c: Cell, rows: list[Rec]) -> bool:
+    """The build-time invariant: the rows found here are the cell's (n, median, family count)."""
+    if not rows or len(rows) != c.n:
+        return False
+    return (
+        median([r.abs_pct_error for r in rows]) == c.metrics["mdape_pct"]
+        and len({r.family for r in rows}) == c.n_families
+    )
 
 
 def _facts(ids: set[str]) -> tuple[set[str], dict[str, str], dict[str, int]] | None:
@@ -64,8 +87,15 @@ def report_section(recs: Iterable[Rec], cells: Iterable[Cell]) -> list[str]:
         groups[_key(r, "all")].append(r)
     if not ok:
         out.append("No scored cell has settled rows to show here.")
+    heads: dict[tuple, list[tuple]] = defaultdict(list)
     for key in sorted(ok, key=lambda k: (k[:2] + k[3:5] + k[6:], k)):
-        out += _table(ok[key], groups[key], suite_of, n_fams)
+        heads[key[:2] + key[3:5] + key[6:]].append(key)
+    for keys in heads.values():
+        tables = [_table(ok[k], groups[k], suite_of, n_fams) for k in keys]
+        out += [x for t in tables for x in t]
+        if len(keys) == 2 and keys[0][5] != keys[1][5]:
+            built = all(t[2].startswith("Suite:") for t in tables)
+            out += _pair(keys, groups, suite_of, built, ok, n_fams)
     n_held = sum(1 for r in recs if r.workload_id in held)
     if n_held:
         out.append(
@@ -79,29 +109,27 @@ def report_section(recs: Iterable[Rec], cells: Iterable[Cell]) -> list[str]:
 
 
 def _table(c: Cell, rows: list[Rec], suite_of, n_fams) -> list[str]:
-    tier, klass, im, sl, kind, pred, mode = c.key
+    tier, klass, im, sl, kind, pred, mode = map(_tok, c.key)
     name = f"{pred} (instr_match {im})"
     out = [f"### {tier} {klass}, slice {sl}, kind {kind}, {mode}: {name}", ""]
     d: dict[str, list[Rec]] = defaultdict(list)
     for r in rows:
         d[r.family].append(r)
     m = median([r.abs_pct_error for r in rows]) if rows else None
-    if len(rows) != c.n or m != c.metrics["mdape_pct"] or len(d) != c.n_families:
+    if not _matches(c, rows):
         return [*out, "Not built: the rows found here differ from the scored cell.", ""]
-    suites = sorted(
-        {getattr(r, "suite", "") or suite_of.get(r.workload_id, "v0") for r in rows}
-    )
+    suites = sorted({_suite(r, suite_of) for r in rows})
     if len(suites) > 1:
         return [
             *out,
             "Not built: the settled rows of this cell come from more than one suite "
-            + f"({', '.join(suites)}) and the cell pools them. No family table over mixed suites.",
+            + f"({', '.join(map(_tok, suites))}) and the cell pools them. No family table over mixed suites.",
             "",
         ]
-    suite = suites[0]
+    suite = _tok(suites[0])
     g = f"G = {len(d)}, the families with rows in this table."
-    if suite in n_fams and len(d) < n_fams[suite]:
-        g += f" Suite {suite} has {n_fams[suite]} families: {len(d)} of {n_fams[suite]} are here."
+    if suites[0] in n_fams and len(d) < n_fams[suites[0]]:
+        g += f" Suite {suite} has {n_fams[suites[0]]} families: {len(d)} of {n_fams[suites[0]]} are here."
     out += [
         f"Suite: {suite}. {g}",
         "",
@@ -110,5 +138,115 @@ def _table(c: Cell, rows: list[Rec], suite_of, n_fams) -> list[str]:
     ]
     for f in sorted(d):
         n = f"{len(d[f])}{' (one row)' if len(d[f]) == 1 else ''}"
-        out.append(f"| {f} | {n} | {_pc(median([r.abs_pct_error for r in d[f]]))} |")
-    return [*out, "", f"- {name}: median {_pc(m)} over {len(rows)} rows.", ""]
+        out.append(
+            f"| {_tok(f)} | {n} | {_pc(median([r.abs_pct_error for r in d[f]]))} |"
+        )
+    big = max(sorted(d), key=lambda f: len(d[f]))
+    share = f"{len(d[big])} of {len(rows)} ({len(d[big]) / len(rows) * 100:.0f}%)"
+    top = f"; most rows in one family: {_tok(big)}, {share}"
+    return [*out, "", f"- {name}: median {_pc(m)} over {len(rows)} rows{top}.", ""]
+
+
+def _suite(r: Rec, suite_of: dict[str, str]) -> str:
+    return getattr(r, "suite", "") or suite_of.get(r.workload_id, "v0")
+
+
+def _pair(keys, groups, suite_of, built: bool, ok, n_fams) -> list[str]:
+    """Two predictors' cells of one heading, family by family, with the difference."""
+    names = [f"{_tok(k[5])} (instr_match {_tok(k[2])})" for k in keys]
+    out = [f"#### Side by side: {names[0]} and {names[1]}", ""]
+    sets = [{_suite(r, suite_of) for r in groups[k]} for k in keys]
+    if not built:
+        return [*out, "Not built: a table above is not built.", ""]
+    if sets[0] != sets[1]:
+        both = ", ".join(map(_tok, sorted(sets[0] | sets[1])))
+        return [
+            *out,
+            f"Not built: the predictors' cells come from different suites ({both}). "
+            + "No family table over mixed suites.",
+            "",
+        ]
+    if not (
+        _matches(ok[keys[0]], groups[keys[0]])
+        and _matches(ok[keys[1]], groups[keys[1]])
+    ):
+        return [*out, "Not built: the rows found here differ from the scored cell.", ""]
+    suite = next(iter(sets[0]))
+    # a predictor's rows of the same tier, class, slice, kind and mode, any instr_match
+    near = [
+        {g: v for g, v in groups.items() if g[:2] + g[3:] == k[:2] + k[3:]}
+        for k in keys
+    ]
+    per: list[dict[str, list[Rec]]] = [defaultdict(list) for _ in keys]
+    for d, k in zip(per, keys, strict=True):
+        for r in groups[k]:
+            d[r.family].append(r)
+    head = [
+        "family",
+        "rows",
+        *[f"median abs error, {n}" for n in names],
+        "difference (pp)",
+    ]
+    out += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for f in sorted({f for d in per for f in d}):
+        rs = [d.get(f, []) for d in per]
+        counts = [len(x) for x in rs]
+        n_text = "/".join(map(str, counts)) if len(set(counts)) > 1 else str(counts[0])
+        uniq = {(r.chip, r.workload_id) for x in rs for r in x}
+        if max(counts) == 1:
+            n_text += (
+                " (one workload)" if len(uniq) == 1 else f" ({len(uniq)} workloads)"
+            )
+        meds = [median([r.abs_pct_error for r in x]) if x else None for x in rs]
+        # "no rows": none of this family for the predictor in any cell of the heading's kind
+        miss = [
+            "no rows in this cell"
+            if any(r.family == f for v in n.values() for r in v)
+            else "no rows"
+            for n in near
+        ]
+        row = [
+            _tok(f),
+            n_text,
+            *[_pc(m) if m is not None else t for m, t in zip(meds, miss, strict=True)],
+        ]
+        ids = [Counter((r.chip, r.workload_id, r.run_id) for r in x) for x in rs]
+        no_run = [Counter((c, w) for c, w, _ in i.elements()) for i in ids]
+        if None in meds:
+            why = "a predictor has no rows"
+        elif ids[0] != ids[1]:
+            why = (
+                "different runs"
+                if no_run[0] == no_run[1]
+                else "different workloads or row counts"
+            )
+        row.append(
+            f"n/a ({why})"
+            if None in meds or ids[0] != ids[1]
+            else f"{meds[0] - meds[1]:+.1f}"
+        )
+        out.append("| " + " | ".join(row) + " |")
+    n_all = n_fams.get(suite)
+    of = f" of {n_all} families of suite {_tok(suite)}" if n_all else " families"
+    gs = "; ".join(
+        f"{n} has rows in {len(d)}{of}" for n, d in zip(names, per, strict=True)
+    )
+    out += [
+        "",
+        f"- G for this table: {gs}. The table lists {len({f for d in per for f in d})} families (those of either).",
+        "",
+    ]
+    for n, k, v in zip(names, keys, near, strict=True):
+        rows, pool = len(groups[k]), sum(map(len, v.values()))
+        other = "; ".join(
+            f"instr_match {_tok(g[2])} ({len(x)} rows, "
+            + ("table above)" if g in ok else "no table here)")
+            for g, x in sorted(v.items())
+            if g != k
+        )
+        out.append(
+            f"- {n}: Scope: {rows} of {pool} settled rows of this predictor (same tier, class, slice, "
+            f"kind and mode) are in this cell; the other {pool - rows} are in cells with another "
+            f"instr_match value or too few rows. {'Those cells: ' + other + '.' if other else 'It has no other cells.'}"
+        )
+    return [*out, "", DIFF_NOTE.format(*names), ""]
