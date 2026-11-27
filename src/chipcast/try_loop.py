@@ -6,11 +6,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from array import array
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 from chipcast.schema import sha256_hex
 from chipcast.score import median
@@ -19,8 +21,9 @@ ALPHA, MAX_G, MIN_G = 0.05, 22, 6  # MIN_G: the smallest G whose floor 2/2^G is 
 REPO = Path(__file__).resolve().parents[2]
 HELP = """Score a candidate predictor against a baseline on settled v0 data. Advice only: this command is read-only (nothing is frozen, merged, logged or written). v1x workloads cannot be compared yet.
 There is no attempts log and no attempt cap yet: they arrive in a later release, so this is a calculator, not a brake.
-Every result names its ledger: path, commit, `dirty` (uncommitted or untracked change under ledger/), branch, and freshness against the local origin/ledger ref (never fetched; unknown = "freshness not checked"). A verdict word is printed only for a clean checkout of the ledger branch that origin/ledger also has; any other source prints the numbers with the verdict UNVERIFIED SOURCE (exit 5). Git state is read with git --no-optional-locks. Python may write .pyc files in the package folder, like any Python tool.
+Every result names its ledger: path, commit, `dirty` (uncommitted or untracked change under ledger/), branch, and freshness against the local origin/ledger ref (never fetched; unknown = "freshness not checked"). A verdict word is printed only for a clean checkout of the ledger branch that origin/ledger also has; any other source prints the numbers with the verdict UNVERIFIED SOURCE (exit 5). That agreement is with the LOCAL origin/ledger ref, which can be moved by hand: a verdict is not proof against the server. Replace refs or grafts in the checkout also give UNVERIFIED SOURCE. Git state is read with git --no-optional-locks, in a fixed environment (no GIT_* variable, no global config, fsmonitor off). Python may write .pyc files in the package folder, like any Python tool.
 Exit codes: exit 0 a verdict on committed ledger data (IMPROVED, NOT SHOWN, REGRESSED); exit 2 usage or data error; exit 3 INCOMPARABLE; exit 4 INSUFFICIENT; exit 5 UNVERIFIED SOURCE."""
+NOTE = "\nagreement is with the LOCAL origin/ledger ref, which can be moved by hand: a verdict is not proof against the server"
 NOT_RESULT = "not a result: the data read is not shown to be the committed ledger"
 CODES = {"INCOMPARABLE": 3, "INSUFFICIENT": 4, "UNVERIFIED SOURCE": 5}
 
@@ -69,8 +72,8 @@ def evaluate(rows: list[Row], base, cand) -> dict:
                 or not (0 < v < math.inf and 1 / BOUND <= v / r.measured <= BOUND)
             ):
                 raise TryError(
-                    f"{who} {v!r} on {r.wid}: not a finite positive time within 1e6x of the "
-                    f"measured {r.measured:g}; a bigger miss is a unit error and would swamp every median"
+                    f"{who} prediction on {r.wid}: not a finite positive time within 1e6x of the "
+                    "measured value; a bigger miss is a unit error and would swamp every median"
                 )
         eb, ec = (abs(v - r.measured) / r.measured * 100 for v in pair)
         fam[r.family].append(eb - ec)
@@ -167,12 +170,34 @@ def scope_of(res: dict) -> str:
     return f"chips {c}; runs {r}; source runs {src}; {res['pairs']} pairs; G={res['G']}"
 
 
+def git_read(led, root, *a) -> str:
+    """stdout of one read-only git call, "" when it fails (a status call always prints a header, so "" is never clean).
+    It runs through `Ledger._git`, which hard-codes the process environment and sits in a protected file; so the
+    environment is fixed for the call with `patch.dict` on `os.environ`: no GIT_* variable, no global config, no
+    fsmonitor hook. That is process-wide for the call's length: fine for this single-threaded command."""
+    from chipcast.ledger import LedgerError
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    try:
+        with patch.dict(os.environ, env, clear=True):
+            return led._git(
+                ["--no-optional-locks", "-c", "core.fsmonitor=false", *a], root
+            )
+    except LedgerError:
+        return ""
+    except OSError as e:
+        raise TryError(
+            f"git cannot run ({type(e).__name__}): the source cannot be shown"
+        ) from None
+
+
 def provenance(led) -> tuple[str, str, str]:
     """(long line, short form, why this is not a result on the ledger or ""). Read-only git, no fetch."""
-    from chipcast.ledger import BRANCH, LedgerError
+    from chipcast.ledger import BRANCH
 
     def g(*a):
-        return led.git("--no-optional-locks", *a, check=False)  # "" when git fails
+        return git_read(led, led.root, *a)
 
     out = g("rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD").split("\n")
     if len(out) != 3 or Path(out[0]).resolve() != led.root.resolve():
@@ -180,18 +205,24 @@ def provenance(led) -> tuple[str, str, str]:
         return f"ledger: {led.root} ({no}, commit not determined)", f"ledger {no}", no
     _, sha, br = out
     why, name = [], f"{led.remote}/{BRANCH}"
-    try:
-        led.assert_on_ledger()  # two rev-parse calls; writes nothing
-    except LedgerError as e:
-        why += [str(e)]
+    if (
+        br != BRANCH
+    ):  # `Ledger.assert_on_ledger` would run git with the caller's environment
+        why += [f"{led.root} is on {br!r} at {out[0]}, expected branch {BRANCH!r}"]
     # a failed status prints nothing, not even its `# branch` header line
     st = g("status", "--porcelain=v2", "--branch", "-uall", "--", "ledger")
     bad = [x for x in st.splitlines() if x[0] != "#"]
     d = " dirty" if bad else "" if st else " status unreadable"
     why += ["uncommitted or untracked changes under ledger/"] * bool(bad)
     why += ["git status failed: cleanliness not shown"] * (not st)
-    ref = f"refs/remotes/{name}"
-    a, b = g("rev-list", "--left-right", "--count", f"HEAD...{ref}").split() or "??"
+    ref = g(
+        "show-ref", "--verify", f"refs/remotes/{name}"
+    ).split()  # exact ref: a tag named like it is not it
+    a, b = (
+        g("rev-list", "--left-right", "--count", f"HEAD...{ref[0]}").split()
+        if ref
+        else []
+    ) or "??"
     fresh = f"{name} (local ref, not fetched): ahead {a}, behind {b}"
     if a == "?":
         fresh = f"no {name} ref"
@@ -200,8 +231,24 @@ def provenance(led) -> tuple[str, str, str]:
         why += [f"{a} local commits not on {name}"]
     elif b != "0":
         fresh += ": not the newest ledger"
+    graft = g("rev-parse", "--git-path", "info/grafts")
+    if g("for-each-ref", "--count=1", "refs/replace/"):
+        why += ["git replace refs exist: the history shown may not be the real history"]
+    if graft and (led.root / graft).exists():
+        why += ["a grafts file exists: the history shown may not be the real history"]
+    c = git_read(
+        led, led.repo, "rev-parse", "HEAD"
+    )  # the cards come from the code checkout, not the ledger
+    cs = git_read(
+        led, led.repo, "status", "--porcelain=v2", "--branch", "-uall", "--", "cards"
+    )
+    cards = (
+        c[:12] + " dirty" * any(x[0] != "#" for x in cs.splitlines())
+        if c and cs
+        else "commit not determined"
+    )
     return (
-        f"ledger: {led.root} @ {sha}{d} (branch {br}; {fresh})",
+        f"ledger: {led.root} @ {sha}{d} (branch {br}; {fresh}); cards: {cards}",
         f"ledger {sha[:12]}{d}, branch {br}",
         "; ".join(why),
     )
@@ -218,7 +265,7 @@ def render(res: dict, names: tuple, ids: list[str], chip: str | None, prov=None)
         stat = f"""effect {res["effect"]:+.2f} pp (mean of family medians of APE_base - APE_cand; positive = candidate better)
 exact two-sided sign-flip p = {res["p"]:.4g}; smallest p possible: {res["p_min"]:.3g}"""
     return f"""chipcast try: baseline {names[0]}, candidate {names[1]}, id list {h} ({len(ids)} ids), chip scope {chip or "all chips in the id list"}
-{prov[0] if prov else "ledger: not stated"}
+{prov[0] + NOTE if prov else "ledger: not stated"}
 scope: {scope_of(res)}; the baseline abstained on {res["base_only"]} rows the candidate answered (the rule does not guard that); exchangeability under sign flip of family medians is assumed; one settled data set; not a held-out result
 G={g} families; abstained: baseline {res["base_abstained"]}, candidate {res["cand_abstained"]}, both {res["both_abstained"]} ({res["dropped"]} rows dropped)
 {stat}
@@ -300,7 +347,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         a = ap.parse_args(argv)
         res = run(REPO, a.baseline, a.candidate, a.ids, open_ledger, a.chip)
-        print(res["text"])
+        try:
+            print(res["text"])
+            sys.stdout.flush()
+        except (
+            BrokenPipeError
+        ):  # `| head -n 0`: leave quietly, and let Python's exit flush go to /dev/null
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     except Exception as e:  # noqa: BLE001 - one line for any failure, never a traceback
         text = (str(e).splitlines() or [""])[0]
         print(
