@@ -386,6 +386,14 @@ class EnvInfo(_Strict):
     loaded_sm_clock_mhz: int | None = None
     loaded_throttle_reasons: str | None = None
     loaded_busy_ms: float | None = None
+    # GPU load read just before the suite started (issue #71): the highest of a few samples of
+    # GPU 0. `gpu_gate` is idle, busy_overridden or not_checked; `contaminated` is true only when
+    # the run was started over a busy GPU on purpose, and null when the load was not checked.
+    # Absent on lines from before this field.
+    pre_gpu_util: float | None = None
+    pre_mem_used_mib: float | None = None
+    gpu_gate: Literal["idle", "busy_overridden", "not_checked"] | None = None
+    contaminated: bool | None = None
 
 
 class Kernel(_Strict):
@@ -436,6 +444,18 @@ class Measurement(_Strict):
             )
         if self.value <= 0:
             raise ValueError("value must be positive")
+        # issue #71: a run over a busy or unchecked GPU is written, never scored. `settle`
+        # validates each line with this class and names the reason.
+        if self.env.contaminated is True or self.env.gpu_gate == "busy_overridden":
+            raise ValueError(
+                "contaminated run: the GPU was busy with another job when it started "
+                "(env.contaminated); it is not scored"
+            )
+        if self.env.gpu_gate == "not_checked":
+            raise ValueError(
+                "GPU load was not checked before this run (env.gpu_gate=not_checked); "
+                "it is not scored"
+            )
         return self
 
 

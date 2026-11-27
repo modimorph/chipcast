@@ -563,3 +563,12 @@ Source: `chip-sim-research/review-fixes-2026-11-20.md` (1 P0, 6 P1, 8 P2). Each 
 ## GPU-busy gate (issue #71, 28 Nov 2026, version 0.19.0, part 1)
 - **Thresholds.** util <= 10 % and memory <= 1536 MiB, highest of 3 samples about 1 s apart, GPU 0 only. The idle 4090 host read 0 % and 431 MiB (S3 notes above); a Windows desktop is not at 0. Memory is the total (WDDM shows no per-process memory). The highest readable value counts, a failed read keeps the values read before it, and `not_checked` refuses by default (review of #85, 28 Nov 2026). Untested on a real busy GPU: the numbers come from the issue text and that one idle read.
 - **Split.** The change is over the 400-line budget, so it is two PRs: this one holds the gate function and its tests; part 2 wires it into `run_suite.py` (exit 6, `--allow-busy-gpu`), adds four additive `EnvInfo` fields and the `pc4090.sh` owner hook `CHIPCAST_GPU_GATE_CMD`.
+
+## GPU-busy gate, part 2 (issue #71, 28 Nov 2026, version 0.20.0)
+- **Where.** The gate runs inside `run()` on the PC, right before the first workload, so no time gap separates it from the run. It runs only when `main` sets `args.check_gpu`: `run()` called directly (tests) never reads the host GPU.
+- **Exit code 6** (5 is the freeze-order refusal; `modal_app.py` also uses 6 for STORE REFUSED). Limits are arguments or env vars read on the PC: `config/` is protected, so no config file.
+- **Override and not checked.** `--allow-busy-gpu` records `env.contaminated: true`; `--allow-unchecked-gpu` records `gpu_gate: not_checked`. Both write the lines.
+- **Scoring.** The rule lives in `Measurement._rules` (`schema.py`, not protected): such a line fails validation and `settle` check 5 names the reason. No protected file changed. A contaminated run can be stored raw but cannot be settled; `check_ledger` re-runs the same check.
+- **Schema.** Four additive optional `EnvInfo` fields, the same pattern as the `loaded_*` fields of issue #7. All 224 stored rows and lines without the fields validate (probe in the review notes).
+- **Modal.** Out of scope as in the issue; behaviour is whatever `run_suite.py` does there. Untested whether `container_preflight` leaves more than 1536 MiB used.
+- **Split.** Three PRs because of the 400-line budget: part 3 holds `pc4090.sh`, the command line of `gpu_busy.py` and the docs.

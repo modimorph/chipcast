@@ -30,6 +30,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import common
+import gpu_busy
 
 SMOKE_COPY = "copy.1GiB"
 SMOKE_GEMM = "gemm_bf16.8192x8192x8192"
@@ -37,6 +38,7 @@ SMOKE_COPY_MIN = 0.70
 SMOKE_GEMM_MIN = 0.50
 EXIT_SMOKE = 3
 EXIT_FREEZE_ORDER = 5
+EXIT_GPU_BUSY = gpu_busy.EXIT_GPU_BUSY  # 6
 
 
 def utc_now() -> str:
@@ -193,7 +195,27 @@ def freeze_order_guard(
     return None
 
 
+def gpu_gate(args: argparse.Namespace) -> int | None:
+    """The GPU-busy gate (issue #71). Exit code of a refusal, else None; the `env` fields go
+    to `args.gpu_pre`. Only runs when `main` asked for it (`args.check_gpu`)."""
+    if not getattr(args, "check_gpu", False):
+        return None
+    try:
+        pre = gpu_busy.gate_from_args(args)
+    except ValueError as e:
+        print(f"REFUSED bad GPU gate setting: {e}", file=sys.stderr)
+        return 2
+    print(pre["message"], file=sys.stderr)
+    if gpu_busy.refused(pre):
+        return EXIT_GPU_BUSY
+    args.gpu_pre = gpu_busy.env_fields(pre)
+    return None
+
+
 def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
+    refused = gpu_gate(args)
+    if refused is not None:
+        return refused
     card = load_card_numbers(Path(args.card))
     env = common.capture_env()
     print(
@@ -230,7 +252,7 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
             q25_ms=q25,
             q75_ms=q75,
             kernels=kernels,
-            env={**env, **loaded},
+            env={**env, **getattr(args, "gpu_pre", {}), **loaded},
             start_utc=start,
             anomaly=anomaly,
         )
@@ -260,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--api", default="local")
     ap.add_argument("--iters", type=int, default=50)
     ap.add_argument("--warmup", type=int, default=10)
+    gpu_busy.add_arguments(ap)  # --allow-busy-gpu, --allow-unchecked-gpu, limits (#71)
     args = ap.parse_args(argv)
 
     workloads = common.load_suite(Path(args.suite))
@@ -280,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     if refusal:
         print(f"REFUSED {refusal}", file=sys.stderr)
         return EXIT_FREEZE_ORDER
+    args.check_gpu = (
+        True  # set here, not in run(): direct callers of run() never read the host GPU
+    )
     return run(args, workloads)
 
 

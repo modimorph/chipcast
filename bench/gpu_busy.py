@@ -4,8 +4,9 @@ A measurement taken with foreign GPU load is contaminated. Before the suite star
 `utilization.gpu` and `memory.used` of GPU 0 a few times over about two seconds. Above a limit
 the result is `busy`; with `allow_busy` it is `busy_overridden` and `contaminated` is true.
 
-Part 1 of issue #71: the gate as a function. Part 2 wires it into `run_suite.py` and adds the
-`--allow-busy-gpu` flag, the exit code and the `env` fields. Stdlib only: the PC copy of `bench/` has no `chipcast` package.
+`run_suite.py` runs this gate before measuring. Stdlib only: the PC copy of `bench/` has no `chipcast` package. Limits come from the
+arguments or from `CHIPCAST_GPU_MAX_UTIL` and `CHIPCAST_GPU_MAX_MEM_MIB` read on the machine
+that runs the code (the PC): a variable set on the Mac does not travel over ssh.
 
 Defaults: util <= 10 % and used memory <= 1536 MiB (1.5 GiB). A Windows desktop GPU is not at
 0 MiB when idle; the 4090 host read 0 % and 431 MiB idle (DECISIONS.md, S3). Memory is the
@@ -21,7 +22,9 @@ default for both `busy` and `not_checked`.
 
 from __future__ import annotations
 
+import argparse
 import math
+import os
 import subprocess
 import time
 from collections.abc import Callable
@@ -73,10 +76,10 @@ def parse_row(text: str) -> tuple[float | None, float | None]:
     return _field(parts[0], 100.0), _field(parts[1], None)
 
 
-def check_limit(name: str, v: Any) -> float:
+def check_limit(name: str, v: Any, zero_ok: bool = False) -> float:
     """A limit must be a finite number above zero; nan, a negative or a string is refused."""
     bad = isinstance(v, bool) or not isinstance(v, (int, float))
-    if bad or not math.isfinite(v) or v <= 0:
+    if bad or not math.isfinite(v) or v < 0 or (v == 0 and not zero_ok):
         raise ValueError(f"{name} must be a finite number above 0, got {v!r}")
     return float(v)
 
@@ -166,3 +169,52 @@ def gate(
 
 def refused(result: dict[str, Any]) -> bool:
     return result["state"] in ("busy", "not_checked")
+
+
+def env_fields(result: dict[str, Any]) -> dict[str, Any]:
+    """The additive `env` fields of a measurement line (schema `EnvInfo`)."""
+    return {
+        "pre_gpu_util": result["pre_gpu_util"],
+        "pre_mem_used_mib": result["pre_mem_used_mib"],
+        "gpu_gate": result["gpu_gate"],
+        "contaminated": result["contaminated"],
+    }
+
+
+def env_limit(name: str, default: float, zero_ok: bool = False) -> float:
+    """A limit from the environment. Unset gives the default; a bad value raises ValueError."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        return check_limit(name, float(raw), zero_ok)
+    except ValueError as e:
+        raise ValueError(f"{name}={raw!r}: {e}") from e
+
+
+def limit_arg(text: str) -> float:
+    try:
+        return check_limit("limit", float(text))
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
+
+
+def add_arguments(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--allow-busy-gpu", action="store_true")
+    ap.add_argument("--allow-unchecked-gpu", action="store_true")
+    ap.add_argument("--gpu-max-util", type=limit_arg)
+    ap.add_argument("--gpu-max-mem-mib", type=limit_arg)
+
+
+def gate_from_args(args: argparse.Namespace) -> dict[str, Any]:
+    """Run the gate with the flags and limits of `add_arguments` (and the environment)."""
+    util, mem = args.gpu_max_util, args.gpu_max_mem_mib
+    return gate(
+        interval_s=env_limit(
+            "CHIPCAST_GPU_INTERVAL_S", DEFAULT_INTERVAL_S, zero_ok=True
+        ),
+        max_util=util or env_limit("CHIPCAST_GPU_MAX_UTIL", DEFAULT_MAX_UTIL),
+        max_mem_mib=mem or env_limit("CHIPCAST_GPU_MAX_MEM_MIB", DEFAULT_MAX_MEM_MIB),
+        allow_busy=args.allow_busy_gpu,
+        allow_unchecked=args.allow_unchecked_gpu,
+    )
