@@ -37,8 +37,28 @@ QWEN3_8B = {
 QWEN_LAYER_NK = [(4096, 4096), (1024, 4096), (12288, 4096), (4096, 12288)]
 QWEN_LM_HEAD_NK = (QWEN3_8B["vocab"], QWEN3_8B["hidden"])
 
-ELEM_BYTES = {"bf16": 2, "fp8": 1}
-OUT_BYTES = 2  # GEMM output is bf16 for both dtypes
+
+@dataclass(frozen=True)
+class DType:
+    """One supported dtype: bytes per input element, bytes per GEMM output element, card peak."""
+
+    elem_bytes: int
+    out_bytes: int
+    peak: str  # field under `peak_tflops` on the card
+
+
+# The only dtype table (issue #70). A dtype that is absent is refused with a clear error; it is
+# never mapped to another dtype's peak.
+# - fp16 is absent on purpose: the cards have no fp16 peak field, and the whitepaper rate
+#   depends on the accumulate type (fp32 accumulate shares the bf16 rate; fp16 accumulate is 2x
+#   on GeForce Ada). No sourced single number exists, so no number is invented.
+# - int8 GEMM writes int32 (`torch._int_mm`), so its output is 4 bytes per element.
+DTYPES = {
+    "bf16": DType(2, 2, "bf16"),
+    "fp8": DType(1, 2, "fp8"),  # GEMM output is bf16
+    "int8": DType(1, 4, "int8"),
+}
+ELEM_BYTES = {k: v.elem_bytes for k, v in DTYPES.items()}
 
 
 @dataclass(frozen=True)
@@ -47,26 +67,55 @@ class Analytic:
     bytes: float
 
 
+def dtype_info(w: Workload) -> DType:
+    """The table row of `w.dtype` (None means bf16). ValueError names the supported dtypes."""
+    name = w.dtype or "bf16"
+    if name not in DTYPES:
+        raise ValueError(
+            f"dtype {name!r} is not supported; supported dtypes: {', '.join(DTYPES)}"
+        )
+    return DTYPES[name]
+
+
+def _check_attn_dtype(w: Workload) -> None:
+    """attn_decode is modelled for a bf16 KV cache only: the bench measures nothing else."""
+    if w.dtype not in (None, "bf16"):
+        raise ValueError(
+            f"attn_decode with dtype {w.dtype!r} is not supported: no bench for that KV "
+            "dtype exists yet (issues #73, #83); only bf16 is modelled"
+        )
+
+
+def _dim(w: Workload, key: str) -> int:
+    """A shape value that must be a positive whole number (no truncation, no zero or negative)."""
+    v = w.params.get(key)
+    if isinstance(v, bool) or not isinstance(v, int | float) or v != int(v) or v <= 0:
+        raise ValueError(
+            f"{w.workload_id}: param {key!r} must be a positive integer, got {v!r}"
+        )
+    return int(v)
+
+
 def _gemm_mnk(w: Workload) -> tuple[int, int, int]:
-    p = w.params
-    return int(p["m"]), int(p["n"]), int(p["k"])
+    return _dim(w, "m"), _dim(w, "n"), _dim(w, "k")
 
 
 def analytic(w: Workload) -> Analytic:
     """FLOPs and bytes of one call. Raises ValueError for a shape the model does not know."""
-    p = w.params
     if w.kind == "copy":
-        n = int(p["bytes"])
+        n = _dim(w, "bytes")
         return Analytic(0.0, 2.0 * n)  # read + write
     if w.kind in ("gemm", "gemv"):
         m, n, k = _gemm_mnk(w)
-        eb = ELEM_BYTES[w.dtype or "bf16"]
+        dt = dtype_info(w)
         return Analytic(
-            2.0 * m * n * k, float((m * k + k * n) * eb + m * n * OUT_BYTES)
+            2.0 * m * n * k,
+            float((m * k + k * n) * dt.elem_bytes + m * n * dt.out_bytes),
         )
     if w.kind == "attn_decode":
-        b, length = int(p["batch"]), int(p["kv_len"])
-        hq, hkv, d = int(p["heads_q"]), int(p["heads_kv"]), int(p["head_dim"])
+        _check_attn_dtype(w)
+        b, length = _dim(w, "batch"), _dim(w, "kv_len")
+        hq, hkv, d = _dim(w, "heads_q"), _dim(w, "heads_kv"), _dim(w, "head_dim")
         flops = 4.0 * b * hq * length * d  # QK^T and AV, one query token
         kv_bytes = 2.0 * b * hkv * length * d * 2  # K and V in bf16
         qo_bytes = 2.0 * b * hq * d * 2
@@ -78,7 +127,10 @@ def analytic(w: Workload) -> Analytic:
 
 def peak_field(w: Workload) -> str:
     """Card field (under `peak_tflops`) that bounds this workload's compute."""
-    return "fp8" if w.dtype == "fp8" else "bf16"
+    if w.kind == "attn_decode":
+        _check_attn_dtype(w)
+        return "bf16"
+    return dtype_info(w).peak
 
 
 def family(w: Workload) -> str:
