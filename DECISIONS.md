@@ -581,3 +581,10 @@ Source: `chip-sim-research/review-fixes-2026-11-20.md` (1 P0, 6 P1, 8 P2). Each 
 - **Metric.** `tok_s` and `ttft_ms` follow `flung_bench.py` (median over the 4 prompts of a class of `e2e_tps` and `1000 * ttft_s`). `metric_of` picks it per workload; settle and score never read the metric name.
 - **Registry.** `tests/test_issue70_dtypes.py` pins the four kernel predictors in `PREDICTORS`, so `decode_budget` lives in `LLM_PREDICTORS`; `loop.predict` reads both. `try` still knows only the kernel predictors.
 - **Open.** A converter from `flung_bench.py` output to measurement lines, and settle for `llm_decode` (check 5 env fields from a transformers run). Autoregressive rows (Qwen4 GGUF) need a quant-aware byte tally.
+
+## Contract for outside harnesses (issue #91, 5 Dec 2026, version 0.23.0)
+- **freeze_sha is the ledger commit, not a file hash.** `check_launch` and every stored line use the commit that first added `ledger/manifests/<id>.json` (`commit_for_path`). `settle` does not read the field. `check-run` compares it with that commit, full string equality.
+- **Read only.** `check-run` builds `Ledger(repo)` and never calls `ensure_worktree`, `fetch` or any write method. It reads the existing `.ledger/` worktree only; a missing worktree reads as "manifest not found". It does not verify the TSA token (that is `settle` check 2).
+- **Frozen workloads** are the `workload_id` of the predictions named in the manifest, read with settle's `_load_predictions` (file hashes against the manifest included).
+- **Field names for model-level rules.** A pydantic model validator has no field location; `RULE_FIELDS` maps the message start to a field name (`provider`, `order_witness`, `value`, `env.*`). Unmapped messages print `record`.
+- **No jsonschema dependency.** `uv.lock` has none. The test checks the exported schema against a valid sample by key sets and round-trips the sample through pydantic.

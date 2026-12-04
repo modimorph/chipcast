@@ -55,12 +55,12 @@ Secrets live only in environment variables, the OS keyring, `~/.modal.toml` (mad
 
 ## 2. The `chipcast` command
 
-`uv run --frozen chipcast --help` lists thirteen commands (`card` has two subcommands, `lint` and `update`). `python -m chipcast.cli ...` does the same.
+`uv run --frozen chipcast --help` lists fifteen commands (`card` has two subcommands, `lint` and `update`). `python -m chipcast.cli ...` does the same.
 
 ```bash
 uv run --frozen chipcast --help
 ```
-Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,ots-stamp,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
+Expected: `usage: chipcast [-h] {card,predict,freeze,store-run,settle,ots-upgrade,schema-export,check-run,ots-stamp,sync-workflow,report,score,spend,verify,readme-table} ...` and one help line per command.
 Run status: ran (repo).
 
 Errors: an expected failure prints one line, `error: <reason>` on stderr, and exits 1: a missing file, an unknown chip (`error: cannot read cards/nochip.yaml: no such file (unknown chip? the cards are in cards/)`), a ledger or settle refusal. A traceback means a bug. `predict`, `freeze`, `store-run` and `settle` keep their own `predict:`, `freeze:` prefixes for the refusals they already explained.
@@ -238,6 +238,22 @@ uv run --frozen chipcast sync-workflow
 ```
 Expected: `ledger_commit=<sha>`, or `ledger.yml on ledger already matches main`. A refusal prints `sync-workflow: <reason>` and exits 1.
 Run status: not run here (read from the code).
+
+### 2.15 `schema-export` and `check-run` (outside harnesses)
+Purpose: let a bench written elsewhere learn the exact shape of a measurement line and check its run file against a freeze before `store-run`. Flow outside the harness: `schema-export` -> your harness emits lines -> `check-run` -> `store-run`.
+
+```bash
+uv run --frozen chipcast schema-export --out schemas/
+uv run --frozen chipcast check-run --file runs/<run_id>/measurements.jsonl --freeze-id <freeze_id>
+```
+Expected: `schema-export` writes `measurement.schema.json` and `workload.schema.json` (`$id` `chipcast.measurement/v1`, `chipcast.workload/v1`, sorted keys); without `--out` it prints both in one JSON object. `check-run` prints `check-run: ok, N line(s) match freeze <id>` and exits 0, or one line per problem and exits 1:
+```
+line 3: freeze_sha: 'ff..' != 'ab..'
+line 2: workload_id: 'x' not in freeze <freeze_id>
+line 1: provider: provider pc4090 and chip rtx4090 go together ...
+```
+`check-run` writes nothing: no ledger entry, no file, no network. Run it in the repo that holds the `.ledger/` worktree of the freeze. It checks each line with the `Measurement` model, then `freeze_id`, `freeze_sha` (the ledger commit that holds the manifest), `workload_id` (one of the frozen predictions) and `chip`; a repeated (run_id, workload_id) fails. It does not verify the TSA token; `settle` does.
+Run status: ran (tests/test_cc1_contract.py).
 
 ## 3. A full loop on the own RTX 4090
 

@@ -245,6 +245,28 @@ def cmd_settle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_schema_export(args: argparse.Namespace) -> int:
+    from chipcast.contract import schema_export
+
+    text = schema_export(args.out)
+    if text is not None:
+        sys.stdout.write(text)
+    return 0
+
+
+def cmd_check_run(args: argparse.Namespace) -> int:
+    from chipcast.contract import check_run
+
+    count, failures = check_run(_repo(), args.file, args.freeze_id)
+    for line in failures:
+        print(line)
+    if failures:
+        print(f"check-run: FAIL, {len(failures)} problem(s) in {count} line(s)")
+        return 1
+    print(f"check-run: ok, {count} line(s) match freeze {args.freeze_id}")
+    return 0
+
+
 def cmd_ots_upgrade(args: argparse.Namespace) -> int:
     from chipcast.ledger import Ledger, LedgerError
     from chipcast.ots import upgrade_pending
@@ -499,6 +521,19 @@ def main(argv: list[str] | None = None) -> int:
         "--no-publish", action="store_true", help="upgrade files, do not commit or push"
     )
     ou.set_defaults(fn=cmd_ots_upgrade)
+    se = sub.add_parser(
+        "schema-export",
+        help="print or write the JSON Schema of a measurement line and a workload",
+    )
+    se.add_argument("--out", type=Path, default=None, metavar="DIR")
+    se.set_defaults(fn=cmd_schema_export)
+    cr = sub.add_parser(
+        "check-run",
+        help="check a measurement JSONL against a freeze (read only, writes nothing)",
+    )
+    cr.add_argument("--file", type=Path, required=True)
+    cr.add_argument("--freeze-id", required=True)
+    cr.set_defaults(fn=cmd_check_run)
     os_ = sub.add_parser(
         "ots-stamp",
         help="add the OpenTimestamps proof to a stored manifest that has none (freeze logged a failure)",
