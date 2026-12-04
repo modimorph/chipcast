@@ -258,3 +258,7 @@ Contract for outside harnesses, issue #91 (CC1). `chipcast schema-export [--out 
 ## 0.24.0 (2026-12-05)
 
 Held-out ParityBench workloads, CC2. New generator `src/chipcast/pb_suite.py` and two suites. `suites/pb1.yaml`: three bf16 GEMV probe rows at FLUNG 8B shapes (`pb1.decode_gemv.9600x3584`, `3584x9600`, `3584x3584`; m=1, same convention as `v1.decode_gemv.5120x25600`), none in another suite. `suites/pb1llm.yaml`: six `llm_decode` rows, FLUNG lanes `flung-default` and `flung-32es` x families `inventory`, `gpuqueue`, `kvtxn`, metric `answer_ms` (lower is better); prompt and reply sizes are assumed planning numbers. `llm_suite.METRICS` gains `answer_ms`; suite llm1 keeps its two metrics and 24 rows. `decode_budget` returns the total per-prompt time in ms for `answer_ms` through the new `one_prompt_timed` (`one_prompt` keeps its two values); llm1 predictions are unchanged (pinned in the tests). Tests: `tests/test_pb1_heldout_suites.py`. Not done: a runner or settle path for these rows.
+
+## 0.25.0 (2026-12-05)
+
+Qwen lanes, CC4. `decode_budget` gains an autoregressive branch (`decode_style: ar`, `src/chipcast/predictors/ar_decode.py`) for `answer_ms`: first-token time plus per-token decode time plus a stream tail, priors from the qwen4-inference E1 rows, 80% interval from a seeded Monte Carlo. New suite `suites/pb1qwen.yaml`: six rows, lanes `qwen-nospec` and `qwen-mtp2` x families `inventory`, `gpuqueue`, `kvtxn`. FLUNG rows and llm1 predictions unchanged (tests). New test file `tests/test_cc4_qwen_ar.py`.

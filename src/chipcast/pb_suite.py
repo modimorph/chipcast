@@ -32,19 +32,27 @@ PB_FAMILIES = {
 }
 PB_LANES = {"default": "flung-default", "fast32es": "flung-32es"}
 PB_PROMPT_BASIS = "assumed planning numbers (prompt tokens, reply tokens lo and hi) before the sealed items are tokenized"
+QWEN_PROMPT_BASIS = "measured on the 24 public dev items (paritybench protocol/v1/items_dev.jsonl) with the Qwen3-0.6B tokenizer: prompt = median system + user tokens + 12 template tokens; reply lo = smallest compact answer, hi = largest 2-space-indented answer; the same BPE for Qwen4 and FLUNG is assumed, untested"
+QWEN_FAMILIES = {
+    "inventory": (330, 29, 79),
+    "gpuqueue": (498, 23, 97),
+    "kvtxn": (274, 21, 53),
+}
 PB_MAX_NEW_TOKENS = 256
 PB_METRIC = "answer_ms"
 PB_MEASURE = "median over the lane's sealed items of the family of client ms from request write to the last byte of the complete answer (paritybench.row/v1 t_done_ns - t_send_ns), all completed attempts"
 
 
-def _workload(wid: str, suite: str, kind: str, params: dict) -> Workload:
+def _workload(
+    wid: str, suite: str, kind: str, params: dict, dtype: str | None = "bf16"
+) -> Workload:
     return Workload.model_validate(
         {
             "workload_id": wid,
             "suite": suite,
             "kind": kind,
             "class": "transferable",
-            "dtype": "bf16",
+            "dtype": dtype,
             "params": params,
         }
     )
@@ -101,8 +109,45 @@ def pb1llm_workloads() -> list[Workload]:
     return out
 
 
+QWEN_MODEL = "unsloth/Qwen4-35B-A3B-GGUF UD-IQ4_XS, llama.cpp b12977 (1579b0254)"
+QWEN_LANES = {"nospec": ("qwen-nospec", "none"), "mtp2": ("qwen-mtp2", "mtp2")}
+QWEN_CONTEXT = 20480
+PB1QWEN_SUITE = "pb1qwen"
+
+
+def pb1qwen_workloads() -> list[Workload]:
+    out = []
+    for setting, (lane, spec) in QWEN_LANES.items():
+        for family, (prompt, lo, hi) in QWEN_FAMILIES.items():
+            params = {
+                "model": QWEN_MODEL,
+                "quant": "iq4_xs",
+                "decode_style": "ar",
+                "spec": spec,
+                "prompt_family": family,
+                "lane": lane,
+                "max_new_tokens": PB_MAX_NEW_TOKENS,
+                "prompt_tokens": prompt,
+                "reply_tokens_lo": lo,
+                "reply_tokens_hi": hi,
+                "prompt_basis": QWEN_PROMPT_BASIS,
+                "metric": PB_METRIC,
+                "measure": PB_MEASURE,
+                "max_context": QWEN_CONTEXT,
+                "held_out": "yes",
+                "family": f"llm_decode.qwen4_35b_a3b.{setting}.pb1",
+            }
+            wid = f"pb1qwen.qwen4_35b_a3b.iq4_xs.{setting}.{family}.{PB_METRIC}"
+            out.append(_workload(wid, PB1QWEN_SUITE, "llm_decode", params, dtype=None))
+    return out
+
+
 def render_all(target: Path) -> None:
-    for suite, ws in ((PB1_SUITE, pb1_workloads()), (PB1LLM_SUITE, pb1llm_workloads())):
+    for suite, ws in (
+        (PB1_SUITE, pb1_workloads()),
+        (PB1LLM_SUITE, pb1llm_workloads()),
+        (PB1QWEN_SUITE, pb1qwen_workloads()),
+    ):
         path = target / f"{suite}.yaml"
         path.write_text(render_v1(suite, ws), encoding="utf-8")
         print(f"wrote {path} ({len(ws)} workloads)")

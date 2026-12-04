@@ -9,6 +9,12 @@ import math
 import random
 import statistics
 
+from chipcast.predictors.ar_decode import (
+    AR_DRAWS,
+    AR_SEED,
+    ITEMS_PER_FAMILY,
+    simulate_ar,
+)
 from chipcast.predictors.base import Abstention, Context, Estimate
 from chipcast.predictors.intervals import quantile
 from chipcast.predictors.spec_roofline import abstain, card_number
@@ -114,6 +120,8 @@ class DecodeBudget:
         if w.kind != "llm_decode":
             return None, abstain(self.name, ctx, f"{w.kind} is not llm_decode")
         style = w.params.get("decode_style")
+        if style == "ar":
+            return self._predict_ar(ctx)
         if style != "flow_block":
             why = f"decode_style {style!r}: only flow_block has a byte and launch tally in suite llm1"
             return None, abstain(self.name, ctx, why)
@@ -128,4 +136,28 @@ class DecodeBudget:
         point = quantile(vals, 0.5)
         low, high = quantile(vals, 0.1), quantile(vals, 0.9)
         note = f"Monte Carlo {DRAWS} draws, seed {SEED}, median of {PROMPTS_PER_CLASS} prompts"
+        return Estimate(point, low, high, "assumed", notes=(note,)), None
+
+    def _predict_ar(self, ctx: Context) -> tuple[Estimate | None, Abstention | None]:
+        w = ctx.workload
+        if w.params.get("metric") != "answer_ms":
+            why = f"metric {w.params.get('metric')!r}: the AR branch predicts answer_ms only"
+            return None, abstain(self.name, ctx, why)
+        try:
+            prompt, budget = num(w, "prompt_tokens"), num(w, "max_new_tokens")
+            if prompt + budget > num(w, "max_context"):
+                why = f"prompt plus reply budget {prompt + budget:.0f} tokens is over the {num(w, 'max_context'):.0f}-token context"
+                return None, abstain(self.name, ctx, why, "context")
+            vals = simulate_ar(
+                str(w.params.get("spec")),
+                prompt,
+                num(w, "reply_tokens_lo"),
+                num(w, "reply_tokens_hi"),
+                budget,
+            )
+        except ValueError as e:
+            return None, abstain(self.name, ctx, str(e))
+        point = quantile(vals, 0.5)
+        low, high = quantile(vals, 0.1), quantile(vals, 0.9)
+        note = f"AR Monte Carlo {AR_DRAWS} draws, seed {AR_SEED}, median of {ITEMS_PER_FAMILY} items; priors from qwen4-inference E1 rows"
         return Estimate(point, low, high, "assumed", notes=(note,)), None
