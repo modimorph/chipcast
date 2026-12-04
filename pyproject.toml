@@ -1,6 +1,6 @@
 [project]
 name = "chipcast"
-version = "0.23.0"
+version = "0.24.0"
 description = "chipcast: predicted-vs-measured platform for AI chips"
 readme = "README.md"
 license = "Apache-2.0"

@@ -26,6 +26,7 @@ PRIORS = {
     "overlap_loss": (0.0, 0.25),
     "sort_ms": (1.5, 4.5),
 }
+METRIC_INDEX = {"tok_s": 0, "ttft_ms": 1, "answer_ms": 2}
 NFE_SHIFT_SIGMA = 0.2
 NFE_PROMPT_SIGMA = 0.1
 
@@ -60,6 +61,13 @@ def sampler_ms(w: Workload, d: dict[str, float], bw: float) -> float:
 def one_prompt(
     w: Workload, d: dict[str, float], bw: float, nfe_per_block: float, reply: float
 ) -> tuple[float, float]:
+    tok_s, ttft, _ = one_prompt_timed(w, d, bw, nfe_per_block, reply)
+    return tok_s, ttft
+
+
+def one_prompt_timed(
+    w: Workload, d: dict[str, float], bw: float, nfe_per_block: float, reply: float
+) -> tuple[float, float, float]:
     block, budget = int(num(w, "block_tokens")), int(num(w, "max_new_tokens"))
     prompt = int(num(w, "prompt_tokens"))
     n = max(1, min(int(reply), budget))
@@ -76,14 +84,14 @@ def one_prompt(
             ttft = t
         if b < blocks - 1:
             t += fwd
-    return n / (t / 1e3), ttft
+    return n / (t / 1e3), ttft, t
 
 
 def simulate(w: Workload, bw: float) -> list[float]:
     rng = random.Random(SEED)
     steps, floor = num(w, "steps"), num(w, "stable_stop") + 1
     lo, hi = num(w, "reply_tokens_lo"), num(w, "reply_tokens_hi")
-    pick = 0 if w.params.get("metric") == "tok_s" else 1
+    pick = METRIC_INDEX.get(str(w.params.get("metric")), 1)
     out = []
     for _ in range(DRAWS):
         d = {k: rng.uniform(a, b) for k, (a, b) in PRIORS.items()}
@@ -92,7 +100,7 @@ def simulate(w: Workload, bw: float) -> list[float]:
         for _ in range(PROMPTS_PER_CLASS):
             jitter = math.exp(rng.gauss(0.0, NFE_PROMPT_SIGMA))
             nfe = min(steps, max(floor, num(w, "nfe_per_block") * shift * jitter))
-            vals.append(one_prompt(w, d, bw, nfe, rng.uniform(lo, hi))[pick])
+            vals.append(one_prompt_timed(w, d, bw, nfe, rng.uniform(lo, hi))[pick])
         out.append(statistics.median(vals))
     return sorted(out)
 

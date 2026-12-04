@@ -588,3 +588,11 @@ Source: `chip-sim-research/review-fixes-2026-11-20.md` (1 P0, 6 P1, 8 P2). Each 
 - **Frozen workloads** are the `workload_id` of the predictions named in the manifest, read with settle's `_load_predictions` (file hashes against the manifest included).
 - **Field names for model-level rules.** A pydantic model validator has no field location; `RULE_FIELDS` maps the message start to a field name (`provider`, `order_witness`, `value`, `env.*`). Unmapped messages print `record`.
 - **No jsonschema dependency.** `uv.lock` has none. The test checks the exported schema against a valid sample by key sets and round-trips the sample through pydantic.
+
+## Held-out suites pb1 and pb1llm (CC2, 5 Dec 2026, version 0.24.0)
+- **Why.** ParityBench needs workloads that no earlier suite holds, so a frozen prediction is held out by construction. IDs are fixed because other work reads them.
+- **pb1.** Three bf16 GEMV rows at the FLUNG 8B shapes (d_model 3584, swiglu 9600). The shapes appear in no other suite and not in v0 (test). `held_out` is the string "yes": `Workload.params` takes only int, float and str.
+- **pb1llm.** Six rows, FLUNG lanes only (Qwen lanes come later). Lane settings reuse `FLUNG_SETTINGS`. Prompt and reply token counts per family (`PB_FAMILIES`) are planning numbers, labelled assumed in `prompt_basis`; the real counts exist only after the sealed items are tokenized.
+- **answer_ms.** The model's total per-prompt time (prefill, denoise forwards, commit forwards). `one_prompt_timed` adds the third value; `one_prompt` still returns two, so `tests/test_issue88_llm_decode.py` is untouched. llm1 iterates `LLM1_METRICS`, so it does not gain `answer_ms`. Its 20 predictions are pinned to the values computed at a46270d.
+- **Client time vs model time.** The measure string says client ms from request write to the last byte. The model counts GPU and launch time only, no network, tokenizer or HTTP. Untested: the size of that gap.
+- **Predict on 4090.** `predict --chip rtx4090 --predictors wave_scaling` is refused by design (4090 is the source chip), as for v0. `inventory` and `kvtxn` give equal points: both replies fit one block and both prompts pad to 512 tokens.

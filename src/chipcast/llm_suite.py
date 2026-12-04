@@ -26,7 +26,8 @@ PROMPT_CLASSES = {
     "thinking": (512, 50, 350, 700),
     "long_ctx": (256, 17919, 100, 256),
 }
-METRICS = {"tok_s": "higher", "ttft_ms": "lower"}
+LLM1_METRICS = ("tok_s", "ttft_ms")
+METRICS = {"tok_s": "higher", "ttft_ms": "lower", "answer_ms": "lower"}
 MEASURE = {
     "tok_s": "median over the class prompts of e2e_tps (reply tokens / generate() wall s) in flung_bench.py",
     "ttft_ms": "median over the class prompts of 1000 * ttft_s (generate() start to first block) in flung_bench.py",
@@ -63,7 +64,7 @@ def llm1_workloads() -> list[Workload]:
     out = []
     for setting, (steps, stable, nfe) in FLUNG_SETTINGS.items():
         for cls, (budget, prompt, lo, hi) in PROMPT_CLASSES.items():
-            for metric in METRICS:
+            for metric in LLM1_METRICS:
                 params = {
                     "model": FLUNG_REV,
                     "quant": "bf16",
