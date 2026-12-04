@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from chipcast.abstentions import AbstentionError
+from chipcast.llm_suite import metric_of
 from chipcast.predictors.base import Abstention, Context, Observation, Predictor
 from chipcast.predictors.preconditions import evaluate
 from chipcast.schema import Card, Manifest, Prediction, Workload, make_prediction
@@ -70,7 +71,7 @@ def build_records(
                     "workload_id": w.workload_id,
                     "class": w.klass,
                     "kind": w.kind,
-                    "metric": {"name": "time_ms", "better": "lower"},
+                    "metric": metric_of(w),
                     "chip": dst_card.chip,
                     "predictor": {
                         "name": predictor.name,

@@ -69,7 +69,7 @@ DateStr = Annotated[
 ]
 
 Klass = Literal["transferable", "feature_gap"]
-Kind = Literal["gemm", "copy", "gemv", "attn_decode", "launch"]
+Kind = Literal["gemm", "copy", "gemv", "attn_decode", "launch", "llm_decode"]
 TransferMode = Literal["zero_shot", "calibrated"]
 InstrMatch = Literal["same", "differs", "unknown"]
 Slice = Literal["in", "out"]
@@ -92,6 +92,7 @@ ALLOWED_PREDICTORS: frozenset[tuple[str, str]] = frozenset(
         ("wave_scaling", "candidate"),
         ("wave_scaling", "default"),
         ("roofline_floor", "candidate"),
+        ("decode_budget", "candidate"),
         ("eff_transfer", "rough_prior"),
     }
 )

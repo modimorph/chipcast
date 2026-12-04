@@ -23,6 +23,7 @@ from chipcast.freeze import FreezeResult, _previous_manifest_sha, freeze
 from chipcast.freeze_order import FreezeOrderError, check_measurement_file
 from chipcast.ledger import BRANCH, Ledger, LedgerError, head_bytes
 from chipcast.predictors.base import Abstention, Observation, Predictor
+from chipcast.predictors.decode_budget import DecodeBudget
 from chipcast.predictors.eff_transfer import EffTransfer
 from chipcast.predictors.records import build_records, write_abstentions
 from chipcast.predictors.roofline_floor import RooflineFloor
@@ -48,8 +49,9 @@ PREDICTORS: dict[str, type] = {
     "wave_scaling": WaveScaling,
     "roofline_floor": RooflineFloor,
 }
+LLM_PREDICTORS: dict[str, type] = {"decode_budget": DecodeBudget}
 CARD_ONLY = frozenset(
-    {"spec_roofline", "roofline_floor"}
+    {"spec_roofline", "roofline_floor", "decode_budget"}
 )  # read the target card, no source run
 
 
@@ -187,11 +189,10 @@ def predict(
     stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     stamp_s = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
     ref = card_ref(card_path)
-    unknown = [n for n in predictors if n not in PREDICTORS]
+    known = {**PREDICTORS, **LLM_PREDICTORS}
+    unknown = [n for n in predictors if n not in known]
     if unknown:
-        raise LoopError(
-            f"unknown predictor {unknown[0]!r}; known: {sorted(PREDICTORS)}"
-        )
+        raise LoopError(f"unknown predictor {unknown[0]!r}; known: {sorted(known)}")
     needs_source = [n for n in predictors if n not in CARD_ONLY]
     src: SourceRun | None = None
     src_card_path = repo / "cards" / f"{SOURCE_CHIP}.yaml"
@@ -205,7 +206,7 @@ def predict(
     preds: list[Prediction] = []
     abst: list[Abstention] = []
     for name in predictors:
-        predictor: Predictor = PREDICTORS[name]()  # type: ignore[assignment]
+        predictor: Predictor = known[name]()  # type: ignore[assignment]
         if name in CARD_ONLY or src is None:
             src_card, src_ref, history = card, ref, {}
         else:
