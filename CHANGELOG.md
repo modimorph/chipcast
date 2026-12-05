@@ -270,3 +270,7 @@ ParityBench protocol v2 lanes, issue #97. New suites `suites/pb2qwen.yaml` (lane
 ## 0.27.0 (2026-12-05)
 
 Host-to-device copies, issue #83 part A. New workload kind `copy_h2d` (params `bytes`, `pinned` 0 or 1, optional `family` `copy_h2d.pinned` or `copy_h2d.pageable`; a missing or wrong param fails schema validation). New optional card field `pcie_gb_s` (per direction, outside `iter_fields()`); the RTX 4090 card gets 31.5 GB/s (PCIe 4.0 x16) and `card lint` demands it for rtx4090. `spec_roofline` picks the bandwidth by kind (`workloads.bw_field`): `copy_h2d` 12.3e9 bytes on rtx4090 = 390.5 ms; the same bytes as `copy` stay 24.40 ms. `roofline_floor` and `eff_transfer` abstain on `copy_h2d`; `wave_scaling` scales it by the PCIe ratio. New test file `tests/test_issue83_copy_h2d.py`.
+
+## 0.28.0 (2026-12-05)
+
+Issue #83 adds a bf16 `attn_prefill` roofline for full-sequence and causal attention. The RTX 4090 prediction for 56 heads of width 128 and 74,300 tokens is 958.13 ms for one non-causal sequence.

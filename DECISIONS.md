@@ -623,3 +623,9 @@ Source: `chip-sim-research/review-fixes-2026-11-20.md` (1 P0, 6 P1, 8 P2). Each 
 - **Other predictors.** `roofline_floor` abstains (the card has no measured PCIe bandwidth); `eff_transfer` abstains through preconditions (no instruction-class entry for `copy_h2d`); `wave_scaling` uses the PCIe ratio of the two cards (gamma is 1 with no FLOPs). Existing kinds take the same paths as before: `bw_field` is "bw" for them.
 - **Pageable.** Same PCIe floor as pinned for now. Untested whether it is the right floor (issue #83 design question); decide from the first settled pairs (PR-C bench, PR-D run).
 - **Not here.** `attn_prefill` (part B), the bench script and dry-run rows (part C), the freeze-order guard for the new ids, any GPU run.
+
+## Full-sequence attention roofline (issue #83 part B, 5 Dec 2026, version 0.28.0)
+
+The long-sequence diffusion workload needs one query per token. The model counts both matrix products at the card's bf16 tensor peak with fp32 accumulation. For causal attention each query attends through its own token, aligned to the end of the KV sequence. Fused ideal traffic counts one read each of Q, K and V and one write of O, with KV traffic shared across grouped query heads. The model omits softmax special-function time and intermediate spills. Actual latency is untested.
+
+Workloads can use the issue's explicit query and KV dimensions or the square self-attention shorthand `B`, `H`, `S`, `D`. The schema stores the expanded dimensions. The calibrated floor abstains until prefill calibration exists.

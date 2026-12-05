@@ -70,7 +70,14 @@ DateStr = Annotated[
 
 Klass = Literal["transferable", "feature_gap"]
 Kind = Literal[
-    "gemm", "copy", "gemv", "attn_decode", "launch", "llm_decode", "copy_h2d"
+    "gemm",
+    "copy",
+    "gemv",
+    "attn_decode",
+    "launch",
+    "llm_decode",
+    "copy_h2d",
+    "attn_prefill",
 ]
 TransferMode = Literal["zero_shot", "calibrated"]
 InstrMatch = Literal["same", "differs", "unknown"]
@@ -241,10 +248,49 @@ class Workload(_Strict):
     dtype: str | None = None
     params: dict[str, int | float | str] = Field(default_factory=dict)
 
+    @field_validator("params", mode="before")
+    @classmethod
+    def _prefill_params(cls, value: Any, info: ValidationInfo) -> Any:
+        if info.data.get("kind") != "attn_prefill" or not isinstance(value, dict):
+            return value
+        params = value.copy()
+        for short, names in (
+            ("B", ("batch",)),
+            ("H", ("heads_q", "heads_kv")),
+            ("S", ("seq_q", "seq_kv")),
+            ("D", ("head_dim",)),
+        ):
+            if short in params:
+                dim = params.pop(short)
+                for name in names:
+                    if name in params:
+                        raise ValueError(
+                            f"attn_prefill: supply either {short} or {name}"
+                        )
+                    params[name] = dim
+            for name in names:
+                n = params.get(name)
+                if type(n) is not int or n <= 0:
+                    raise ValueError(f"attn_prefill: {name} must be a positive integer")
+        if params.get("causal") not in (True, False) or not isinstance(
+            params["causal"], int
+        ):
+            raise ValueError("attn_prefill: causal must be a boolean or 0 or 1")
+        if params["causal"] and params["seq_q"] > params["seq_kv"]:
+            raise ValueError("attn_prefill: causal requires seq_q <= seq_kv")
+        if params["heads_q"] % params["heads_kv"]:
+            raise ValueError("attn_prefill: heads_q must be divisible by heads_kv")
+        return params
+
     @model_validator(mode="after")
-    def _copy_h2d_params(self) -> Workload:
+    def _check_kind(self) -> Workload:
         if self.kind == "copy_h2d":
             _check_copy_h2d(self.dtype, self.params)
+        if self.kind == "attn_prefill":
+            if self.dtype != "bf16":
+                raise ValueError("attn_prefill: dtype must be bf16")
+            if not self.params:
+                raise ValueError("attn_prefill: params are required")
         return self
 
 

@@ -114,6 +114,15 @@ def analytic(w: Workload) -> Analytic:
             2.0 * m * n * k,
             float((m * k + k * n) * dt.elem_bytes + m * n * dt.out_bytes),
         )
+    if w.kind == "attn_prefill":
+        b, d = _dim(w, "batch"), _dim(w, "head_dim")
+        hq, hkv = _dim(w, "heads_q"), _dim(w, "heads_kv")
+        sq, skv = _dim(w, "seq_q"), _dim(w, "seq_kv")
+        pairs = sq * skv
+        if w.params["causal"]:
+            pairs -= sq * (sq - 1) // 2
+        elements = 2 * b * d * (hq * sq + hkv * skv)
+        return Analytic(4 * b * hq * d * pairs, elements * dtype_info(w).elem_bytes)
     if w.kind == "attn_decode":
         _check_attn_dtype(w)
         b, length = _dim(w, "batch"), _dim(w, "kv_len")

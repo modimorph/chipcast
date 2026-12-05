@@ -32,6 +32,8 @@ def _measured(card: Card, label: str, value: float | None) -> float:
 
 def floor_ms(w: Workload, card: Card) -> float:
     """Sum-form floor time in ms for one call on `card`; ValueError names a missing input."""
+    if w.kind == "attn_prefill":
+        raise ValueError("attn_prefill: no measured prefill calibration yet (#83)")
     a = analytic(w)
     if a.flops <= 0 and a.bytes <= 0:
         raise ValueError(f"{w.kind} has no FLOPs and no bytes; a floor does not apply")
