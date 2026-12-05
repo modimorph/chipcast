@@ -26,7 +26,9 @@ NUMERIC_FIELDS = {
     "peak_tflops.fp8",
     "peak_tflops.fp4",
     "peak_tflops.int8",
+    "pcie_gb_s",
 }
+PCIE_REQUIRED = frozenset({"rtx4090"})
 
 
 def _arch_problems(card: Card, today: dt.date) -> list[str]:
@@ -50,7 +52,11 @@ def _arch_problems(card: Card, today: dt.date) -> list[str]:
 
 
 def lint_card(
-    path: Path, today: dt.date | None = None, *, require_arch_source: bool = False
+    path: Path,
+    today: dt.date | None = None,
+    *,
+    require_arch_source: bool = False,
+    require_pcie: bool = False,
 ) -> tuple[list[str], int, int]:
     """Return (problems, fields_with_value, null_fields) for one card file.
 
@@ -77,14 +83,19 @@ def lint_card(
         )
     if require_arch_source or card.arch_source is not None:
         problems += _arch_problems(card, today)
-    filled = nulls = 0
-    for name, field in card.iter_fields():
+    pcie = card.pcie_gb_s
+    if (
+        require_pcie
+        and card.chip in PCIE_REQUIRED
+        and (pcie is None or pcie.value is None)
+    ):
+        problems.append("pcie_gb_s: required for a chip with copy_h2d rows (issue #83)")
+    fields = card.iter_fields() + ([("pcie_gb_s", pcie)] if pcie is not None else [])
+    for name, field in fields:
         if field.value is None:
-            nulls += 1
             if field.source is not None or field.date is not None:
                 problems.append(f"{name}: null value must not carry source or date")
             continue
-        filled += 1
         if not field.source:
             problems.append(f"{name}: non-null field has no source")
         elif field.provenance == "spec" and not URL_RE.match(field.source):
@@ -102,7 +113,8 @@ def lint_card(
                 problems.append(f"{name}: needs a positive number, got {v!r}")
         elif not isinstance(field.value, bool):
             problems.append(f"{name}: a feature flag must be true or false")
-    return problems, filled, nulls
+    filled = sum(f.value is not None for _, f in card.iter_fields())
+    return problems, filled, len(card.iter_fields()) - filled
 
 
 def card_lint(paths: list[Path]) -> int:
@@ -111,7 +123,9 @@ def card_lint(paths: list[Path]) -> int:
         return 1
     bad = 0
     for p in paths:
-        problems, filled, nulls = lint_card(p, require_arch_source=True)
+        problems, filled, nulls = lint_card(
+            p, require_arch_source=True, require_pcie=True
+        )
         if problems:
             bad += 1
             print(f"FAIL {p}")

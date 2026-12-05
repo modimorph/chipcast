@@ -69,7 +69,9 @@ DateStr = Annotated[
 ]
 
 Klass = Literal["transferable", "feature_gap"]
-Kind = Literal["gemm", "copy", "gemv", "attn_decode", "launch", "llm_decode"]
+Kind = Literal[
+    "gemm", "copy", "gemv", "attn_decode", "launch", "llm_decode", "copy_h2d"
+]
 TransferMode = Literal["zero_shot", "calibrated"]
 InstrMatch = Literal["same", "differs", "unknown"]
 Slice = Literal["in", "out"]
@@ -206,6 +208,7 @@ class Card(_Strict):
     # median from a stored run. Optional and outside `iter_fields()`: no card file needs it today and
     # `roofline_floor` abstains while it is absent. The card PR that fills it is a separate change.
     launch_empty_us: MeasuredValue | None = None
+    pcie_gb_s: CardField | None = None
     mem_bandwidth_gb_s: CardField
     peak_tflops: PeakTflops
     sm_count: CardField
@@ -237,6 +240,31 @@ class Workload(_Strict):
     klass: Klass = Field(alias="class")
     dtype: str | None = None
     params: dict[str, int | float | str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _copy_h2d_params(self) -> Workload:
+        if self.kind == "copy_h2d":
+            _check_copy_h2d(self.dtype, self.params)
+        return self
+
+
+def _whole(v: object) -> bool:
+    return not isinstance(v, bool) and isinstance(v, int | float) and v == int(v)
+
+
+def _check_copy_h2d(dtype: str | None, params: dict[str, int | float | str]) -> None:
+    n, pinned = params.get("bytes"), params.get("pinned")
+    if not _whole(n) or n <= 0:
+        raise ValueError(
+            f"copy_h2d: param 'bytes' must be a positive integer, got {n!r}"
+        )
+    if not _whole(pinned) or pinned not in (0, 1):
+        raise ValueError(f"copy_h2d: param 'pinned' must be 0 or 1, got {pinned!r}")
+    want = "copy_h2d.pinned" if pinned else "copy_h2d.pageable"
+    if params.get("family", want) != want:
+        raise ValueError(f"copy_h2d: family must be {want!r} for pinned={int(pinned)}")
+    if dtype is not None:
+        raise ValueError(f"copy_h2d: dtype must be null (raw bytes), got {dtype!r}")
 
 
 # ---------------------------------------------------------------- prediction

@@ -21,7 +21,7 @@ from chipcast.predictors.base import Abstention, Context, Estimate
 from chipcast.predictors.intervals import band
 from chipcast.predictors.spec_roofline import abstain, card_number
 from chipcast.schema import Card, Workload
-from chipcast.workloads import analytic, peak_field
+from chipcast.workloads import analytic, bw_field, peak_field
 
 
 def gamma_for(w: Workload, dst: Card) -> float:
@@ -44,7 +44,7 @@ def gamma_for(w: Workload, dst: Card) -> float:
 
 def wave_scaling_ms(t_src_ms: float, w: Workload, src: Card, dst: Card) -> float:
     g = gamma_for(w, dst)
-    bw_factor = card_number(src, "bw") / card_number(dst, "bw")
+    bw_factor = card_number(src, bw_field(w)) / card_number(dst, bw_field(w))
     if analytic(w).flops > 0:
         compute_factor = card_number(src, peak_field(w)) / card_number(
             dst, peak_field(w)

@@ -21,7 +21,7 @@ from chipcast.predictors.base import Abstention, Context, Estimate
 from chipcast.predictors.intervals import band
 from chipcast.predictors.spec_roofline import abstain
 from chipcast.schema import Card, Workload
-from chipcast.workloads import analytic, peak_field
+from chipcast.workloads import analytic, bw_field, peak_field
 
 
 def _measured(card: Card, label: str, value: float | None) -> float:
@@ -35,6 +35,10 @@ def floor_ms(w: Workload, card: Card) -> float:
     a = analytic(w)
     if a.flops <= 0 and a.bytes <= 0:
         raise ValueError(f"{w.kind} has no FLOPs and no bytes; a floor does not apply")
+    if bw_field(w) != "bw":
+        raise ValueError(
+            f"{w.kind}: no measured {bw_field(w)} bandwidth on the card yet (#83)"
+        )
     launch = card.launch_empty_us
     t_launch = _measured(card, "launch.empty", launch and launch.value) * 1e-3
     t_compute = t_memory = 0.0

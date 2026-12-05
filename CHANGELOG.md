@@ -266,3 +266,7 @@ Qwen lanes, CC4. `decode_budget` gains an autoregressive branch (`decode_style: 
 ## 0.26.0 (2026-12-05)
 
 ParityBench protocol v2 lanes, issue #97. New suites `suites/pb2qwen.yaml` (lanes `qwen-nospec`, `qwen-mtp2`) and `suites/pb2llm.yaml` (lanes `flung-default`, `flung-32es`), families `inventory`, `gpuqueue`, `kvtxn`, metric `answer_ms`, `max_new_tokens` 1024. Prompt tokens are the v1 measured medians plus the 18 tokens of the v2 instruction; reply ranges follow the rule in `prompt_basis`. `pb_suite.py` shares one row builder per model; the v1 suites and their predictions are unchanged (tests). No predictor change. New test file `tests/test_issue97_pb2_suites.py`.
+
+## 0.27.0 (2026-12-05)
+
+Host-to-device copies, issue #83 part A. New workload kind `copy_h2d` (params `bytes`, `pinned` 0 or 1, optional `family` `copy_h2d.pinned` or `copy_h2d.pageable`; a missing or wrong param fails schema validation). New optional card field `pcie_gb_s` (per direction, outside `iter_fields()`); the RTX 4090 card gets 31.5 GB/s (PCIe 4.0 x16) and `card lint` demands it for rtx4090. `spec_roofline` picks the bandwidth by kind (`workloads.bw_field`): `copy_h2d` 12.3e9 bytes on rtx4090 = 390.5 ms; the same bytes as `copy` stay 24.40 ms. `roofline_floor` and `eff_transfer` abstain on `copy_h2d`; `wave_scaling` scales it by the PCIe ratio. New test file `tests/test_issue83_copy_h2d.py`.

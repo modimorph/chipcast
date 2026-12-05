@@ -10,17 +10,24 @@ from __future__ import annotations
 from chipcast.predictors.base import Abstention, Context, Estimate
 from chipcast.predictors.intervals import band
 from chipcast.schema import Card, Workload
-from chipcast.workloads import analytic, peak_field
+from chipcast.workloads import analytic, bw_field, peak_field
+
+BW_FIELDS = {
+    "bw": ("mem_bandwidth_gb_s", "bandwidth"),
+    "pcie": ("pcie_gb_s", "pcie_gb_s"),
+}
 
 
 def card_number(card: Card, field: str) -> float:
     """A positive card number, or ValueError (a null field is a missing source)."""
-    obj = card.mem_bandwidth_gb_s if field == "bw" else getattr(card.peak_tflops, field)
-    v = obj.value
+    if field in BW_FIELDS:
+        attr, label = BW_FIELDS[field]
+        obj = getattr(card, attr)
+    else:
+        obj, label = getattr(card.peak_tflops, field), field
+    v = obj.value if obj is not None else None
     if isinstance(v, bool) or not isinstance(v, int | float) or v <= 0:
-        raise ValueError(
-            f"{card.chip}: {'bandwidth' if field == 'bw' else field} is null"
-        )
+        raise ValueError(f"{card.chip}: {label} is null")
     return float(v)
 
 
@@ -34,7 +41,7 @@ def roofline_ms(w: Workload, card: Card) -> float:
     t_compute = (
         a.flops / (card_number(card, peak_field(w)) * 1e12) if a.flops > 0 else 0.0
     )
-    t_memory = a.bytes / (card_number(card, "bw") * 1e9) if a.bytes > 0 else 0.0
+    t_memory = a.bytes / (card_number(card, bw_field(w)) * 1e9) if a.bytes > 0 else 0.0
     return max(t_compute, t_memory) * 1e3
 
 

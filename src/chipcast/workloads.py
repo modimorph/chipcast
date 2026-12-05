@@ -105,6 +105,8 @@ def analytic(w: Workload) -> Analytic:
     if w.kind == "copy":
         n = _dim(w, "bytes")
         return Analytic(0.0, 2.0 * n)  # read + write
+    if w.kind == "copy_h2d":
+        return Analytic(0.0, float(_dim(w, "bytes")))
     if w.kind in ("gemm", "gemv"):
         m, n, k = _gemm_mnk(w)
         dt = dtype_info(w)
@@ -131,6 +133,10 @@ def peak_field(w: Workload) -> str:
         _check_attn_dtype(w)
         return "bf16"
     return dtype_info(w).peak
+
+
+def bw_field(w: Workload) -> str:
+    return "pcie" if w.kind == "copy_h2d" else "bw"
 
 
 def family(w: Workload) -> str:
