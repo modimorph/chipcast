@@ -334,3 +334,7 @@ Docs only (fresh-user test, issue-free): README quick start now states the measu
 ## 0.41.2 (2026-12-05)
 
 Docs only (fresh-user test): the README contributing section now says every pull request, even docs-only, needs a patch bump in `pyproject.toml`, a `## <version>` CHANGELOG heading and `uv lock --offline`, and quotes the two `acceptance` failure messages.
+
+## 0.42.0 (2026-12-05)
+
+Control-subset drift (issue #62 step 2): `chipcast.control_drift` (control gap of a start and an end pass, noise floor from between-session pairs, flag) and `scripts/control_drift.py`; report section `control_drift_section`. On the 4090: floor 0.056% over 10 pairs, WP8b job 1 drift 0.073% (flag), job 2 0.035%. Write-up in `docs/NOISE-FLOOR.md`. New test file `tests/test_issue62_control_drift.py`.

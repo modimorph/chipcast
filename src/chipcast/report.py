@@ -380,6 +380,31 @@ def noise_floor_section(res: dict[str, Any], label: str, note: str = "") -> list
     return [*out, ""]
 
 
+def control_drift_section(
+    res: dict[str, Any], label: str, floor: float, flagged: bool
+) -> list[str]:
+    verdict = "FLAG: drift over the noise floor" if flagged else "no flag"
+    out = [
+        f"## Control drift: {label}",
+        "",
+        (
+            f"{verdict}. Drift (median control gap, start vs end) "
+            f"{res['median_gap'] * 100:.3f}%, noise floor {floor * 100:.3f}%. "
+            f"n = {res['n']} of {len(res['control'])} control rows, P90 "
+            f"{res['p90_gap'] * 100:.3f}%, max {res['max_gap'] * 100:.3f}%, median signed "
+            f"{res['median_signed'] * 100:+.3f}%."
+        ),
+    ]
+    if res["method_mismatch"]:
+        out += [
+            "",
+            f"Timed by different methods, dropped: {', '.join(res['method_mismatch'])}.",
+        ]
+    if res["missing"]:
+        out += ["", f"Missing from a pass: {', '.join(res['missing'])}."]
+    return [*out, ""]
+
+
 def render_report(
     cells: list[Cell],
     dropped: dict[str, int],

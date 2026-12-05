@@ -72,6 +72,21 @@ Two queue jobs 31 minutes apart, a new session (job 1: hybrid then events; job 2
 - The short-row outliers are again `gemm_fp8.128x1024x4096` (K 47 vs 77) and `gemm_fp8.16x1024x4096` (K 57 vs 83). A fixed K per row is untested.
 - In this session no row came near 0.1 ms under events, so 0.1 ms would have given the same split here. The case for 0.18 ms rests on the WP8 and ledger runs.
 
-## Deferred (step 2, not built)
+## Step 2: control-subset drift (5 Dec 2026)
 
-Run a fixed control subset at the start and end of each bench session; flag drift above a threshold calibrated on control runs. One pair cannot calibrate it. Also parked: a tolerance in the `replay` gate (protected; issue #52 says add no gates).
+A fixed control subset runs at the start and the end of a bench session. Drift = median gap `|end-start| / mean` over the control rows. A session is flagged when its drift is over the noise floor of the same rows. It is a report flag; `settle` does not change. Reproduce: `uv run --frozen python scripts/control_drift.py --calibrate RUN... --session NAME=START,END` (`--json` for the numbers; `--floor F` to use a fixed floor).
+
+Rules written before the numbers were computed (offload-referee G3 pre-registration, 5 Dec 2026):
+- Control rows (4090, suite v0): the 11 rows over 1 ms (`V0_RTX4090_CONTROL`). Both `--timing events` and `--timing hybrid` time them with events, so start and end use one method. A row timed by another method in one pass is dropped and listed.
+- Noise floor F: the median over all between-session pairs of the pair's median control gap. Calibration runs, one event pass per clean session: `rtx4090-20261118a`, WP8 a, WP8 b, WP8b job 1, WP8b job 2 (5 sessions, 10 pairs). `rtx4090-20261120a` (shared GPU) is reported only.
+- Flag when drift > F. Evaluable sessions: WP8b job 1 (hybrid, then events) and job 2 (events, then hybrid). The WP8 jobs have one event pass each.
+
+| | value |
+|---|---|
+| noise floor F (10 pairs) | **0.056%** (pairs 0.007% to 0.578%) |
+| WP8b job 1 drift (n 11) | 0.073%, P90 3.0%, max 5.6%: **flag** |
+| WP8b job 2 drift (n 11) | 0.035%, P90 1.2%, max 1.2%: no flag |
+
+- 7 of the 10 pairs are same-day sessions (medians 0.007% to 0.060%). The 3 pairs with `rtx4090-20261118a` are 0.17% to 0.58%. So F is in effect a same-day floor; the job 1 flag is 0.017 points over it.
+- Reported only: `rtx4090-20261120a` against the 5 runs, 0.09% to 0.55%. On all 56 rows the floor would be 0.59%; 35 of 56 rows change method between a hybrid and an events pass, so only 21 rows compare.
+- Still parked: a tolerance in the `replay` gate (protected; issue #52 says add no gates). The bench does not yet run the control rows by itself at start and end; today a session needs two passes.

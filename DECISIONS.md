@@ -700,3 +700,9 @@ Validate boolean copy parameters before integer coercion so a true byte count ca
 
 ## Suite oref_h1 (issue #83, 5 Dec 2026, version 0.41.0)
 - Frozen in chipcast before the first H1 job, with the bar `oref_offload` mdape_pct at most 20 %, kind `all`, min_n 30, min_families 5. Kind `moe_offload_decode` alone has 3 MoE models (5 families only if the cache rows settle), so the bar uses `all`; the grid has no in-VRAM rows, so `all` is the offload cell.
+
+## Control-subset drift, issue #62 step 2 (5 Dec 2026, version 0.42.0)
+- **Control rows.** The 11 v0 rows over 1 ms on the 4090. They are event-timed under `events` and `hybrid`, so a start pass and an end pass compare one method. Short rows mostly measure timing-method noise (issue #41).
+- **Threshold = the noise floor of the control rows**, as #62 says: median over between-session pairs of the median control gap. Five clean sessions (ledger `rtx4090-20261118a`, four 5 Dec queue jobs), 10 pairs: 0.056%. The H100 30.5% is another chip and mostly short rows; not used.
+- **Result.** WP8b job 1 drift 0.073% (flag), job 2 0.035% (no flag). Rules were written before the computation. F is dominated by same-day pairs; a new different-day session would raise it.
+- **Report flag only.** No settle change, no gate change.
