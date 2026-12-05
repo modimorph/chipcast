@@ -26,6 +26,7 @@ from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.decode_budget import DecodeBudget
 from chipcast.predictors.eff_transfer import EffTransfer
 from chipcast.predictors.llmfit_estimate import LlmfitEstimate
+from chipcast.predictors.oref_frozen import OrefLlmfit, OrefOffload
 from chipcast.predictors.records import build_records, write_abstentions
 from chipcast.predictors.roofline_floor import RooflineFloor
 from chipcast.predictors.spec_roofline import SpecRoofline
@@ -52,8 +53,18 @@ PREDICTORS: dict[str, type] = {
 }
 LLM_PREDICTORS: dict[str, type] = {"decode_budget": DecodeBudget}
 WRAPPED_PREDICTORS: dict[str, type] = {"llmfit_estimate": LlmfitEstimate}
+OREF_PREDICTORS: dict[str, type] = {
+    "oref_offload": OrefOffload,
+    "oref_llmfit": OrefLlmfit,
+}
 CARD_ONLY = frozenset(
-    {"spec_roofline", "roofline_floor", "decode_budget", "llmfit_estimate"}
+    {
+        "spec_roofline",
+        "roofline_floor",
+        "decode_budget",
+        "llmfit_estimate",
+        *OREF_PREDICTORS,
+    }
 )  # read the target card, no source run
 
 
@@ -191,7 +202,7 @@ def predict(
     stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     stamp_s = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
     ref = card_ref(card_path)
-    known = {**PREDICTORS, **LLM_PREDICTORS, **WRAPPED_PREDICTORS}
+    known = {**PREDICTORS, **LLM_PREDICTORS, **WRAPPED_PREDICTORS, **OREF_PREDICTORS}
     unknown = [n for n in predictors if n not in known]
     if unknown:
         raise LoopError(f"unknown predictor {unknown[0]!r}; known: {sorted(known)}")

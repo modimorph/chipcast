@@ -39,10 +39,11 @@ def keys(w: Mapping[str, Any], swap: bool = False) -> set[tuple]:
 def truth() -> tuple[dict[str, dict], frozenset[str], frozenset]:
     """(id -> suite row for every suite, held-out ids, held-out keys), from the generators."""
     from chipcast.h2d_suite import h2d1_workloads
+    from chipcast.oref_suite import all_oref_workloads
     from chipcast.workloads import v0_workloads, v1_suites
 
     v, _ = v1_suites()
-    suites = (v0_workloads(), *v.values(), h2d1_workloads())
+    suites = (v0_workloads(), *v.values(), h2d1_workloads(), all_oref_workloads())
     rows = {w.workload_id: w.dump() for ws in suites for w in ws}
     held = [w.dump() for w in v["v1y"]]  # the held-out suite
     ids = frozenset(w["workload_id"] for w in held)
@@ -65,6 +66,8 @@ def guarded(w: Mapping[str, Any]) -> bool:
     if held(w):
         return True
     row = truth()[0].get(w.get("workload_id"), {})
+    if str(row.get("suite", "")).startswith("oref_"):
+        return True
     return FREEZE_FIRST_KINDS & {w.get("kind"), row.get("kind")} != set()
 
 

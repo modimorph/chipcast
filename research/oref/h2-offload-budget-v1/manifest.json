@@ -1,0 +1,2777 @@
+{
+ "bar": {
+  "checks": [
+   {
+    "headline_only": true,
+    "id": "h1.offload.tg128",
+    "meaning": "H1 primary: offload decode MdAPE at most 20 %",
+    "metric": "tg128",
+    "min_n": 5,
+    "op": "<=",
+    "predictor_mode": "roofline",
+    "predictor_version": "0.1.0",
+    "regimes": [
+     "static_offload",
+     "moe_cache"
+    ],
+    "split": "held_out",
+    "threshold_pct": 20.0
+   },
+   {
+    "headline_only": true,
+    "id": "h1.dense.tg128",
+    "meaning": "secondary: dense decode MdAPE at most 15 %",
+    "metric": "tg128",
+    "min_n": 5,
+    "op": "<=",
+    "predictor_mode": "roofline",
+    "predictor_version": "0.1.0",
+    "regimes": [
+     "dense"
+    ],
+    "split": "held_out",
+    "threshold_pct": 15.0
+   },
+   {
+    "headline_only": true,
+    "id": "h1.offload.pp512",
+    "meaning": "secondary: offload prefill MdAPE at most 30 %",
+    "metric": "pp512",
+    "min_n": 5,
+    "op": "<=",
+    "predictor_mode": "roofline",
+    "predictor_version": "0.1.0",
+    "regimes": [
+     "static_offload",
+     "moe_cache"
+    ],
+    "split": "held_out",
+    "threshold_pct": 30.0
+   }
+  ],
+  "routes": {},
+  "statistic": "mdape",
+  "text": "H1 holds if h1.offload.tg128 holds and the offload MdAPE is at most two thirds of llmfit 1.1.20 as-shipped on the same scored rows (RECOMMENDATION H1: beats llmfit by at least one third)."
+ },
+ "fit_groups": {
+  "rows": {
+   "H2-01": "unseen",
+   "H2-02": "unseen",
+   "H2-03": "seen",
+   "H2-04": "seen",
+   "H2-05": "seen",
+   "H2-06": "seen",
+   "H2-07": "seen",
+   "H2-08": "seen",
+   "H2-09": "seen",
+   "H2-10": "seen",
+   "H2-11": "unseen",
+   "H2-12": "unseen",
+   "H2-13": "unseen",
+   "H2-14": "unseen",
+   "H2-15": "unseen",
+   "H2-16": "seen",
+   "H2-17": "unseen",
+   "H2-18": "unseen",
+   "H2-19": "seen",
+   "H2-20": "unseen",
+   "H2-21": "seen",
+   "H2-22": "seen",
+   "H2-23": "seen",
+   "H2-24": "seen",
+   "H2-25": "seen",
+   "H2-26": "unseen",
+   "H2-27": "unseen",
+   "H2-28": "unseen",
+   "H2-29": "unseen",
+   "H2-30": "unseen",
+   "H2-31": "seen",
+   "H2-32": "seen",
+   "H2-33": "seen",
+   "H2-34": "unseen",
+   "H2-35": "unseen"
+  },
+  "rule": "seen = the row's model was used in fitting (calibration rows, or sweep points that fit hardware constants); unseen = all others. Report the two groups apart; the honest test is the unseen group (lead, 5 Dec 2026 16:20).",
+  "seen_models": [
+   "llama-3.1-8b",
+   "qwen3-1.7b",
+   "qwen3.5-4b-q4",
+   "qwen3.8-27b",
+   "qwen4-35b-a3b"
+  ]
+ },
+ "freeze_id": "oref.h2.offload_budget.v1",
+ "frozen_utc": "2026-12-05T13:19:50Z",
+ "offload_budget": {
+  "base_freeze": {
+   "freeze_id": "oref.h2.v2",
+   "frozen_utc": "2026-12-05T12:13:02Z",
+   "sha256": "da93c088a4472350a367c253aa036c36411eb3ca43bfc1b504e0f116c076d668"
+  },
+  "fit_report_sha256": "75bc8c61e8b7befac79f30634d2843efd6f8538333afe13694f0a7a441ec5992",
+  "geometry_sha256": {
+   "gemma-3-4b.json": "775c611d71f9ba32be035413017d499b3f9c01515caf65fc27404578f94f351b",
+   "gpt-oss-20b.json": "65c898d345e74ff0c92561a518fc5762733e7a4af5d549f1540725b71d53d452",
+   "lfm2-8b-a1b.json": "057be639b3de0de1f37968037fae4802d27c128a4523ae62c2515836b7c74f9e",
+   "llama-3.1-8b.json": "0b93f5d4e590691f8c19ea64356fdeef0d3a6433ea7b64acd51be914c10ff715",
+   "phi-4-mini.json": "5646141bcfd044968ca1d9750851ef707a00ea8ebf6b6b9eed9911a8a9eaf0a5",
+   "qwen3-0.6b.json": "444ebe30d6cde8cdd1f6653d676293fdb9267a940cc3a6d124c88e8d93c343bb",
+   "qwen3-1.7b.json": "0c138fb80cc242042def63331ad6e3ecef5a082b3fb94a577d88dc97d16f1d20",
+   "qwen3.5-4b-f16.json": "487fd5e7ee2a8e2499a7d79d9a51251963c1b13280d1bfc9a86f75dac1171750",
+   "qwen3.5-4b-q4.json": "19464dedba12022569d959c92b98ca2f08ef07f61ad0169fd6cd5b9d26a04b90",
+   "qwen3.8-27b.json": "da1ae01e9e70c1267a0ec4aad4033718cf5eddd34409d3949591470ad6123f4a",
+   "qwen4-35b-a3b.json": "4b11c7b6e9fda997dbb1609196226f201e8edbab28957b1b832dfe5e20b0a6c7"
+  },
+  "params": {
+   "cache_alpha": 1.0,
+   "card": {
+    "pcie_pageable_large_gb_s": 6.564,
+    "pcie_pageable_small_gb_s": 7.15,
+    "pcie_pinned_gb_s": 12.536,
+    "peak_tflops": 165.2,
+    "ram_read_gb_s": 54.087,
+    "source": "vram 1008 GB/s and 165.2 TFLOP/s BF16 dense: NVIDIA Ada whitepaper; ram, pcie: run/results/wp5-card-measured.json (Windows, wp5-cpu-win-1 and wp5-gpu-win-1); capacity 24564 MiB; reserved: prior",
+    "vram_capacity_bytes": 25757220864.0,
+    "vram_gb_s": 1008.0,
+    "vram_reserved_bytes": 1500000000.0
+   },
+   "decode": {
+    "gpu_layer_s": 3.075924089736608e-05,
+    "moe_layer_s": 0.0,
+    "pcie": 1.0,
+    "ram": 1.2626550368275402,
+    "recurrent_layer_s": 1.430046268891728e-05,
+    "sync_s": 2.900165230077733e-05,
+    "vram": 1.0940443657584946
+   },
+   "fitted_on": [
+    "H2-03",
+    "H2-05",
+    "H2-09",
+    "S1-llama-3.1-8b-ngl16-d0",
+    "S1-qwen3.8-27b-ngl40-d0",
+    "S1-qwen3.8-27b-ngl56-d0",
+    "S1-qwen4-35b-a3b-ncmoe0-d4096",
+    "S1-qwen4-35b-a3b-ncmoe10-d16384",
+    "S1-qwen4-35b-a3b-ncmoe10-d4096",
+    "S1-qwen4-35b-a3b-ncmoe15-d0",
+    "S1-qwen4-35b-a3b-ncmoe15-d16384",
+    "S1-qwen4-35b-a3b-ncmoe15-d4096",
+    "S1-qwen4-35b-a3b-ncmoe20-d4096",
+    "S1-qwen4-35b-a3b-ncmoe41-d4096",
+    "S1-qwen4-35b-a3b-ncmoe5-d0",
+    "S1-qwen4-35b-a3b-ncmoe5-d16384",
+    "S1-qwen4-35b-a3b-ncmoe5-d4096"
+   ],
+   "notes": [
+    "MAP fit: relative time residual sigma 0.1, Gaussian prior around the pure roofline with scales {'vram': 0.5, 'gpu_layer_s': 5e-05, 'recurrent_layer_s': 5e-05, 'moe_layer_s': 5e-05, 'ram': 0.5, 'sync_s': 5e-05, 'pcie': 0.5, 'flops': 0.5, 'layer_s': 0.0002, 'expert_gemm_s': 5e-05, 'upload': 0.5, 'upload_dense': 0.5}",
+    "stage 1 (all coefficients): rows not starting with 'S1-'; stage 2 (hardware only: decode ('ram', 'sync_s', 'pcie'), prefill ('upload', 'upload_dense')) on 14 rows with per-model nuisance offsets that are fitted and discarded",
+    "measured file sha256 4c1c51028ec98219e1e11b2ad14be1001bf0f28dddc14a885d28cc4b03c74d12; rows file sha256 354df0472eca5245dbf258a63314478cd669ab4a73c7ae9fa821a878fb6a5430; prior sha256 204084fad95e069daf278154bdedbcb7fd355f3c5586ad4a943eb6ad37f7c871"
+   ],
+   "prefill": {
+    "expert_gemm_s": 0.0,
+    "flops": 0.8541985986940058,
+    "layer_s": 0.00022284342661873117,
+    "upload": 0.4173091433140542,
+    "upload_dense": 0.779807291719003
+   },
+   "schema": "oref.offload_params/v1",
+   "version": "0.1.0"
+  },
+  "params_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0"
+ },
+ "predictions": [
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-01",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 773.1583374687169
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-01",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 58653.971637139526
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-02",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 300.0441686043035
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-02",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 27411.44728445082
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-03",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 484.3182317335254
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-03",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 36937.87061056669
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-04",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 243.6525684456019
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-04",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 21503.317717674334
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-05",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 232.94854243400275
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-05",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 19594.911320979758
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-06",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 205.1074818054415
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-06",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 16093.305634874174
+  },
+  {
+   "assumed_quant": "UD-Q4_K_XL",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-07",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 49.133825705858364
+  },
+  {
+   "assumed_quant": "UD-Q4_K_XL",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-07",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 3568.262203073275
+  },
+  {
+   "assumed_quant": "UD-Q4_K_XL",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-08",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 46.47277321159004
+  },
+  {
+   "assumed_quant": "UD-Q4_K_XL",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-08",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 3189.1781841189504
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-09",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 166.5274640703117
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-09",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 11519.110157137575
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-10",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 119.96432500916305
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-10",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 7620.314369520032
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-11",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 266.6035451592952
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-11",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 20675.357490646296
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-12",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 235.91711053675328
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-12",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 18946.73523444468
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-13",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 271.0697943994449
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-13",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 20931.179114367416
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-14",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 166.11619039071027
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-14",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 12332.348254866976
+  },
+  {
+   "assumed_quant": "F16",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-15",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 95.58952119576864
+  },
+  {
+   "assumed_quant": "F16",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-15",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 19594.911320979758
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-16",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 219.95044414357963
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-16",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 21411.688192719168
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-17",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 282.7937990266941
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-17",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 23720.258082235992
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-18",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 489.9260263329234
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-18",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 39627.7049827784
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-19",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 203.6383852311821
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-19",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 16506.16108711277
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-20",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 251.58096800300095
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-20",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 16998.08221639004
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-21",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 122.53675705298872
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-21",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 1699.68080537162
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-22",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 84.92457554326435
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-22",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 884.9651014683419
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-23",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 52.62097057986648
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-23",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 451.8196143810743
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-24",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 82.37679185518256
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-24",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 874.2267179627108
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-25",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 51.63151116792278
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-25",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 449.00380151613416
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-26",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 54.36773445555918
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-26",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 1483.4193608621536
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-27",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 118.0302262303896
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-27",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 3492.157124195526
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-28",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 30.07484502452218
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-28",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 765.6508467930895
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-29",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 61.38343996321096
+  },
+  {
+   "assumed_quant": "Q4_K_M",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-29",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 1655.0460914109178
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-30",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 29.683193771385397
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-30",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 756.0004898103664
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-31",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 15.824059932159141
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-31",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 451.8196143810743
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-32",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 38.98409499413499
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-32",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 451.8196143810743
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-33",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 38.438366446518245
+  },
+  {
+   "assumed_quant": "UD-IQ4_XS",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=seen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-33",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 449.00380151613416
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-34",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 6.913652453542002
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-34",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 765.6508467930895
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "tg128",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-35",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 14.377213822953332
+  },
+  {
+   "assumed_quant": "MXFP4",
+   "command": "oref predict --model offload_budget --rows rows.jsonl --geometry data/geometry --params params.json",
+   "excluded_from_headline": false,
+   "label": "estimated",
+   "metric": "pp512",
+   "note": "fit_group=unseen",
+   "predictor": {
+    "mode": "roofline",
+    "name": "offload_budget",
+    "version": "0.1.0"
+   },
+   "raw_sha256": "891c6431003cb70a843686b07f6daa85c0b7d412a4cfd6ef22345c22deeb07d0",
+   "row_id": "H2-35",
+   "schema": "oref.prediction/v1",
+   "value_tok_s": 765.6508467930895
+  }
+ ],
+ "prereg": {
+  "blind": "Designed and fitted without reading any held-out measured value of the base freeze. Fit inputs: the base freeze's calibration rows and the sweep points whose source is 'sweep1' with no h2_row (python/oref_py/sweep_rows.py skips the others unread). Held-out rows may have been measured before this freeze: the RFC 3161 receipt proves the predictions existed before scoring, not before measurement.",
+  "hypothesis": "H1: the offload_budget roofline predicts llama.cpp offload decode on this 4090 within 20 % MdAPE and beats llmfit by one third"
+ },
+ "rows": [
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 484220256,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\prompt-coach\\qwen3-0.6b\\gguf\\Qwen3-0.6B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3-0.6B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3-0.6b",
+   "params_b": 0.75,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-01",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 484220256,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\prompt-coach\\qwen3-0.6b\\gguf\\Qwen3-0.6B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3-0.6B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3-0.6b",
+   "params_b": 0.75,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-02",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 1107409472,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\Qwen3-1.7B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3-1.7B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3-1.7b",
+   "params_b": 2.03,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-03",
+   "schema": "oref.row/v1",
+   "split": "calibration"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 1107409472,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\Qwen3-1.7B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3-1.7B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3-1.7b",
+   "params_b": 2.03,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-04",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 2740937888,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\prompt-coach\\qwen3.5-4b\\gguf\\Qwen3.5-4B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3.5-4B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3.5-4b-q4",
+   "params_b": 4.66,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-05",
+   "schema": "oref.row/v1",
+   "split": "calibration"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 2740937888,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\prompt-coach\\qwen3.5-4b\\gguf\\Qwen3.5-4B-Q4_K_M.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3.5-4B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3.5-4b-q4",
+   "params_b": 4.66,
+   "provider": "Alibaba",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-06",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 17378626464,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3.8-27B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3.8-27b",
+   "params_b": 27.78,
+   "provider": "Alibaba",
+   "quant": "UD-Q4_K_XL",
+   "regime": "dense",
+   "row_id": "H2-07",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 17378626464,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3.8-27B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3.8-27b",
+   "params_b": 27.78,
+   "provider": "Alibaba",
+   "quant": "UD-Q4_K_XL",
+   "regime": "dense",
+   "row_id": "H2-08",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "llama",
+   "file_bytes": 4920739200,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\llama\\Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+   "gguf_sha256": "b3bdbf23b47d7e6bb791c99b206deb169cd5a96362a9e3399028df2faacdc506",
+   "hf_repo": "unsloth/Llama-3.1-8B-Instruct-GGUF",
+   "is_moe": false,
+   "llmfit_name": "meta-llama/Llama-3.1-8B-Instruct",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "llama-3.1-8b",
+   "params_b": 8.03,
+   "provider": "Meta",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-09",
+   "schema": "oref.row/v1",
+   "split": "calibration"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "llama",
+   "file_bytes": 4920739200,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\llama\\Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+   "gguf_sha256": "b3bdbf23b47d7e6bb791c99b206deb169cd5a96362a9e3399028df2faacdc506",
+   "hf_repo": "unsloth/Llama-3.1-8B-Instruct-GGUF",
+   "is_moe": false,
+   "llmfit_name": "meta-llama/Llama-3.1-8B-Instruct",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "llama-3.1-8b",
+   "params_b": 8.03,
+   "provider": "Meta",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-10",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gemma",
+   "file_bytes": 2489894016,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gemma\\gemma-3-4b-it-Q4_K_M.gguf",
+   "gguf_sha256": "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+   "hf_repo": "unsloth/gemma-3-4b-it-GGUF",
+   "is_moe": false,
+   "llmfit_name": "google/gemma-3-4b-it",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gemma-3-4b",
+   "params_b": 4.3,
+   "provider": "Google",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-11",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gemma",
+   "file_bytes": 2489894016,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gemma\\gemma-3-4b-it-Q4_K_M.gguf",
+   "gguf_sha256": "04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19",
+   "hf_repo": "unsloth/gemma-3-4b-it-GGUF",
+   "is_moe": false,
+   "llmfit_name": "google/gemma-3-4b-it",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gemma-3-4b",
+   "params_b": 4.3,
+   "provider": "Google",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-12",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "phi",
+   "file_bytes": 2491874272,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\phi\\Phi-4-mini-instruct-Q4_K_M.gguf",
+   "gguf_sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a",
+   "hf_repo": "unsloth/Phi-4-mini-instruct-GGUF",
+   "is_moe": false,
+   "llmfit_name": "microsoft/Phi-4-mini-instruct",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "phi-4-mini",
+   "params_b": 3.84,
+   "provider": "Microsoft",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-13",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "phi",
+   "file_bytes": 2491874272,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\phi\\Phi-4-mini-instruct-Q4_K_M.gguf",
+   "gguf_sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a",
+   "hf_repo": "unsloth/Phi-4-mini-instruct-GGUF",
+   "is_moe": false,
+   "llmfit_name": "microsoft/Phi-4-mini-instruct",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "phi-4-mini",
+   "params_b": 3.84,
+   "provider": "Microsoft",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-14",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": null,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 8665619904,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\prompt-coach\\qwen3.5-4b\\gguf\\Qwen3.5-4B-F16.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": false,
+   "llmfit_name": "Qwen/Qwen3.5-4B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen3.5-4b-f16",
+   "params_b": 4.66,
+   "provider": "Alibaba",
+   "quant": "F16",
+   "regime": "dense",
+   "row_id": "H2-15",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "dense",
+   "row_id": "H2-16",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "dense",
+   "row_id": "H2-17",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 1.5,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "lfm",
+   "file_bytes": 5044780096,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\lfm\\LFM2-8B-A1B-Q4_K_M.gguf",
+   "gguf_sha256": "62ca7cc69465f60a0e9507bc67345bc0ea17656602226b4ad2c6fa71011415ed",
+   "hf_repo": "unsloth/LFM2-8B-A1B-GGUF",
+   "is_moe": true,
+   "llmfit_name": "LiquidAI/LFM2-8B-A1B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "lfm2-8b-a1b",
+   "params_b": 8.34,
+   "provider": "Liquid AI",
+   "quant": "Q4_K_M",
+   "regime": "dense",
+   "row_id": "H2-18",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384",
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "dense",
+   "row_id": "H2-19",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": null,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "dense",
+   "row_id": "H2-20",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 10,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "static_offload",
+   "row_id": "H2-21",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 20,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "static_offload",
+   "row_id": "H2-22",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 41,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "static_offload",
+   "row_id": "H2-23",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384",
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 20,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "static_offload",
+   "row_id": "H2-24",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384",
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 41,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "static_offload",
+   "row_id": "H2-25",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 12,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "static_offload",
+   "row_id": "H2-26",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 1.5,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "lfm",
+   "file_bytes": 5044780096,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 12,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\lfm\\LFM2-8B-A1B-Q4_K_M.gguf",
+   "gguf_sha256": "62ca7cc69465f60a0e9507bc67345bc0ea17656602226b4ad2c6fa71011415ed",
+   "hf_repo": "unsloth/LFM2-8B-A1B-GGUF",
+   "is_moe": true,
+   "llmfit_name": "LiquidAI/LFM2-8B-A1B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "lfm2-8b-a1b",
+   "params_b": 8.34,
+   "provider": "Liquid AI",
+   "quant": "Q4_K_M",
+   "regime": "static_offload",
+   "row_id": "H2-27",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 24,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "static_offload",
+   "row_id": "H2-28",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 1.5,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "lfm",
+   "file_bytes": 5044780096,
+   "flags": {
+    "batch": 2048,
+    "ctx": 640,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 24,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\lfm\\LFM2-8B-A1B-Q4_K_M.gguf",
+   "gguf_sha256": "62ca7cc69465f60a0e9507bc67345bc0ea17656602226b4ad2c6fa71011415ed",
+   "hf_repo": "unsloth/LFM2-8B-A1B-GGUF",
+   "is_moe": true,
+   "llmfit_name": "LiquidAI/LFM2-8B-A1B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "lfm2-8b-a1b",
+   "params_b": 8.34,
+   "provider": "Liquid AI",
+   "quant": "Q4_K_M",
+   "regime": "static_offload",
+   "row_id": "H2-29",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17024,
+    "extra": [
+     "-d",
+     "16384"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": null,
+    "n_cpu_moe": 24,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "static_offload",
+   "row_id": "H2-30",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 1024,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": 4096,
+    "n_cpu_moe": 41,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "moe_cache",
+   "row_id": "H2-31",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 1024,
+    "extra": [
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": 12288,
+    "n_cpu_moe": 41,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "moe_cache",
+   "row_id": "H2-32",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.0,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "qwen",
+   "file_bytes": 32036540704,
+   "flags": {
+    "batch": 2048,
+    "ctx": 17408,
+    "extra": [
+     "-d",
+     "16384",
+     "-ot",
+     "per_layer_token_embd=CPU"
+    ],
+    "flash_attn": true,
+    "moe_cache_mib": 12288,
+    "n_cpu_moe": 41,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\gguf\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+   "gguf_sha256": null,
+   "hf_repo": null,
+   "is_moe": true,
+   "llmfit_name": "Qwen/Qwen3.6-35B-A3B",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "qwen4-35b-a3b",
+   "params_b": 35.95,
+   "provider": "Alibaba",
+   "quant": "UD-IQ4_XS",
+   "regime": "moe_cache",
+   "row_id": "H2-33",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 1024,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": 2048,
+    "n_cpu_moe": 24,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "moe_cache",
+   "row_id": "H2-34",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  },
+  {
+   "active_params_b": 3.529365271,
+   "engine": {
+    "commit": "1579b0254",
+    "name": "llama.cpp",
+    "version": "b12977"
+   },
+   "family": "gpt-oss",
+   "file_bytes": 12109566624,
+   "flags": {
+    "batch": 2048,
+    "ctx": 1024,
+    "extra": [],
+    "flash_attn": true,
+    "moe_cache_mib": 6144,
+    "n_cpu_moe": 24,
+    "n_gpu_layers": 99,
+    "threads": null,
+    "ubatch": 512
+   },
+   "gguf_file": "C:\\models\\oref\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+   "gguf_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+   "hf_repo": "ggml-org/gpt-oss-20b-GGUF",
+   "is_moe": true,
+   "llmfit_name": "openai/gpt-oss-20b",
+   "metrics": [
+    "tg128",
+    "pp512"
+   ],
+   "model": "gpt-oss-20b",
+   "params_b": 21.51,
+   "provider": "OpenAI",
+   "quant": "MXFP4",
+   "regime": "moe_cache",
+   "row_id": "H2-35",
+   "schema": "oref.row/v1",
+   "split": "held_out"
+  }
+ ],
+ "schema": "oref.manifest/v1"
+}
