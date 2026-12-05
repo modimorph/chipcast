@@ -180,9 +180,19 @@ def builder_for(w: dict[str, Any]):
         import attn_decode as mod
     elif kind == "launch":
         import launch as mod
+    elif kind == "copy_h2d":
+        import copy_h2d as mod
     else:
         raise ValueError(f"no bench module for kind {kind!r}")
     return mod.build
+
+
+def loaded_env(kind: str, b: Any, median_ms: float) -> dict[str, Any]:
+    if kind == "gemm":
+        return common.sample_loaded_clock(b, median_ms)
+    if kind == "copy_h2d":
+        return common.sample_loaded_pcie(b)
+    return {}
 
 
 def freeze_order_guard(
@@ -193,7 +203,7 @@ def freeze_order_guard(
     try:
         from chipcast import freeze_order as fo
     except ImportError:
-        bad = [w.get("workload_id") for w in ws if common.held_out(w)]
+        bad = [w.get("workload_id") for w in ws if common.needs_freeze(w)]
         return f"no chipcast package: held-out row {bad[0]!r} refused" if bad else None
     try:
         fo.check_rows(chip, freeze_id, ws, dt.datetime.now(dt.UTC))
@@ -246,7 +256,7 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
             else:
                 med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
             # untimed, right after the timed loop: the SM clock while the GPU is busy
-            loaded = common.sample_loaded_clock(b, med) if w["kind"] == "gemm" else {}
+            loaded = loaded_env(w["kind"], b, med)
             kernels = common.profile_kernels(b)  # untimed, after the timed loop
         except common.Skip as e:
             print(

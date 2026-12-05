@@ -66,6 +66,7 @@ HELD_KEYS = {("mm", n, k) for n, k in NK | NK_UNALIGNED}
 HELD_KEYS |= {("t", n, m, k) for n, k in NK for m in M}
 HELD_KEYS |= {("t", n, m, k) for n, k in NK_UNALIGNED for m in (8, 256, 2048)}
 HELD_KEYS |= {("copy", s * MIB) for s in (1, 3, 6, 12, 32, 48, 128, 512, 768)}
+FREEZE_FIRST_KINDS = frozenset({"copy_h2d"})
 
 
 def keys(w: dict[str, Any]) -> set[tuple]:
@@ -84,11 +85,17 @@ def held_out(w: dict[str, Any]) -> bool:
         return True
 
 
+def needs_freeze(w: dict[str, Any]) -> bool:
+    return held_out(w) or w.get("kind") in FREEZE_FIRST_KINDS
+
+
 def analytic(w: dict[str, Any]) -> tuple[float, float]:
     """(flops, bytes) of one call. Mirrors `chipcast.workloads.analytic` (a test checks it)."""
     p, kind = w["params"], w["kind"]
     if kind == "copy":
         return 0.0, 2.0 * int(p["bytes"])
+    if kind == "copy_h2d":
+        return 0.0, float(int(p["bytes"]))
     if kind in ("gemm", "gemv"):
         m, n, k = int(p["m"]), int(p["n"]), int(p["k"])
         eb = {"bf16": 2, "fp8": 1}[w["dtype"] or "bf16"]
@@ -424,6 +431,44 @@ def sample_loaded_clock(
         "loaded_throttle_reasons": throttle,
         "loaded_busy_ms": round(n * call_ms, 3),
     }
+
+
+PCIE_FIELDS = "pcie.link.gen.current,pcie.link.width.current,pcie.link.gen.max,pcie.link.width.max"
+PCIE_KEYS = ("loaded_pcie_link_gen", "loaded_pcie_link_width", "pcie_link_gen_max", "pcie_link_width_max")  # fmt: skip
+
+
+def sample_loaded_pcie(b: Bench, *, lead_s: float = 0.2, max_s: float = 10.0) -> dict[str, Any]:  # fmt: skip
+    import threading
+    import time
+
+    got: dict[str, Any] = {}
+
+    def read() -> None:
+        time.sleep(lead_s)
+        try:
+            got["row"] = _smi(PCIE_FIELDS)
+        except Exception as e:  # noqa: BLE001
+            got["error"] = e
+
+    try:
+        import torch
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        stop = time.monotonic() + max_s
+        while reader.is_alive() and time.monotonic() < stop:
+            b.fn()
+            torch.cuda.synchronize()
+        row = got.get("row") or []
+        if len(row) != len(PCIE_KEYS):
+            raise RuntimeError(got.get("error") or (f"nvidia-smi gave {row!r}" if row else f"no PCIe read within {max_s} s"))  # fmt: skip
+        out = {k: int(_num(v, k)) for k, v in zip(PCIE_KEYS, row)}
+    except Exception as e:  # noqa: BLE001
+        print(f"PCIE unavailable: {type(e).__name__}: {e}", file=sys.stderr)
+        return {}
+    if list(out.values())[:2] != list(out.values())[2:]:
+        print(f"PCIE below max under load: {json.dumps(out)}", file=sys.stderr)
+    return out
 
 
 def extra_env_info() -> dict[str, Any]:

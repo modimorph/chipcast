@@ -470,6 +470,10 @@ class EnvInfo(_Strict):
     pre_mem_used_mib: float | None = None
     gpu_gate: Literal["idle", "busy_overridden", "not_checked"] | None = None
     contaminated: bool | None = None
+    loaded_pcie_link_gen: int | None = None
+    loaded_pcie_link_width: int | None = None
+    pcie_link_gen_max: int | None = None
+    pcie_link_width_max: int | None = None
 
 
 class Kernel(_Strict):

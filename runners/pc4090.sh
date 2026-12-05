@@ -22,15 +22,16 @@ if [ "${1:-}" = "--dry-run" ]; then DRY=1; shift; fi
 [ "${1:-}" = "--" ] && shift
 H="$(cd "$(dirname "$0")" && pwd)"; R="$(cd "$H/.." && pwd)"
 OUT="$R/runs/$RUN_ID"
+SUITE="${CHIPCAST_SUITE:-v0}"
 
 # (1) the gate. A non-zero exit means: no verified freeze, so no run.
 GATE=$(cd "$R" && uv run --frozen python -m chipcast.runner_gate check --freeze-id "$FREEZE_ID" --chip rtx4090) || { echo "gate refused the run" >&2; exit 2; }
 FREEZE_SHA=$(printf '%s' "$GATE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["freeze_sha"])') || exit 2
 
-CMD="~/plan40-sglang/bin/python /mnt/c/cluster/chipcast/bench/run_suite.py --suite /mnt/c/cluster/chipcast/v0.yaml --chip rtx4090 --card /mnt/c/cluster/chipcast/rtx4090.yaml --provider pc4090 --run-id $RUN_ID --freeze-id $FREEZE_ID --freeze-sha $FREEZE_SHA --api local $*"
+CMD="~/plan40-sglang/bin/python /mnt/c/cluster/chipcast/bench/run_suite.py --suite /mnt/c/cluster/chipcast/$SUITE.yaml --chip rtx4090 --card /mnt/c/cluster/chipcast/rtx4090.yaml --provider pc4090 --run-id $RUN_ID --freeze-id $FREEZE_ID --freeze-sha $FREEZE_SHA --api local $*"
 if [ "$DRY" = 1 ]; then
   echo "gate ok: $GATE"
-  echo "would: hotspot guard, copy bench/*.py suites/v0.yaml cards/rtx4090.yaml to pc:C:/cluster/chipcast/"
+  echo "would: hotspot guard, copy bench/*.py suites/$SUITE.yaml cards/rtx4090.yaml to pc:C:/cluster/chipcast/"
   echo "would gate GPU: run_suite.py reads GPU 0 up to three times (about 2 s) on the PC and refuses with exit 6 when a value is over the limit (default util 10 %, memory 1536 MiB) or the GPU cannot be read; --allow-busy-gpu and --allow-unchecked-gpu run anyway and mark every line, which settle then does not score (issue #71); no GPU is read in a dry run"
   echo "gate command: ${CHIPCAST_GPU_GATE_CMD:-unset} (optional, owner's own guard; non-zero exit refuses with exit 6)"
   echo "would run in WSL: $CMD"
@@ -52,7 +53,7 @@ ssh pc 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\cluster\chipcast\
 [ "${PIPESTATUS[0]}" = 0 ] || { echo "net guard refused the run" >&2; exit 99; }
 
 # (3) copy the bench. Files are small; nothing is downloaded on the PC or the Mac.
-scp -q "$R"/bench/*.py "$R/suites/v0.yaml" "$R/cards/rtx4090.yaml" "pc:C:/cluster/chipcast/" || exit 98
+scp -q "$R"/bench/*.py "$R/suites/$SUITE.yaml" "$R/cards/rtx4090.yaml" "pc:C:/cluster/chipcast/" || exit 98
 ssh pc 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force C:\cluster\chipcast\bench | Out-Null; Move-Item -Force C:\cluster\chipcast\*.py C:\cluster\chipcast\bench"' || exit 98
 
 # (4) + (5) run in WSL (exit 6 = GPU busy, refused by run_suite.py before any measurement); stdout is the measurement JSONL, stderr the notes (SKIP, ENVINFO, STOP).

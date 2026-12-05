@@ -3,7 +3,8 @@
 Held out: a `v1y` id, or a row with a `v1y` shape or its exact m<->n transpose (`keys`). The
 truth is the generators in `chipcast.workloads`, never a file. A held-out row runs only if it is
 the generator's row for its id, and runs or is stored only if the named freeze (verified, on
-origin/ledger) predicts that id, stamped strictly before the start. Fails closed.
+origin/ledger) predicts that id, stamped strictly before the start. Fails closed. A new kind
+(`copy_h2d`, suite `h2d1`, issue #83) follows the same order rule, though it is not held out.
 """
 
 from __future__ import annotations
@@ -37,10 +38,12 @@ def keys(w: Mapping[str, Any], swap: bool = False) -> set[tuple]:
 @functools.cache
 def truth() -> tuple[dict[str, dict], frozenset[str], frozenset]:
     """(id -> suite row for every suite, held-out ids, held-out keys), from the generators."""
+    from chipcast.h2d_suite import h2d1_workloads
     from chipcast.workloads import v0_workloads, v1_suites
 
     v, _ = v1_suites()
-    rows = {w.workload_id: w.dump() for ws in (v0_workloads(), *v.values()) for w in ws}
+    suites = (v0_workloads(), *v.values(), h2d1_workloads())
+    rows = {w.workload_id: w.dump() for ws in suites for w in ws}
     held = [w.dump() for w in v["v1y"]]  # the held-out suite
     ids = frozenset(w["workload_id"] for w in held)
     return rows, ids, frozenset().union(*(keys(w, swap=True) for w in held))
@@ -53,6 +56,16 @@ def held(w: Mapping[str, Any]) -> bool:
         return w["workload_id"] in ids or bool(keys(w) & shapes)
     except (KeyError, TypeError, ValueError, AttributeError):
         return True
+
+
+FREEZE_FIRST_KINDS = frozenset({"copy_h2d"})
+
+
+def guarded(w: Mapping[str, Any]) -> bool:
+    if held(w):
+        return True
+    row = truth()[0].get(w.get("workload_id"), {})
+    return FREEZE_FIRST_KINDS & {w.get("kind"), row.get("kind")} != set()
 
 
 def open_ledger(repo: Path) -> Any:
@@ -106,10 +119,12 @@ def check(chip: str, freeze_id: str, at: Mapping, led: Any = None) -> list[str]:
 
 def check_rows(chip: str, freeze_id: str, rows: list, now: dt.datetime) -> list[str]:
     """Run side: a held-out row must be its id's suite row (no relabel), then `check`."""
-    for w in filter(held, rows):
+    for w in filter(guarded, rows):
         if w != truth()[0].get(w.get("workload_id")):
             raise FreezeOrderError(f"{w.get('workload_id')!r} is not its suite's row")
-    return check(chip, freeze_id, {w["workload_id"]: now for w in filter(held, rows)})
+    return check(
+        chip, freeze_id, {w["workload_id"]: now for w in filter(guarded, rows)}
+    )
 
 
 def check_measurement_file(led: Any, chip: str, path: Path) -> list[str]:
@@ -128,7 +143,7 @@ def check_measurement_file(led: Any, chip: str, path: Path) -> list[str]:
             t = dt.datetime.strptime(f"{d.get('start_utc_self')}+0000", STAMP + "%z")
         except ValueError:  # no usable start: a held-out id refuses
             t = dt.datetime.max.replace(tzinfo=dt.UTC)
-        if held(d):
+        if guarded(d):
             at[wid] = min(t, at.get(wid, t))
     unknown = [i for i in wids if i not in truth()[0]]
     if unknown and (fids != {None} or len(unknown) < len(wids)):
