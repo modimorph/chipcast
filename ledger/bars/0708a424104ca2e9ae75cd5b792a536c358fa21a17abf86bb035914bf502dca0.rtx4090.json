@@ -1,0 +1,1 @@
+{"class":"transferable","comparison":"at_most","instr_match":"unknown","kind":"moe_offload_decode","metric":"mdape_pct","min_families":5,"min_n":30,"predictor":"oref_offload","slice":"out","suite":"oref_blind","threshold":20.0,"tier":"T0","transfer_mode":"zero_shot"}
