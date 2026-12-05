@@ -392,6 +392,11 @@ def render_v1(suite: str, workloads: list[Workload]) -> str:
     return head + "workloads:\n" + "\n".join(rows) + "\n"
 
 
+def g1_workloads() -> list[Workload]:
+    w = _w("launch.graph", "launch", None, family="launch.graph", mode="graph")
+    return [w.model_copy(update={"suite": "g1"})]
+
+
 if __name__ == "__main__":
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("suites/v0.yaml")
     target.write_text(render_suite(v0_workloads()), encoding="utf-8")

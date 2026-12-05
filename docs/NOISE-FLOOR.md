@@ -30,6 +30,26 @@ Two freezes of suite v0. Run `rtx4090-20261120a` shared the GPU with an idle 4B 
 
 Of the 12 workloads over 10%, run `rtx4090-20261118a` took longer on 1 and less on 11. In all 12 the faster run took under 0.1 ms. The shared server is one possible cause (untested). This row is a different condition from the H100 row, not a repeat.
 
+## RTX 4090, event vs CUDA-graph timing (issue #41, 5 Dec 2026)
+
+Two runs of all 56 v0 rows, one minute apart in one session (a: events then graph; b: graph then events), bench code 9d490ea033, through the PC GPU queue. Graph timing (`--timing graph`, `cuda_graph/v1`) replays K calls in one CUDA graph and divides by K. Subset and bar were written before the runs: the 23 rows under 0.1 ms in both stored 4090 runs, and the 11 rows over 1 ms. Reproduce: `uv run --frozen python scripts/noise_floor.py --files A B` on two runs of one method (the files stay on the PC; not in the ledger).
+
+| rows | method | n | median gap | P90 | max |
+|---|---|---|---|---|---|
+| under 0.1 ms | events | 23 | 7.5% | 58.4% | 105.0% |
+| under 0.1 ms | graph | 23 | 0.06% | 1.8% | 45.5% |
+| over 1 ms | events | 11 | 0.06% | 1.2% | 1.7% |
+| over 1 ms | graph | 11 | 0.01% | 0.13% | 0.34% |
+| all 56 | events | 56 | 0.6% | 20.5% | 105.0% |
+| all 56 | graph | 56 | 0.04% | 0.42% | 45.5% |
+
+- Pre-registered bar: graph P90 under 10% on the 23 rows (met, 1.8%), and every row over 1 ms within 2% of its event value in the same run (missed: `gemm_fp8.8192x8192x8192` 3.5% in run b, 1.9% in run a). Verdict FAIL, so event timing stays the default.
+- At that row the graph value was 3.4273 ms in both runs; the event value moved from 3.4936 to 3.5524 ms, with the power-cap throttle bit set. Cause untested.
+- The graph outlier is `gemm_fp8.128x1024x4096` (K 53 in a, 80 in b). K comes from an eager probe that itself varies; a fixed K per row is untested.
+- Launch floor: `launch.empty` 8.1 us per launch with events, 0.8 us under graph timing; `launch.graph` (suite g1, events) 0.87 us.
+- Graph and eager outputs were bitwise equal on 3 shapes x 2 seeds (`bench/graph_check.py`).
+- A same-session pair is not a different-day repeat like the stored 4090 pair above.
+
 ## Deferred (step 2, not built)
 
 Run a fixed control subset at the start and end of each bench session; flag drift above a threshold calibrated on control runs. One pair cannot calibrate it. Also parked: a tolerance in the `replay` gate (protected; issue #52 says add no gates).

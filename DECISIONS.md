@@ -644,3 +644,9 @@ Workloads can use the issue's explicit query and KV dimensions or the square sel
 - **Method `cuda_graph/v1`.** 3 side-stream warm calls, capture K calls, then 10 warm-up and 50 replays timed with events; value = replay ms / (K x divisor). K = ceil(1 ms / median of 5 eager calls), recomputed once from 5 timed replays when a replay is under 1 ms; at least the pool length (keeps the eager reuse distance, so no replay reads warm L2), at most 4096. A capture `RuntimeError` is a `Skip`: no line, nothing faked.
 - **Settle.** A graph-timed line fails `Measurement` validation (check 5): no freeze scores it. A freeze that declares graph timing needs protected `freeze.py`/`settle.py` and waits for the 4090 result. Event timing stays the default.
 - **Prior art.** Graph capture per decode tick as in Neroued/ninfer and pegainfer-project/kern-omni; side-stream warm-up as in the PyTorch CUDA Graphs docs.
+
+## CUDA-graph replay timing, part 2 and result (issue #41, 5 Dec 2026, version 0.31.0)
+- **Result.** Bar written before the runs: FAIL (part 1 met, part 2 missed by one fp8 row at 3.5%). Event timing stays the default; graph timing stays an option. Numbers in `docs/NOISE-FLOOR.md`.
+- **launch.graph** lives in its own suite `g1`, so suite v0 and its freezes stay unchanged. Under `--timing graph` it is skipped (a graph in a graph).
+- **One method per comparison.** `noise_floor` reads a missing `timing` as `cuda_events/v1`, refuses a run with two methods and a pair with two methods.
+- **Open.** A fixed K per row; a freeze that declares graph timing (protected `freeze.py`/`settle.py`); a different-day repeat.

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from chipcast.noise_floor import BLANK, compare, values_by_workload
+from chipcast.noise_floor import BLANK, compare, same_timing, values_by_workload
 from chipcast.report import noise_floor_section
 
 
@@ -26,6 +26,10 @@ def read_ref(repo: Path, ref: str, path: str) -> list[Any]:
     line becomes `BLANK`, so a row's index is its physical line number."""
     cmd = ["git", "-C", str(repo), "show", f"{ref}:{path}"]
     txt = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    return parse_rows(txt, ref, path)
+
+
+def parse_rows(txt: str, ref: str, path: str) -> list[Any]:
     rows = []
     for n, x in enumerate(txt.splitlines(), 1):
         try:
@@ -39,6 +43,15 @@ def read_ref(repo: Path, ref: str, path: str) -> list[Any]:
 
 def load(repo: Path, ref: str, path: str) -> dict[str, float]:
     return values_by_workload(read_ref(repo, ref, path), f"{ref}:{path}")
+
+
+def local_pair(pa: str, pb: str) -> tuple[str, dict[str, Any]]:
+    ra, rb = (
+        parse_rows(Path(p).read_text(encoding="utf-8"), "file", p) for p in (pa, pb)
+    )
+    method = same_timing(ra, rb, pa, pb)
+    va, vb = values_by_workload(ra, pa), values_by_workload(rb, pb)
+    return f"`{pa}` vs `{pb}` ({method})", compare(va, vb)
 
 
 M = "ledger/measurements"
@@ -63,10 +76,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ref", default="origin/ledger")
     ap.add_argument("--repo", default=".")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument(
+        "--files", nargs=2, metavar=("A", "B"), help="two local JSONL files"
+    )
     a = ap.parse_args(argv)
     repo, out = Path(a.repo), []
     try:
-        for label, pa, pb, note in PAIRS:
+        if a.files:
+            label, res = local_pair(*a.files)
+            out.append((label, "Local files, not the ledger.", res))
+        for label, pa, pb, note in [] if a.files else PAIRS:
             res = compare(load(repo, a.ref, pa), load(repo, a.ref, pb))
             out.append((label, note, res))
         if a.json:

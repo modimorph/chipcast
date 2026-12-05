@@ -11,6 +11,7 @@ from chipcast.score import median, quantile
 from chipcast.workloads import family, v0_workloads
 
 OVER = 0.10  # a workload gap above this is listed
+EVENTS = "cuda_events/v1"
 
 
 def _usable(v: float) -> bool:
@@ -78,6 +79,22 @@ def values_by_workload(lines: Iterable[Any], source: str = "run") -> dict[str, f
             raise ValueError(f"{source} row {i}: {why}; got {wid!r}, {_short(raw)!r}")
         out[wid] = v
     return out
+
+
+def timing_of(lines: Iterable[Any], source: str = "run") -> str:
+    seen = {str(r.get("timing") or EVENTS) for r in lines if isinstance(r, dict)} or {
+        EVENTS
+    }
+    if len(seen) > 1:
+        raise ValueError(f"{source}: mixed timing methods {sorted(seen)}")
+    return seen.pop()
+
+
+def same_timing(a: list[Any], b: list[Any], sa: str = "a", sb: str = "b") -> str:
+    ta, tb = timing_of(a, sa), timing_of(b, sb)
+    if ta != tb:
+        raise ValueError(f"{sa} is {ta} and {sb} is {tb}: never compared")
+    return ta
 
 
 def compare(

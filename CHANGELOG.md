@@ -282,3 +282,7 @@ llmfit as a wrapped tool, issue #16. New baseline predictor `llmfit_estimate` (`
 ## 0.30.0 (2026-12-05)
 
 CUDA-graph replay timing, issue #41 part 1. `bench/run_suite.py --timing graph` captures K calls in one CUDA graph, times each replay with CUDA events and divides by K and the divisor; K makes one replay last about 1 ms and is at least the pool length (at most 4096). Graph-timed lines carry the new optional fields `timing: cuda_graph/v1` and `graph_calls`; event-timed lines keep the old shape. `Measurement` refuses graph-timed lines, so `settle` never compares them with event-timed predictions. `launch.py` builds `launch.graph` (params `mode: graph`). New test file `tests/test_issue41_graph_timing.py`.
+
+## 0.31.0 (2026-12-05)
+
+CUDA-graph replay timing, issue #41 part 2. `scripts/noise_floor.py --files A B` compares two local runs of one timing method and refuses a mixed run or two methods (`noise_floor.timing_of`, `same_timing`). New suite `g1` with the workload `launch.graph` (100 empty adds in one graph, timed by events). `bench/graph_check.py` checks graph against eager outputs on the GPU. `docs/NOISE-FLOOR.md` gets the 4090 event-vs-graph result: graph P90 gap 1.8% vs 58.4% on the 23 rows under 0.1 ms; rows over 1 ms within 3.5% (pre-registered limit 2%), so event timing stays the default. New test file `tests/test_issue41_graph_compare.py`.
