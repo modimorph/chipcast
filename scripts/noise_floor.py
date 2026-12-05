@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from chipcast.noise_floor import BLANK, compare, same_timing, values_by_workload
+from chipcast.noise_floor import (
+    BLANK,
+    compare,
+    compare_by_timing,
+    same_timing,
+    values_by_workload,
+)
 from chipcast.report import noise_floor_section
 
 
@@ -45,10 +51,29 @@ def load(repo: Path, ref: str, path: str) -> dict[str, float]:
     return values_by_workload(read_ref(repo, ref, path), f"{ref}:{path}")
 
 
-def local_pair(pa: str, pb: str) -> tuple[str, dict[str, Any]]:
+def local_rows(pa: str, pb: str) -> tuple[list[Any], list[Any]]:
     ra, rb = (
         parse_rows(Path(p).read_text(encoding="utf-8"), "file", p) for p in (pa, pb)
     )
+    return ra, rb
+
+
+def per_row_pairs(pa: str, pb: str) -> list[tuple[str, str, dict[str, Any]]]:
+    res = compare_by_timing(*local_rows(pa, pb), pa, pb)
+    miss = res["method_mismatch"]
+    note = (
+        f"Rows timed by different methods, never compared: {', '.join(miss)}."
+        if miss
+        else "Every shared row was timed by the same method in both files."
+    )
+    return [
+        (f"`{pa}` vs `{pb}` ({m}, per row)", note, {**r, "method_mismatch": miss})
+        for m, r in res["by_method"].items()
+    ]
+
+
+def local_pair(pa: str, pb: str) -> tuple[str, dict[str, Any]]:
+    ra, rb = local_rows(pa, pb)
     method = same_timing(ra, rb, pa, pb)
     va, vb = values_by_workload(ra, pa), values_by_workload(rb, pb)
     return f"`{pa}` vs `{pb}` ({method})", compare(va, vb)
@@ -79,10 +104,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--files", nargs=2, metavar=("A", "B"), help="two local JSONL files"
     )
+    ap.add_argument(
+        "--per-row",
+        action="store_true",
+        help="with --files: pair rows by their own timing method (hybrid runs)",
+    )
     a = ap.parse_args(argv)
     repo, out = Path(a.repo), []
     try:
-        if a.files:
+        if a.per_row and not a.files:
+            raise ValueError("--per-row needs --files")
+        if a.files and a.per_row:
+            out.extend(per_row_pairs(*a.files))
+        elif a.files:
             label, res = local_pair(*a.files)
             out.append((label, "Local files, not the ledger.", res))
         for label, pa, pb, note in [] if a.files else PAIRS:

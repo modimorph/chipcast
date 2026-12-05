@@ -97,6 +97,30 @@ def same_timing(a: list[Any], b: list[Any], sa: str = "a", sb: str = "b") -> str
     return ta
 
 
+def timing_by_workload(lines: Iterable[Any]) -> dict[str, str]:
+    return {
+        str(r.get("workload_id")): str(r.get("timing") or EVENTS)
+        for r in lines
+        if isinstance(r, dict)
+    }
+
+
+def compare_by_timing(
+    ra: list[Any], rb: list[Any], sa: str = "a", sb: str = "b"
+) -> dict[str, Any]:
+    """Per-row method pairing for hybrid runs: each workload is compared only when both runs
+    timed it with the same method; rows timed differently are listed in `method_mismatch`."""
+    va, vb = values_by_workload(ra, sa), values_by_workload(rb, sb)
+    ta, tb = timing_by_workload(ra), timing_by_workload(rb)
+    both = sorted(set(va) & set(vb))
+    mismatch = [i for i in both if ta[i] != tb[i]]
+    by_method: dict[str, Any] = {}
+    for m in sorted({ta[i] for i in both if i not in mismatch}):
+        ids = [i for i in both if ta[i] == tb[i] == m]
+        by_method[m] = compare({i: va[i] for i in ids}, {i: vb[i] for i in ids})
+    return {"by_method": by_method, "method_mismatch": mismatch}
+
+
 def compare(
     a: dict[str, float],
     b: dict[str, float],

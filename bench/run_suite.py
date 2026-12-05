@@ -229,6 +229,34 @@ def gpu_gate(args: argparse.Namespace) -> int | None:
     return None
 
 
+def time_row(
+    args: argparse.Namespace, w: dict[str, Any], b: Any
+) -> tuple[float, float, float, int | None]:
+    method = getattr(args, "timing", "events")
+    if method == "graph":
+        return common.time_graph(b, args.warmup, args.iters)
+    med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
+    if method != "hybrid":
+        return med, q25, q75, None
+    limit = getattr(args, "hybrid_max_ms", common.HYBRID_MAX_MS)
+    note = {"workload_id": w["workload_id"], "event_ms": med, "limit_ms": limit}
+    out, why = (med, q25, q75, None), "event median at or over the limit"
+    if med < limit and (w.get("params") or {}).get("mode") != "graph":
+        try:
+            out, why = common.time_graph(b, args.warmup, args.iters), ""
+        except common.Skip as e:
+            why = str(e)
+    method_used = "events" if out[3] is None else "graph"
+    print(
+        "HYBRID "
+        + json.dumps(
+            {**note, "method": method_used, "graph_calls": out[3], "why": why}
+        ),
+        file=sys.stderr,
+    )
+    return out
+
+
 def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
     refused = gpu_gate(args)
     if refused is not None:
@@ -240,21 +268,18 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
         file=sys.stderr,
     )
     start = utc_now()
-    graph = getattr(args, "timing", "events") == "graph"
-    k = None
     # smoke workloads first, whatever the suite order is
     smoke = smoke_ids(workloads)
     order = sorted(workloads, key=lambda w: w["workload_id"] not in smoke)
     for w in order:
         wid = w["workload_id"]
         try:
-            if graph and (w.get("params") or {}).get("mode") == "graph":
+            if getattr(args, "timing", "events") == "graph" and (
+                (w.get("params") or {}).get("mode") == "graph"
+            ):
                 raise common.Skip("launch.graph is a graph replay already")
             b = builder_for(w)(w)
-            if graph:
-                med, q25, q75, k = common.time_graph(b, args.warmup, args.iters)
-            else:
-                med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
+            med, q25, q75, k = time_row(args, w, b)
             # untimed, right after the timed loop: the SM clock while the GPU is busy
             loaded = loaded_env(w["kind"], b, med)
             kernels = common.profile_kernels(b)  # untimed, after the timed loop
@@ -309,10 +334,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument(
         "--timing",
-        choices=["events", "graph"],
+        choices=["events", "graph", "hybrid"],
         default="events",
-        help="graph: K calls in one CUDA graph, replay timed by events, divided by K (#41)",
+        help=(
+            "graph: K calls in one CUDA graph, replay timed by events, divided by K (#41); "
+            "hybrid: events, then graph for a row whose event median is under --hybrid-max-ms"
+        ),
     )
+    ap.add_argument("--hybrid-max-ms", type=float, default=common.HYBRID_MAX_MS)
     gpu_busy.add_arguments(ap)  # --allow-busy-gpu, --allow-unchecked-gpu, limits (#71)
     args = ap.parse_args(argv)
 

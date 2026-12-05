@@ -152,6 +152,7 @@ GRAPH_TIMING = "cuda_graph/v1"
 GRAPH_TARGET_MS = 1.0
 GRAPH_MAX_CALLS = 4096
 GRAPH_PROBE = 5
+HYBRID_MAX_MS = 0.18
 
 
 def graph_calls(

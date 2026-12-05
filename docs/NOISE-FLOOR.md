@@ -50,6 +50,28 @@ Two runs of all 56 v0 rows, one minute apart in one session (a: events then grap
 - Graph and eager outputs were bitwise equal on 3 shapes x 2 seeds (`bench/graph_check.py`).
 - A same-session pair is not a different-day repeat like the stored 4090 pair above.
 
+## RTX 4090, hybrid timing (issue #41, WP8b, 5 Dec 2026)
+
+`--timing hybrid` times every row with CUDA events, then re-times a row with CUDA-graph replay only when its event median in the same run is under `--hybrid-max-ms` (default 0.18 ms). Each row's method is in its line (`timing`) and in a `HYBRID` stderr line with the event median.
+
+Why 0.18 ms, not 0.1 ms: on the WP8 runs, 0.1 ms puts 2 of the 23 short rows on different methods in runs a and b (`gemm_fp8.16x1024x4096` events 0.0328 vs 0.1008 ms; `gemm_fp8.128x1024x4096` 0.0339 vs 0.1089 ms), so they are never compared. In the 4 stored 4090 event runs (ledger `20261118a`, `20261120a`, WP8 a and b) no row has an event median between 0.1584 and 0.2085 ms; 0.18 ms is near the geometric middle. Cost: the 12 rows at 0.10-0.16 ms also get graph timing, and graph lines are not scored by `settle`.
+
+Two queue jobs 31 minutes apart, a new session (job 1: hybrid then events; job 2: events then hybrid), v0 56 rows, bench code 9732e19405 (the v0 timing path is unchanged by the rebase onto #103, which only adds `copy_h2d`). The bar was written before the runs. Reproduce: `uv run --frozen python scripts/noise_floor.py --files A B --per-row`.
+
+| rows | method | n | median gap | P90 | max |
+|---|---|---|---|---|---|
+| under 0.1 ms (the WP8 23) | hybrid (all graph) | 23 | 0.17% | 1.1% | 42.0% |
+| under 0.1 ms (the WP8 23) | events | 23 | 1.2% | 16.7% | 105.9% |
+| over 1 ms (the WP8 11) | hybrid (all events) | 11 | 0.05% | 0.8% | 5.4% |
+| over 1 ms (the WP8 11) | events | 11 | 0.01% | 1.8% | 2.1% |
+| 0.1-1 ms, graph | hybrid | 12 | 0.06% | 0.6% | 0.9% |
+| 0.1-1 ms, events | hybrid | 10 | 0.7% | 2.9% | 3.9% |
+
+- Bar: all 23 short rows on graph in both runs (met, 23/23); short-row P90 under 5% (met, 1.1%); all 11 long rows on events in both runs and P90 at most 2% (met, 0.8%); 8 of 8 gates, replay 220 records as on main (met); jobs clean (met). Verdict PASS. Hybrid stays an option; the default stays events, because graph lines are not scored.
+- Rows over 1 ms run the same event code as `--timing events`. Their 5.4% maximum (`gemm_bf16.2048x12288x4096`, 1.2118 vs 1.2792 ms) is event noise, not the hybrid.
+- The short-row outliers are again `gemm_fp8.128x1024x4096` (K 47 vs 77) and `gemm_fp8.16x1024x4096` (K 57 vs 83). A fixed K per row is untested.
+- In this session no row came near 0.1 ms under events, so 0.1 ms would have given the same split here. The case for 0.18 ms rests on the WP8 and ledger runs.
+
 ## Deferred (step 2, not built)
 
 Run a fixed control subset at the start and end of each bench session; flag drift above a threshold calibrated on control runs. One pair cannot calibrate it. Also parked: a tolerance in the `replay` gate (protected; issue #52 says add no gates).
