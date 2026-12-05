@@ -1,4 +1,4 @@
-"""Held-out ParityBench workloads: suite pb1 (bf16 GEMV probe at FLUNG 8B shapes) and suite pb1llm (FLUNG lanes, metric answer_ms), issue-driven change CC2.
+"""Held-out ParityBench workloads: suite pb1 (bf16 GEMV probe at FLUNG 8B shapes), suites pb1llm and pb1qwen (protocol v1 lanes, CC2 and CC4) and suites pb2llm and pb2qwen (protocol v2 lanes, issue #97), metric answer_ms.
 
 Regenerate: `uv run --frozen python -m chipcast.pb_suite suites`.
 """
@@ -77,24 +77,31 @@ def pb1_workloads() -> list[Workload]:
     ]
 
 
-def pb1llm_workloads() -> list[Workload]:
+def _flung_rows(
+    suite: str,
+    families: dict[str, tuple[int, int, int]],
+    budget: int,
+    basis: str,
+    measure: str,
+    tag: str,
+) -> list[Workload]:
     tally = flung_tally()
     out = []
     for setting, (steps, stable, nfe) in FLUNG_SETTINGS.items():
-        for family, (prompt, lo, hi) in PB_FAMILIES.items():
+        for family, (prompt, lo, hi) in families.items():
             params = {
                 "model": FLUNG_REV,
                 "quant": "bf16",
                 "decode_style": "flow_block",
                 "prompt_family": family,
                 "lane": PB_LANES[setting],
-                "max_new_tokens": PB_MAX_NEW_TOKENS,
+                "max_new_tokens": budget,
                 "prompt_tokens": prompt,
                 "reply_tokens_lo": lo,
                 "reply_tokens_hi": hi,
-                "prompt_basis": PB_PROMPT_BASIS,
+                "prompt_basis": basis,
                 "metric": PB_METRIC,
-                "measure": PB_MEASURE,
+                "measure": measure,
                 "steps": steps,
                 "stable_stop": stable,
                 "nfe_per_block": round(nfe, 4),
@@ -102,11 +109,22 @@ def pb1llm_workloads() -> list[Workload]:
                 "max_context": FLUNG["max_context"],
                 **tally,
                 "held_out": "yes",
-                "family": f"llm_decode.flung8b.{setting}.pb1",
+                "family": f"llm_decode.flung8b.{setting}.{tag}",
             }
-            wid = f"pb1llm.flung8b.bf16.{setting}.{family}.{PB_METRIC}"
-            out.append(_workload(wid, PB1LLM_SUITE, "llm_decode", params))
+            wid = f"{suite}.flung8b.bf16.{setting}.{family}.{PB_METRIC}"
+            out.append(_workload(wid, suite, "llm_decode", params))
     return out
+
+
+def pb1llm_workloads() -> list[Workload]:
+    return _flung_rows(
+        PB1LLM_SUITE,
+        PB_FAMILIES,
+        PB_MAX_NEW_TOKENS,
+        PB_PROMPT_BASIS,
+        PB_MEASURE,
+        "pb1",
+    )
 
 
 QWEN_MODEL = "unsloth/Qwen4-35B-A3B-GGUF UD-IQ4_XS, llama.cpp b12977 (1579b0254)"
@@ -115,10 +133,17 @@ QWEN_CONTEXT = 20480
 PB1QWEN_SUITE = "pb1qwen"
 
 
-def pb1qwen_workloads() -> list[Workload]:
+def _qwen_rows(
+    suite: str,
+    families: dict[str, tuple[int, int, int]],
+    budget: int,
+    basis: str,
+    measure: str,
+    tag: str,
+) -> list[Workload]:
     out = []
     for setting, (lane, spec) in QWEN_LANES.items():
-        for family, (prompt, lo, hi) in QWEN_FAMILIES.items():
+        for family, (prompt, lo, hi) in families.items():
             params = {
                 "model": QWEN_MODEL,
                 "quant": "iq4_xs",
@@ -126,20 +151,85 @@ def pb1qwen_workloads() -> list[Workload]:
                 "spec": spec,
                 "prompt_family": family,
                 "lane": lane,
-                "max_new_tokens": PB_MAX_NEW_TOKENS,
+                "max_new_tokens": budget,
                 "prompt_tokens": prompt,
                 "reply_tokens_lo": lo,
                 "reply_tokens_hi": hi,
-                "prompt_basis": QWEN_PROMPT_BASIS,
+                "prompt_basis": basis,
                 "metric": PB_METRIC,
-                "measure": PB_MEASURE,
+                "measure": measure,
                 "max_context": QWEN_CONTEXT,
                 "held_out": "yes",
-                "family": f"llm_decode.qwen4_35b_a3b.{setting}.pb1",
+                "family": f"llm_decode.qwen4_35b_a3b.{setting}.{tag}",
             }
-            wid = f"pb1qwen.qwen4_35b_a3b.iq4_xs.{setting}.{family}.{PB_METRIC}"
-            out.append(_workload(wid, PB1QWEN_SUITE, "llm_decode", params, dtype=None))
+            wid = f"{suite}.qwen4_35b_a3b.iq4_xs.{setting}.{family}.{PB_METRIC}"
+            out.append(_workload(wid, suite, "llm_decode", params, dtype=None))
     return out
+
+
+def pb1qwen_workloads() -> list[Workload]:
+    return _qwen_rows(
+        PB1QWEN_SUITE,
+        QWEN_FAMILIES,
+        PB_MAX_NEW_TOKENS,
+        QWEN_PROMPT_BASIS,
+        PB_MEASURE,
+        "pb1",
+    )
+
+
+PB2QWEN_SUITE = "pb2qwen"
+PB2LLM_SUITE = "pb2llm"
+PB2_MAX_NEW_TOKENS = 1024
+PB2_INSTRUCTION_TOKENS = 18
+PB2_LINE_TOKENS_PER_OP = 12
+PB2_WORK_TOKENS_PER_OP = 28.4
+PB2_DEV_OPS = {"inventory": (8, 11), "gpuqueue": (6, 10), "kvtxn": (8, 12)}
+PB2_MEASURE = "median over the lane's sealed items of the family of client ms from request write to the last byte of the complete answer (paritybench protocol/v2 attempt row t_done_ns - t_send_ns), all completed attempts"
+PB2_PROMPT_BASIS = (
+    "measured on the 24 public dev items (paritybench protocol/v2/items_dev.jsonl, "
+    "byte-identical to v1) with the Qwen3-0.6B tokenizer, as in pb1qwen: prompt = v1 median "
+    "system + user tokens + 12 template tokens + 18 tokens of the v2 answer instruction "
+    "(protocol/v2/prompt.json; +18 on all 24 items; FLUNG's own tokenizer.json gives the same "
+    "counts); reply lo = 12 tokens x the family's minimum dev op count + the smallest compact "
+    "answer; reply hi = 28.4 tokens (median v1 working tokens per operation, "
+    "protocol/v2/DIAGNOSIS.md) x the family's maximum dev op count + the largest "
+    "2-space-indented answer, capped at 1024; dev op counts inventory 8-11, gpuqueue 6-10, "
+    "kvtxn 8-12; the same counts for the Qwen4 tokenizer are assumed, untested"
+)
+
+
+def pb2_family_tokens(family: str) -> tuple[int, int, int]:
+    prompt, compact, indented = QWEN_FAMILIES[family]
+    ops_min, ops_max = PB2_DEV_OPS[family]
+    lo = PB2_LINE_TOKENS_PER_OP * ops_min + compact
+    hi = round(PB2_WORK_TOKENS_PER_OP * ops_max + indented)
+    return prompt + PB2_INSTRUCTION_TOKENS, lo, min(PB2_MAX_NEW_TOKENS, hi)
+
+
+PB2_FAMILIES = {family: pb2_family_tokens(family) for family in QWEN_FAMILIES}
+
+
+def pb2qwen_workloads() -> list[Workload]:
+    return _qwen_rows(
+        PB2QWEN_SUITE,
+        PB2_FAMILIES,
+        PB2_MAX_NEW_TOKENS,
+        PB2_PROMPT_BASIS,
+        PB2_MEASURE,
+        "pb2",
+    )
+
+
+def pb2llm_workloads() -> list[Workload]:
+    return _flung_rows(
+        PB2LLM_SUITE,
+        PB2_FAMILIES,
+        PB2_MAX_NEW_TOKENS,
+        PB2_PROMPT_BASIS,
+        PB2_MEASURE,
+        "pb2",
+    )
 
 
 def render_all(target: Path) -> None:
@@ -147,6 +237,8 @@ def render_all(target: Path) -> None:
         (PB1_SUITE, pb1_workloads()),
         (PB1LLM_SUITE, pb1llm_workloads()),
         (PB1QWEN_SUITE, pb1qwen_workloads()),
+        (PB2QWEN_SUITE, pb2qwen_workloads()),
+        (PB2LLM_SUITE, pb2llm_workloads()),
     ):
         path = target / f"{suite}.yaml"
         path.write_text(render_v1(suite, ws), encoding="utf-8")

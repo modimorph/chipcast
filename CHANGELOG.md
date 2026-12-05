@@ -262,3 +262,7 @@ Held-out ParityBench workloads, CC2. New generator `src/chipcast/pb_suite.py` an
 ## 0.25.0 (2026-12-05)
 
 Qwen lanes, CC4. `decode_budget` gains an autoregressive branch (`decode_style: ar`, `src/chipcast/predictors/ar_decode.py`) for `answer_ms`: first-token time plus per-token decode time plus a stream tail, priors from the qwen4-inference E1 rows, 80% interval from a seeded Monte Carlo. New suite `suites/pb1qwen.yaml`: six rows, lanes `qwen-nospec` and `qwen-mtp2` x families `inventory`, `gpuqueue`, `kvtxn`. FLUNG rows and llm1 predictions unchanged (tests). New test file `tests/test_cc4_qwen_ar.py`.
+
+## 0.26.0 (2026-12-05)
+
+ParityBench protocol v2 lanes, issue #97. New suites `suites/pb2qwen.yaml` (lanes `qwen-nospec`, `qwen-mtp2`) and `suites/pb2llm.yaml` (lanes `flung-default`, `flung-32es`), families `inventory`, `gpuqueue`, `kvtxn`, metric `answer_ms`, `max_new_tokens` 1024. Prompt tokens are the v1 measured medians plus the 18 tokens of the v2 instruction; reply ranges follow the rule in `prompt_basis`. `pb_suite.py` shares one row builder per model; the v1 suites and their predictions are unchanged (tests). No predictor change. New test file `tests/test_issue97_pb2_suites.py`.
