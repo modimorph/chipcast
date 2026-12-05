@@ -1,0 +1,941 @@
+{
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 20261117
+  },
+  "cells": [
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 51,
+        "coverage": {
+          "ci95": [
+            0.6055915019158504,
+            0.8542593391931426
+          ],
+          "n": 44,
+          "point": 0.75
+        },
+        "mdape_ci95_pct": [
+          8.96426573577505,
+          16.33082498699111
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 13 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 11.498965942055,
+        "p90_abs_pct": 63.59972558808474,
+        "rank_accuracy": {
+          "ci95": [
+            0.9665996642397298,
+            0.9872032769791995
+          ],
+          "pairs": 772,
+          "point": 0.9792746113989638
+        },
+        "rank_by_chip": {
+          "rtx4090": {
+            "ci95": [
+              0.9665996642397298,
+              0.9872032769791995
+            ],
+            "close_calls": 51,
+            "pairs": 772,
+            "point": 0.9792746113989638
+          }
+        },
+        "signed_bias_pct": -11.498965942055
+      },
+      "n": 44,
+      "n_chips": 1,
+      "n_families": 13,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "copy",
+      "label": "INSUFFICIENT (n=3, families=1), do not trust",
+      "n": 3,
+      "n_chips": 1,
+      "n_families": 1,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 51,
+        "coverage": {
+          "ci95": [
+            0.5806617472399707,
+            0.8430519471866331
+          ],
+          "n": 41,
+          "point": 0.7317073170731707
+        },
+        "mdape_ci95_pct": [
+          10.571328270879746,
+          16.487192032895486
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 13.496618658310869,
+        "p90_abs_pct": 64.54028135582409,
+        "rank_accuracy": {
+          "ci95": [
+            0.9664704138130443,
+            0.9871532006507734
+          ],
+          "pairs": 769,
+          "point": 0.9791937581274383
+        },
+        "rank_by_chip": {
+          "rtx4090": {
+            "ci95": [
+              0.9664704138130443,
+              0.9871532006507734
+            ],
+            "close_calls": 51,
+            "pairs": 769,
+            "point": 0.9791937581274383
+          }
+        },
+        "signed_bias_pct": -13.496618658310869
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 13,
+        "coverage": {
+          "ci95": [
+            0.1067588656643618,
+            0.3775197758712936
+          ],
+          "n": 33,
+          "point": 0.21212121212121213
+        },
+        "mdape_ci95_pct": [
+          10.95898892702916,
+          62.41552139675216
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 9 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 60.554419115536774,
+        "p90_abs_pct": 62.915927187424145,
+        "rank_accuracy": {
+          "ci95": [
+            0.9844369830693043,
+            1.0
+          ],
+          "pairs": 243,
+          "point": 1.0
+        },
+        "rank_by_chip": {
+          "rtx4090": {
+            "ci95": [
+              0.9844369830693043,
+              1.0
+            ],
+            "close_calls": 13,
+            "pairs": 243,
+            "point": 1.0
+          }
+        },
+        "signed_bias_pct": -60.554419115536774
+      },
+      "n": 33,
+      "n_chips": 1,
+      "n_families": 9,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "attn_decode",
+      "label": "INSUFFICIENT (n=6, families=2), do not trust",
+      "n": 6,
+      "n_chips": 1,
+      "n_families": 2,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "copy_h2d",
+      "label": "INSUFFICIENT (n=22, families=2), do not trust",
+      "n": 22,
+      "n_chips": 1,
+      "n_families": 2,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "rtx4090"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "gemv",
+      "label": "INSUFFICIENT (n=5, families=5), do not trust",
+      "n": 5,
+      "n_chips": 1,
+      "n_families": 5,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "differs",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.2155861736664346,
+            0.4945044564627312
+          ],
+          "n": 41,
+          "point": 0.34146341463414637
+        },
+        "mdape_ci95_pct": [
+          16.528936662790827,
+          44.55182094775444
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 29.059157319297533,
+        "p90_abs_pct": 61.875391435153084,
+        "rank_accuracy": {
+          "ci95": [
+            0.9562173413700035,
+            0.9806538992692013
+          ],
+          "pairs": 754,
+          "point": 0.9708222811671088
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9562173413700035,
+              0.9806538992692013
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9708222811671088
+          }
+        },
+        "signed_bias_pct": -29.059157319297533
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "differs",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.2155861736664346,
+            0.4945044564627312
+          ],
+          "n": 41,
+          "point": 0.34146341463414637
+        },
+        "mdape_ci95_pct": [
+          16.528936662790827,
+          44.55182094775444
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 29.059157319297533,
+        "p90_abs_pct": 61.875391435153084,
+        "rank_accuracy": {
+          "ci95": [
+            0.9562173413700035,
+            0.9806538992692013
+          ],
+          "pairs": 754,
+          "point": 0.9708222811671088
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9562173413700035,
+              0.9806538992692013
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9708222811671088
+          }
+        },
+        "signed_bias_pct": -29.059157319297533
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.12841810830185085,
+            0.36992642867015674
+          ],
+          "n": 44,
+          "point": 0.22727272727272727
+        },
+        "mdape_ci95_pct": [
+          22.642254729218,
+          51.85374722718207
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 13 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 31.643168034511955,
+        "p90_abs_pct": 87.00191968895243,
+        "rank_accuracy": {
+          "ci95": [
+            0.9378926910618733,
+            0.9676834498852042
+          ],
+          "pairs": 757,
+          "point": 0.9550858652575958
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9378926910618733,
+              0.9676834498852042
+            ],
+            "close_calls": 66,
+            "pairs": 757,
+            "point": 0.9550858652575958
+          }
+        },
+        "signed_bias_pct": -31.643168034511955
+      },
+      "n": 44,
+      "n_chips": 1,
+      "n_families": 13,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "all",
+      "label": "INSUFFICIENT (n=3, families=1), do not trust",
+      "n": 3,
+      "n_chips": 1,
+      "n_families": 1,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "copy",
+      "label": "INSUFFICIENT (n=3, families=1), do not trust",
+      "n": 3,
+      "n_chips": 1,
+      "n_families": 1,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "copy",
+      "label": "INSUFFICIENT (n=3, families=1), do not trust",
+      "n": 3,
+      "n_chips": 1,
+      "n_families": 1,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.08525143995273898,
+            0.31262909954629764
+          ],
+          "n": 41,
+          "point": 0.17073170731707318
+        },
+        "mdape_ci95_pct": [
+          25.721738761154818,
+          55.19633530059642
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 34.264076844372305,
+        "p90_abs_pct": 87.64054238161421,
+        "rank_accuracy": {
+          "ci95": [
+            0.9376481912994409,
+            0.9675541623322413
+          ],
+          "pairs": 754,
+          "point": 0.9549071618037135
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9376481912994409,
+              0.9675541623322413
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9549071618037135
+          }
+        },
+        "signed_bias_pct": -34.264076844372305
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "all",
+      "label": "INSUFFICIENT (n=11, families=7), do not trust",
+      "n": 11,
+      "n_chips": 1,
+      "n_families": 7,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "all",
+      "label": "INSUFFICIENT (n=11, families=7), do not trust",
+      "n": 11,
+      "n_chips": 1,
+      "n_families": 7,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "attn_decode",
+      "label": "INSUFFICIENT (n=6, families=2), do not trust",
+      "n": 6,
+      "n_chips": 1,
+      "n_families": 2,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "attn_decode",
+      "label": "INSUFFICIENT (n=6, families=2), do not trust",
+      "n": 6,
+      "n_chips": 1,
+      "n_families": 2,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "gemv",
+      "label": "INSUFFICIENT (n=5, families=5), do not trust",
+      "n": 5,
+      "n_chips": 1,
+      "n_families": 5,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "unknown",
+      "kind": "gemv",
+      "label": "INSUFFICIENT (n=5, families=5), do not trust",
+      "n": 5,
+      "n_chips": 1,
+      "n_families": 5,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "INSUFFICIENT",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    }
+  ],
+  "chipcast_commit": "ec91cef6c19efb6cc058abf89c611159b3e27b53",
+  "eff_transfer_abstentions": 56,
+  "excluded": {
+    "repeat run, not held out: the same (predictor, mode, workload, chip) is already scored from another freeze": 55,
+    "settlement not valid": 110
+  },
+  "go_bar_item_1": {
+    "residual": "Residual risk of the order proof: the provider time shows that a Modal app with the frozen name started after the freeze, but Modal signs nothing, so a dishonest author could start an empty app with that name and run the real job elsewhere first.",
+    "status": "FAIL",
+    "unproven_target_records": 110
+  },
+  "headline_cells": [
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "differs",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.2155861736664346,
+            0.4945044564627312
+          ],
+          "n": 41,
+          "point": 0.34146341463414637
+        },
+        "mdape_ci95_pct": [
+          16.528936662790827,
+          44.55182094775444
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 29.059157319297533,
+        "p90_abs_pct": 61.875391435153084,
+        "rank_accuracy": {
+          "ci95": [
+            0.9562173413700035,
+            0.9806538992692013
+          ],
+          "pairs": 754,
+          "point": 0.9708222811671088
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9562173413700035,
+              0.9806538992692013
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9708222811671088
+          }
+        },
+        "signed_bias_pct": -29.059157319297533
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "differs",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.2155861736664346,
+            0.4945044564627312
+          ],
+          "n": 41,
+          "point": 0.34146341463414637
+        },
+        "mdape_ci95_pct": [
+          16.528936662790827,
+          44.55182094775444
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 29.059157319297533,
+        "p90_abs_pct": 61.875391435153084,
+        "rank_accuracy": {
+          "ci95": [
+            0.9562173413700035,
+            0.9806538992692013
+          ],
+          "pairs": 754,
+          "point": 0.9708222811671088
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9562173413700035,
+              0.9806538992692013
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9708222811671088
+          }
+        },
+        "signed_bias_pct": -29.059157319297533
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "wave_scaling",
+      "predictor_tier": "candidate",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "all",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.12841810830185085,
+            0.36992642867015674
+          ],
+          "n": 44,
+          "point": 0.22727272727272727
+        },
+        "mdape_ci95_pct": [
+          22.642254729218,
+          51.85374722718207
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 13 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 31.643168034511955,
+        "p90_abs_pct": 87.00191968895243,
+        "rank_accuracy": {
+          "ci95": [
+            0.9378926910618733,
+            0.9676834498852042
+          ],
+          "pairs": 757,
+          "point": 0.9550858652575958
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9378926910618733,
+              0.9676834498852042
+            ],
+            "close_calls": 66,
+            "pairs": 757,
+            "point": 0.9550858652575958
+          }
+        },
+        "signed_bias_pct": -31.643168034511955
+      },
+      "n": 44,
+      "n_chips": 1,
+      "n_families": 13,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    },
+    {
+      "chips": [
+        "h100_sxm"
+      ],
+      "class": "transferable",
+      "instr_match": "same",
+      "kind": "gemm",
+      "metrics": {
+        "close_calls": 66,
+        "coverage": {
+          "ci95": [
+            0.08525143995273898,
+            0.31262909954629764
+          ],
+          "n": 41,
+          "point": 0.17073170731707318
+        },
+        "mdape_ci95_pct": [
+          25.721738761154818,
+          55.19633530059642
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 12 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 34.264076844372305,
+        "p90_abs_pct": 87.64054238161421,
+        "rank_accuracy": {
+          "ci95": [
+            0.9376481912994409,
+            0.9675541623322413
+          ],
+          "pairs": 754,
+          "point": 0.9549071618037135
+        },
+        "rank_by_chip": {
+          "h100_sxm": {
+            "ci95": [
+              0.9376481912994409,
+              0.9675541623322413
+            ],
+            "close_calls": 66,
+            "pairs": 754,
+            "point": 0.9549071618037135
+          }
+        },
+        "signed_bias_pct": -34.264076844372305
+      },
+      "n": 41,
+      "n_chips": 1,
+      "n_families": 12,
+      "predictor": "spec_roofline",
+      "predictor_tier": "baseline",
+      "slice": "out",
+      "status": "ok",
+      "tier": "T1",
+      "transfer_mode": "zero_shot"
+    }
+  ],
+  "ledger_inputs_sha256": "a5d4e0b672d337f6fe65028ecaf1c2db5097b3e2b7b54f507892fbb60aacb937",
+  "n_chips_per_tier": {
+    "T0": 1,
+    "T1": 1
+  },
+  "one_chip_sentence": "These intervals are over workloads on one chip. They are not intervals over chips.",
+  "preregistered_bars": [
+    {
+      "freeze_id": "h2d1.rtx4090.20261205T130952",
+      "status": "bar file ledger/bars/8e44b95560b396589179ac4b69de0e7eada05f695d9a744bf81e197c4337f949.rtx4090.json (not verified)"
+    },
+    {
+      "freeze_id": "llm1.rtx4090.20261204T213757",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "pb1.rtx4090.20261204T233253",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "pb1llm.rtx4090.20261204T235255",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "pb1qwen.rtx4090.20261204T235246",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "pb2llm.rtx4090.20261205T010440",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "pb2qwen.rtx4090.20261205T010425",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "v0.h100_sxm.20261120T125411",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "v0.rtx4090.20261117T214513",
+      "status": "no bar file"
+    },
+    {
+      "freeze_id": "v0.rtx4090.20261120T150226",
+      "status": "no bar file"
+    }
+  ],
+  "repeat_runs_not_held_out": [
+    {
+      "chip": "rtx4090",
+      "median_abs_pct_error_descriptive": 13.703449449893046,
+      "predictor": "spec_roofline",
+      "records": 55,
+      "run_id": "rtx4090-20261120a",
+      "tier": "T0",
+      "transfer_mode": "zero_shot"
+    }
+  ],
+  "scorer_sha256": "664462ef4116d8527ea8d22d323edc12689cf2a5650b808cae1a0963e1548feb",
+  "spend": {
+    "alert_pct": 80.0,
+    "alert_reached": false,
+    "as_of_utc": "2026-12-05T13:26:22Z",
+    "day_cap_usd": 40.0,
+    "day_usd": 0,
+    "month": "2026-12",
+    "month_billed_usd": 0,
+    "month_cap_usd": 500.0,
+    "month_open_estimate_usd": 0,
+    "month_remaining_usd": 500.0,
+    "month_usd": 0,
+    "open_runs": [],
+    "rented_total_usd": 0.0559,
+    "runs_in_month": [],
+    "v0_1_cap_usd": 5.0,
+    "v0_1_in_force": true,
+    "v0_1_remaining_usd": 4.9441,
+    "v0_1_until": null
+  },
+  "title": "H2D copy_h2d, suite h2d1, RTX 4090"
+}
