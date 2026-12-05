@@ -21,10 +21,12 @@ import yaml
 from chipcast.cards import card_ref, load_card
 from chipcast.freeze import FreezeResult, _previous_manifest_sha, freeze
 from chipcast.freeze_order import FreezeOrderError, check_measurement_file
+from chipcast.hosts import host_for_chip
 from chipcast.ledger import BRANCH, Ledger, LedgerError, head_bytes
 from chipcast.predictors.base import Abstention, Observation, Predictor
 from chipcast.predictors.decode_budget import DecodeBudget
 from chipcast.predictors.eff_transfer import EffTransfer
+from chipcast.predictors.host_link import HostLink
 from chipcast.predictors.llmfit_estimate import LlmfitEstimate
 from chipcast.predictors.oref_frozen import OrefLlmfit, OrefOffload
 from chipcast.predictors.records import build_records, write_abstentions
@@ -53,6 +55,7 @@ PREDICTORS: dict[str, type] = {
 }
 LLM_PREDICTORS: dict[str, type] = {"decode_budget": DecodeBudget}
 WRAPPED_PREDICTORS: dict[str, type] = {"llmfit_estimate": LlmfitEstimate}
+HOST_PREDICTORS: dict[str, type] = {"host_link": HostLink}
 OREF_PREDICTORS: dict[str, type] = {
     "oref_offload": OrefOffload,
     "oref_llmfit": OrefLlmfit,
@@ -63,6 +66,7 @@ CARD_ONLY = frozenset(
         "roofline_floor",
         "decode_budget",
         "llmfit_estimate",
+        "host_link",
         *OREF_PREDICTORS,
     }
 )  # read the target card, no source run
@@ -202,7 +206,13 @@ def predict(
     stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     stamp_s = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
     ref = card_ref(card_path)
-    known = {**PREDICTORS, **LLM_PREDICTORS, **WRAPPED_PREDICTORS, **OREF_PREDICTORS}
+    known = {
+        **PREDICTORS,
+        **LLM_PREDICTORS,
+        **WRAPPED_PREDICTORS,
+        **HOST_PREDICTORS,
+        **OREF_PREDICTORS,
+    }
     unknown = [n for n in predictors if n not in known]
     if unknown:
         raise LoopError(f"unknown predictor {unknown[0]!r}; known: {sorted(known)}")
@@ -219,7 +229,14 @@ def predict(
     preds: list[Prediction] = []
     abst: list[Abstention] = []
     for name in predictors:
-        predictor: Predictor = known[name]()  # type: ignore[assignment]
+        hosted = name in HOST_PREDICTORS
+        try:
+            found = host_for_chip(repo, chip) if hosted else None
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            raise LoopError(f"host profile: {e}") from None
+        dst_ref = f"{ref} {found[1]}" if found else ref
+        args = (found[0] if found else None,) if hosted else ()
+        predictor: Predictor = known[name](*args)  # type: ignore[assignment]
         if name in CARD_ONLY or src is None:
             src_card, src_ref, history = card, ref, {}
         else:
@@ -236,7 +253,7 @@ def predict(
             created_utc=stamp_s,
             history_cutoff_utc=stamp_s,
             src_ref=src_ref,
-            dst_ref=ref,
+            dst_ref=dst_ref,
         )
         preds += p
         abst += a

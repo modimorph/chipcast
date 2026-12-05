@@ -1,0 +1,22 @@
+# Host profile of the PC that holds the RTX 4090 (issue #83): the measured host link, kept apart from cards/rtx4090.yaml (the chip spec, x16).
+schema: chipcast.host/v1
+host: pc4090
+chip: rtx4090
+lane: linux-wsl
+link_gen: 4
+link_width: 8
+h2d_gb_s:
+  pinned: 12.5553
+  pageable: 11.7028
+d2h_gb_s:
+  pinned: 13.1781
+  pageable: 11.7063
+provenance:
+  run_id: wp5-gpu-wsl-1
+  raw_sha256: 546d4424b18d4b3d34ace9f7afe8e34a3c0627f303b812160de8e80459fa766c
+  raw_path: C:\cluster\oref\runs\wp5-gpu-wsl-1\tiers.jsonl
+  date: '2026-12-05'
+  method: 'offload-referee WP5 oref-tiers pcie: cuMemcpy{HtoD,DtoH}Async, 1024 MiB, CUDA-event median of 5; link from nvidia-smi
+    pcie.link.{gen,width}.current every 250 ms under load (72 of 72 samples gen 4 x8; width.max 16).'
+  note: Measured at 11:45Z on 5 Dec 2026, before the first h2d1 freeze (13:09:52Z) and outside the ledger. Nothing is fitted
+    on settled h2d1 rows. WP5 timed the same byte sizes as h2d1, so a score of this profile is a calibrated check, not zero-shot.

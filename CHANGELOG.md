@@ -310,3 +310,7 @@ Offload referee as a wrapped tool, issue #83. New predictors `oref_offload` (can
 ## 0.37.0 (2026-12-05)
 
 Suite `oref_blind` (issue #83): the offload referee's blind grid `oref.w3.blind_grid.v1` (33 rows x tg128, pp512; stamped 2026-12-05T14:02:33Z) as 66 workloads, arms `offload_budget@0.1.0:roofline` (`oref_offload`) and `llmfit@1.1.20:as_shipped` (`oref_llmfit`). Data in `research/oref/w3-blind-grid/`. Offload rows of dense models (`-ngl` below the layer count) stay `llm_decode`: `moe_offload_decode` needs experts. New test file `tests/test_issue83_oref_blind.py`.
+
+## 0.38.0 (2026-12-05)
+
+Host-link term for `copy_h2d`, issue #83 (WP6E). New host profile `hosts/pc4090.yaml` (schema `chipcast.host/v1`, loader `chipcast.hosts`): the measured link of the PC that holds the RTX 4090 (gen 4 x8, WSL lane) and its H2D and D2H rates, pinned and pageable, with run id and raw sha256. `cards/rtx4090.yaml` keeps the chip spec (x16, 31.5 GB/s). New candidate predictor `host_link` (registry `loop.HOST_PREDICTORS`): bytes / the profile's H2D rate for the row's mode; other kinds and chips without a profile abstain; its records name the profile in `inputs.dst_card`. `spec_roofline` is unchanged. New runners `runners/pc_clone.sh` and `runners/pc_clone_wsl.sh`: a fresh PC clone with its ledger from a git bundle, so freeze-guarded rows run with no hand setup. New test file `tests/test_issue83_host_link.py`.
