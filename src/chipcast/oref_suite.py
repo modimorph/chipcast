@@ -42,6 +42,17 @@ SUITES = {
             "lfm2-8b-a1b": "057be639b3de0de1f37968037fae4802d27c128a4523ae62c2515836b7c74f9e",
         },
     ),
+    "oref_blind": OrefSuite(
+        "research/oref/w3-blind-grid/manifest.json",
+        "dac38c474ce37deaab4d6a5198af4bd27f008c2331ea3c2e210e0f1de16fe05a",
+        "offload_budget@0.1.0:roofline",
+        "llmfit@1.1.20:as_shipped",
+        {
+            "qwen4-35b-a3b": "4b11c7b6e9fda997dbb1609196226f201e8edbab28957b1b832dfe5e20b0a6c7",
+            "gpt-oss-20b": "65c898d345e74ff0c92561a518fc5762733e7a4af5d549f1540725b71d53d452",
+            "lfm2-8b-a1b": "057be639b3de0de1f37968037fae4802d27c128a4523ae62c2515836b7c74f9e",
+        },
+    ),
 }
 
 
@@ -82,7 +93,7 @@ def oref_workloads(name: str, root: Path = ROOT) -> list[Workload]:
     arms = {"oref_arm": s.arm, "oref_llmfit_arm": s.llmfit_arm}
     out = []
     for r in m["rows"]:
-        offload = r["regime"] in OFFLOAD
+        offload = r["regime"] in OFFLOAD and r["is_moe"]
         kind = "moe_offload_decode" if offload else "llm_decode"
         base = {
             "model": r["model"],
