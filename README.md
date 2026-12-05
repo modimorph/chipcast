@@ -4,7 +4,7 @@
 
 chipcast is a predicted-vs-measured platform for AI chips. It writes a prediction for an LLM-inference workload on a chip, stamps it with a clock the author does not control, measures the same workload on the real chip, and scores the error with intervals. The goal is an open record of how wrong performance models are on chips their authors did not tune for.
 
-**Status:** version 0.1.0 (tag `v0.1.0`, 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+**Status:** version 0.42.1 (5 Dec 2026; the build phase ended with tag `v0.1.0` on 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). Offload kinds, wrapped predictors (llmfit, offload referee) and opt-in CUDA-graph timing: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
 
 ## How it works
 
@@ -123,6 +123,7 @@ Settled data: two RTX 4090 loops, both calibration data for tier T0 with order w
 - The intervals are over workloads on one chip. They are not intervals over chips.
 - The table above shows every scored cell of the report; cells with n < 30 or fewer than 5 families read INSUFFICIENT. The full report, with coverage, rank accuracy and bias, is on the `ledger` branch: `git show origin/ledger:reports/v0.1-h100.md`.
 - `eff_transfer`, the rough-prior predictor, never appears in a tier table. It has made no in-slice prediction yet.
+- Offload results on the RTX 4090 (5 Dec 2026), outside this table: the pre-registered blind-grid cell `oref_offload` `moe_offload_decode` FAILS its bar (MdAPE 22.49%, n 30, bar at most 20%); the H1 grid bar is MET (13.88%, n 84, 12 families). Details and sources: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md) section 5.
 
 ## Contributing
 
@@ -141,7 +142,8 @@ Apache-2.0. See `LICENSE`. Upstream copyright notices are in `NOTICE`. Licenses 
 ## Documents
 
 - [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md): every tool, step by step, with troubleshooting
-- [CHANGELOG.md](CHANGELOG.md): what 0.1.0 contains, its results and its known limits
+- [CHANGELOG.md](CHANGELOG.md): every version from 0.1.0, its results and its known limits
+- [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md): offload kinds, wrapped predictors, host_link, graph and hybrid timing, and the 5 Dec 2026 4090 results
 - [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md): the repository against the plan, the go/no-go bar and the risks
 - [docs/IDEAS.md](docs/IDEAS.md): what can be built next, and what the evidence says
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams of the data flow, branches, trust chain and pull request flow

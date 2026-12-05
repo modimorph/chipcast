@@ -338,3 +338,7 @@ Docs only (fresh-user test): the README contributing section now says every pull
 ## 0.42.0 (2026-12-05)
 
 Control-subset drift (issue #62 step 2): `chipcast.control_drift` (control gap of a start and an end pass, noise floor from between-session pairs, flag) and `scripts/control_drift.py`; report section `control_drift_section`. On the 4090: floor 0.056% over 10 pairs, WP8b job 1 drift 0.073% (flag), job 2 0.035%. Write-up in `docs/NOISE-FLOOR.md`. New test file `tests/test_issue62_control_drift.py`.
+
+## 0.42.1 (2026-12-05)
+
+Docs only (G4 release check). New `docs/OFFLOAD-AND-TIMING.md`: the kinds `copy_h2d`, `attn_prefill`, `nvme_read` and `moe_offload_decode`; the wrapped predictors `llmfit_estimate`, `oref_offload` and `oref_llmfit`; `host_link` (descriptive, calibrated in substance, its cell INSUFFICIENT); opt-in graph and hybrid timing with the measured bars; and the 5 Dec 2026 RTX 4090 results with sources: blind-grid cell `oref_offload` `moe_offload_decode` FAIL (22.49%, n 30), H1 grid bar MET (13.88%, n 84). README status line now names the current version (it said 0.1.0) and links the page. No code, test or ledger change.
