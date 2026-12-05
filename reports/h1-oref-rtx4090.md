@@ -18,19 +18,19 @@ n_chips = 1. These intervals are over workloads on one chip. They are not interv
 | spec_roofline | zero_shot | transferable | copy | same | out | 3 | 1 | INSUFFICIENT (n=3, families=1), do not trust | | | | | | |
 | spec_roofline | zero_shot | transferable | gemm | same | out | 41 | 12 | 13.5% [10.6%, 16.5%] | 64.5% | -13.5% | 73% [58%, 84%] | 98% [97%, 99%] (769 pairs; Wilson over pairs, optimistic) | 51 |  |
 | host_link | zero_shot | transferable | all | unknown | out | 22 | 2 | INSUFFICIENT (n=22, families=2), do not trust | | | | | | |
-| oref_llmfit | zero_shot | transferable | all | unknown | out | 69 | 16 | 63.6% [44.6%, 407.8%] | 707.6% | -16.1% | 17% [10%, 28%] | 70% [68%, 73%] (1110 pairs; Wilson over pairs, optimistic) | 76 |  |
-| oref_offload | zero_shot | transferable | all | unknown | out | 134 | 16 | 13.7% [10.4%, 19.8%] | 56.3% | +5.1% | 73% [65%, 80%] | 96% [95%, 97%] (4343 pairs; Wilson over pairs, optimistic) | 160 |  |
+| oref_llmfit | zero_shot | transferable | all | unknown | out | 70 | 16 | 64.2% [45.8%, 420.5%] | 706.9% | -14.4% | 17% [10%, 28%] | 71% [68%, 73%] (1138 pairs; Wilson over pairs, optimistic) | 77 |  |
+| oref_offload | zero_shot | transferable | all | unknown | out | 136 | 16 | 13.7% [10.4%, 19.8%] | 56.1% | +5.1% | 74% [66%, 80%] | 96% [95%, 97%] (4457 pairs; Wilson over pairs, optimistic) | 163 |  |
 | spec_roofline | zero_shot | transferable | all | unknown | out | 33 | 9 | 60.6% [11.0%, 62.4%] | 62.9% | -60.6% | 21% [11%, 38%] | 100% [98%, 100%] (243 pairs; Wilson over pairs, optimistic) | 13 |  |
 | spec_roofline | zero_shot | transferable | attn_decode | unknown | out | 6 | 2 | INSUFFICIENT (n=6, families=2), do not trust | | | | | | |
 | host_link | zero_shot | transferable | copy_h2d | unknown | out | 22 | 2 | INSUFFICIENT (n=22, families=2), do not trust | | | | | | |
 | spec_roofline | zero_shot | transferable | copy_h2d | unknown | out | 22 | 2 | INSUFFICIENT (n=22, families=2), do not trust | | | | | | |
 | spec_roofline | zero_shot | transferable | gemv | unknown | out | 5 | 5 | INSUFFICIENT (n=5, families=5), do not trust | | | | | | |
-| oref_llmfit | zero_shot | transferable | llm_decode | unknown | out | 29 | 11 | INSUFFICIENT (n=29, families=11), do not trust | | | | | | |
-| oref_offload | zero_shot | transferable | llm_decode | unknown | out | 58 | 11 | 9.5% [6.3%, 11.7%] | 29.4% | +2.8% | 90% [79%, 95%] | 100% [99%, 100%] (1629 pairs; Wilson over pairs, optimistic) | 24 |  |
+| oref_llmfit | zero_shot | transferable | llm_decode | unknown | out | 30 | 11 | 543.6% [352.7%, 665.2%] | 838.2% | +543.6% | 10% [3%, 26%] | 74% [70%, 78%] (420 pairs; Wilson over pairs, optimistic) | 15 |  |
+| oref_offload | zero_shot | transferable | llm_decode | unknown | out | 60 | 11 | 10.2% [6.7%, 12.0%] | 27.8% | +2.8% | 90% [80%, 95%] | 100% [99%, 100%] (1743 pairs; Wilson over pairs, optimistic) | 27 |  |
 | oref_llmfit | zero_shot | transferable | moe_offload_decode | unknown | out | 40 | 5 | 42.6% [27.3%, 57.6%] | 71.3% | -40.6% | 22% [12%, 38%] | 69% [65%, 72%] (718 pairs; Wilson over pairs, optimistic) | 62 |  |
 | oref_offload | zero_shot | transferable | moe_offload_decode | unknown | out | 76 | 5 | 18.9% [15.5%, 47.4%] | 71.3% | +8.1% | 61% [49%, 71%] | 94% [93%, 95%] (2714 pairs; Wilson over pairs, optimistic) | 136 |  |
 
-- close calls (measured gap under 10%): 300 pairs, excluded from the ranking bar.
+- close calls (measured gap under 10%): 304 pairs, excluded from the ranking bar.
 
 ## T1 Hopper
 
@@ -121,12 +121,12 @@ Derived from the kernel names stored with the measurement lines. It changes no s
 A line is flagged for review when a kernel name holds an `sm<NN>` tag that differs from the card's arch. A line with tags for two architectures is flagged.
 Lines with no `sm<NN>` tag were NOT checked, whatever else their names say (for example `cutlass_80_*` or `ampere_*`). No such line can be flagged by this check.
 
-Lines read: 402. Counted: 402. No readable card for the chip: 0. Unreadable lines: 0. Held out (or shape unreadable), not scanned: 0.
+Lines read: 404. Counted: 404. No readable card for the chip: 0. Unreadable lines: 0. Held out (or shape unreadable), not scanned: 0.
 
 | chip | flagged for review | sm tag agrees with card | untagged (not checked) | no kernel name |
 |---|---|---|---|---|
 | h100_sxm | 12 | 90 | 2 | 8 |
-| rtx4090 | 0 | 36 | 70 | 184 |
+| rtx4090 | 0 | 36 | 70 | 186 |
 
 Flagged for review: 12. 0 kept out of claims: no step removes a flagged line from a score yet.
 
@@ -181,7 +181,7 @@ Suite: v0. G = 16, the families with rows in this table. Suite v0 has 21 familie
 | llm_decode.llama-3.1-8b.dense | 1 (one row) | 2.7% |
 | llm_decode.llama-3.1-8b.static_offload | 5 | 706.2% |
 | llm_decode.phi-4-mini.static_offload | 3 | 659.4% |
-| llm_decode.qwen3-1.7b.static_offload | 1 (one row) | 407.8% |
+| llm_decode.qwen3-1.7b.static_offload | 2 | 494.6% |
 | llm_decode.qwen3.5-4b-f16.static_offload | 4 | 488.9% |
 | llm_decode.qwen3.5-4b-q4.static_offload | 2 | 587.6% |
 | llm_decode.qwen3.8-27b.static_offload | 4 | 603.5% |
@@ -192,7 +192,7 @@ Suite: v0. G = 16, the families with rows in this table. Suite v0 has 21 familie
 | moe_offload_decode.qwen4-35b-a3b.moe_cache | 5 | 57.6% |
 | moe_offload_decode.qwen4-35b-a3b.static_offload | 12 | 39.4% |
 
-- oref_llmfit (instr_match unknown): median 63.6% over 69 rows; most rows in one family: moe_offload_decode.qwen4-35b-a3b.static_offload, 12 of 69 (17%).
+- oref_llmfit (instr_match unknown): median 64.2% over 70 rows; most rows in one family: moe_offload_decode.qwen4-35b-a3b.static_offload, 12 of 70 (17%).
 
 ### T0 transferable, slice out, kind all, zero_shot: oref_offload (instr_match unknown)
 
@@ -206,7 +206,7 @@ Suite: v0. G = 16, the families with rows in this table. Suite v0 has 21 familie
 | llm_decode.llama-3.1-8b.dense | 2 | 3.2% |
 | llm_decode.llama-3.1-8b.static_offload | 10 | 6.8% |
 | llm_decode.phi-4-mini.static_offload | 6 | 12.1% |
-| llm_decode.qwen3-1.7b.static_offload | 2 | 23.2% |
+| llm_decode.qwen3-1.7b.static_offload | 4 | 17.5% |
 | llm_decode.qwen3.5-4b-f16.static_offload | 8 | 9.0% |
 | llm_decode.qwen3.5-4b-q4.static_offload | 4 | 11.0% |
 | llm_decode.qwen3.8-27b.static_offload | 8 | 4.9% |
@@ -217,7 +217,7 @@ Suite: v0. G = 16, the families with rows in this table. Suite v0 has 21 familie
 | moe_offload_decode.qwen4-35b-a3b.moe_cache | 8 | 71.7% |
 | moe_offload_decode.qwen4-35b-a3b.static_offload | 24 | 14.8% |
 
-- oref_offload (instr_match unknown): median 13.7% over 134 rows; most rows in one family: moe_offload_decode.qwen4-35b-a3b.static_offload, 24 of 134 (18%).
+- oref_offload (instr_match unknown): median 13.7% over 136 rows; most rows in one family: moe_offload_decode.qwen4-35b-a3b.static_offload, 24 of 136 (18%).
 
 ### T0 transferable, slice out, kind all, zero_shot: spec_roofline (instr_match unknown)
 
@@ -258,6 +258,26 @@ Suite: v0. G = 12, the families with rows in this table. Suite v0 has 21 familie
 
 - spec_roofline (instr_match same): median 13.5% over 41 rows; most rows in one family: gemm_bf16.qwen3_8b.1024x4096, 4 of 41 (10%).
 
+### T0 transferable, slice out, kind llm_decode, zero_shot: oref_llmfit (instr_match unknown)
+
+Suite: v0. G = 11, the families with rows in this table. Suite v0 has 21 families: 11 of 21 are here.
+
+| family | rows | median abs error |
+|---|---|---|
+| llm_decode.gemma-3-4b.static_offload | 6 | 537.4% |
+| llm_decode.gpt-oss-20b.dense | 1 (one row) | 7.3% |
+| llm_decode.lfm2-8b-a1b.dense | 1 (one row) | 16.1% |
+| llm_decode.llama-3.1-8b.dense | 1 (one row) | 2.7% |
+| llm_decode.llama-3.1-8b.static_offload | 5 | 706.2% |
+| llm_decode.phi-4-mini.static_offload | 3 | 659.4% |
+| llm_decode.qwen3-1.7b.static_offload | 2 | 494.6% |
+| llm_decode.qwen3.5-4b-f16.static_offload | 4 | 488.9% |
+| llm_decode.qwen3.5-4b-q4.static_offload | 2 | 587.6% |
+| llm_decode.qwen3.8-27b.static_offload | 4 | 603.5% |
+| llm_decode.qwen4-35b-a3b.dense | 1 (one row) | 25.7% |
+
+- oref_llmfit (instr_match unknown): median 543.6% over 30 rows; most rows in one family: llm_decode.gemma-3-4b.static_offload, 6 of 30 (20%).
+
 ### T0 transferable, slice out, kind llm_decode, zero_shot: oref_offload (instr_match unknown)
 
 Suite: v0. G = 11, the families with rows in this table. Suite v0 has 21 families: 11 of 21 are here.
@@ -270,13 +290,36 @@ Suite: v0. G = 11, the families with rows in this table. Suite v0 has 21 familie
 | llm_decode.llama-3.1-8b.dense | 2 | 3.2% |
 | llm_decode.llama-3.1-8b.static_offload | 10 | 6.8% |
 | llm_decode.phi-4-mini.static_offload | 6 | 12.1% |
-| llm_decode.qwen3-1.7b.static_offload | 2 | 23.2% |
+| llm_decode.qwen3-1.7b.static_offload | 4 | 17.5% |
 | llm_decode.qwen3.5-4b-f16.static_offload | 8 | 9.0% |
 | llm_decode.qwen3.5-4b-q4.static_offload | 4 | 11.0% |
 | llm_decode.qwen3.8-27b.static_offload | 8 | 4.9% |
 | llm_decode.qwen4-35b-a3b.dense | 2 | 102.9% |
 
-- oref_offload (instr_match unknown): median 9.5% over 58 rows; most rows in one family: llm_decode.gemma-3-4b.static_offload, 12 of 58 (21%).
+- oref_offload (instr_match unknown): median 10.2% over 60 rows; most rows in one family: llm_decode.gemma-3-4b.static_offload, 12 of 60 (20%).
+
+#### Side by side: oref_llmfit (instr_match unknown) and oref_offload (instr_match unknown)
+
+| family | rows | median abs error, oref_llmfit (instr_match unknown) | median abs error, oref_offload (instr_match unknown) | difference (pp) |
+|---|---|---|---|---|
+| llm_decode.gemma-3-4b.static_offload | 6/12 | 537.4% | 8.7% | n/a (different workloads or row counts) |
+| llm_decode.gpt-oss-20b.dense | 1/2 | 7.3% | 41.6% | n/a (different workloads or row counts) |
+| llm_decode.lfm2-8b-a1b.dense | 1/2 | 16.1% | 30.3% | n/a (different workloads or row counts) |
+| llm_decode.llama-3.1-8b.dense | 1/2 | 2.7% | 3.2% | n/a (different workloads or row counts) |
+| llm_decode.llama-3.1-8b.static_offload | 5/10 | 706.2% | 6.8% | n/a (different workloads or row counts) |
+| llm_decode.phi-4-mini.static_offload | 3/6 | 659.4% | 12.1% | n/a (different workloads or row counts) |
+| llm_decode.qwen3-1.7b.static_offload | 2/4 | 494.6% | 17.5% | n/a (different workloads or row counts) |
+| llm_decode.qwen3.5-4b-f16.static_offload | 4/8 | 488.9% | 9.0% | n/a (different workloads or row counts) |
+| llm_decode.qwen3.5-4b-q4.static_offload | 2/4 | 587.6% | 11.0% | n/a (different workloads or row counts) |
+| llm_decode.qwen3.8-27b.static_offload | 4/8 | 603.5% | 4.9% | n/a (different workloads or row counts) |
+| llm_decode.qwen4-35b-a3b.dense | 1/2 | 25.7% | 102.9% | n/a (different workloads or row counts) |
+
+- G for this table: oref_llmfit (instr_match unknown) has rows in 11 of 21 families of suite v0; oref_offload (instr_match unknown) has rows in 11 of 21 families of suite v0. The table lists 11 families (those of either).
+
+- oref_llmfit (instr_match unknown): Scope: 30 of 30 settled rows of this predictor (same tier, class, slice, kind and mode) are in this cell; the other 0 are in cells with another instr_match value or too few rows. It has no other cells.
+- oref_offload (instr_match unknown): Scope: 60 of 60 settled rows of this predictor (same tier, class, slice, kind and mode) are in this cell; the other 0 are in cells with another instr_match value or too few rows. It has no other cells.
+
+Difference = oref_llmfit (instr_match unknown) minus oref_offload (instr_match unknown), in percentage points. It is computed from unrounded medians and can differ by 0.1 from the printed values. It is shown only when the two predictors have the same rows in the family (same chips, workloads and runs, same number of rows per workload).
 
 ### T0 transferable, slice out, kind moe_offload_decode, zero_shot: oref_llmfit (instr_match unknown)
 
@@ -462,4 +505,4 @@ Difference = wave_scaling (instr_match differs) minus spec_roofline (instr_match
 
 - `chipcast_commit`: `66f46dc3c03fba9ac40d33ab765006ee8d04f624`
 - `scorer_sha256`: `664462ef4116d8527ea8d22d323edc12689cf2a5650b808cae1a0963e1548feb`
-- `ledger_inputs_sha256`: `59b95ce2230891b31e7a652e1927ba0f9b1890324ab76d707c8ba05b7d60a2b1`
+- `ledger_inputs_sha256`: `5d79e0991cc129eb7b70536b4e501cb1a97b59fc48f2475f9455b18e978de540`

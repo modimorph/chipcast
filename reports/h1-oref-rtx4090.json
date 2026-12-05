@@ -158,44 +158,44 @@
       "instr_match": "unknown",
       "kind": "all",
       "metrics": {
-        "close_calls": 76,
+        "close_calls": 77,
         "coverage": {
           "ci95": [
-            0.10238268593034995,
-            0.27983846242443633
+            0.10087625712010548,
+            0.2761686606498236
           ],
-          "n": 69,
-          "point": 0.17391304347826086
+          "n": 70,
+          "point": 0.17142857142857143
         },
         "mdape_ci95_pct": [
-          44.622977653497415,
-          407.7729616569126
+          45.7742378780049,
+          420.5130233911349
         ],
         "mdape_ci_basis": "cluster bootstrap over 16 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
-        "mdape_pct": 63.55521774051024,
-        "p90_abs_pct": 707.5611692390906,
+        "mdape_pct": 64.17849872894331,
+        "p90_abs_pct": 706.8871375456782,
         "rank_accuracy": {
           "ci95": [
-            0.6760730506220343,
-            0.7297297134334653
+            0.6784873377248469,
+            0.7313768676080118
           ],
-          "pairs": 1110,
-          "point": 0.7036036036036036
+          "pairs": 1138,
+          "point": 0.7056239015817223
         },
         "rank_by_chip": {
           "rtx4090": {
             "ci95": [
-              0.6760730506220343,
-              0.7297297134334653
+              0.6784873377248469,
+              0.7313768676080118
             ],
-            "close_calls": 76,
-            "pairs": 1110,
-            "point": 0.7036036036036036
+            "close_calls": 77,
+            "pairs": 1138,
+            "point": 0.7056239015817223
           }
         },
-        "signed_bias_pct": -16.07541454329675
+        "signed_bias_pct": -14.411153345435357
       },
-      "n": 69,
+      "n": 70,
       "n_chips": 1,
       "n_families": 16,
       "predictor": "oref_llmfit",
@@ -213,44 +213,44 @@
       "instr_match": "unknown",
       "kind": "all",
       "metrics": {
-        "close_calls": 160,
+        "close_calls": 163,
         "coverage": {
           "ci95": [
-            0.6506165480883508,
-            0.7991750968142042
+            0.6554228370952382,
+            0.8022378304028455
           ],
-          "n": 134,
-          "point": 0.7313432835820896
+          "n": 136,
+          "point": 0.7352941176470589
         },
         "mdape_ci95_pct": [
-          10.412676633458277,
+          10.444152132885312,
           19.783431876182092
         ],
         "mdape_ci_basis": "cluster bootstrap over 16 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
         "mdape_pct": 13.684616255777897,
-        "p90_abs_pct": 56.28478907606667,
+        "p90_abs_pct": 56.14432742700218,
         "rank_accuracy": {
           "ci95": [
-            0.9534388541531608,
-            0.9651591458291712
+            0.9546257095569087,
+            0.9660525768005354
           ],
-          "pairs": 4343,
-          "point": 0.9597052728528667
+          "pairs": 4457,
+          "point": 0.9607359210231097
         },
         "rank_by_chip": {
           "rtx4090": {
             "ci95": [
-              0.9534388541531608,
-              0.9651591458291712
+              0.9546257095569087,
+              0.9660525768005354
             ],
-            "close_calls": 160,
-            "pairs": 4343,
-            "point": 0.9597052728528667
+            "close_calls": 163,
+            "pairs": 4457,
+            "point": 0.9607359210231097
           }
         },
         "signed_bias_pct": 5.054494130107999
       },
-      "n": 134,
+      "n": 136,
       "n_chips": 1,
       "n_families": 16,
       "predictor": "oref_offload",
@@ -394,14 +394,51 @@
       "class": "transferable",
       "instr_match": "unknown",
       "kind": "llm_decode",
-      "label": "INSUFFICIENT (n=29, families=11), do not trust",
-      "n": 29,
+      "metrics": {
+        "close_calls": 15,
+        "coverage": {
+          "ci95": [
+            0.03459925995971615,
+            0.25621441315266624
+          ],
+          "n": 30,
+          "point": 0.1
+        },
+        "mdape_ci95_pct": [
+          352.67189985284506,
+          665.1799185961576
+        ],
+        "mdape_ci_basis": "cluster bootstrap over 11 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
+        "mdape_pct": 543.6004809412918,
+        "p90_abs_pct": 838.1900251611156,
+        "rank_accuracy": {
+          "ci95": [
+            0.6965048847468633,
+            0.7800882575968802
+          ],
+          "pairs": 420,
+          "point": 0.7404761904761905
+        },
+        "rank_by_chip": {
+          "rtx4090": {
+            "ci95": [
+              0.6965048847468633,
+              0.7800882575968802
+            ],
+            "close_calls": 15,
+            "pairs": 420,
+            "point": 0.7404761904761905
+          }
+        },
+        "signed_bias_pct": 543.6004809412918
+      },
+      "n": 30,
       "n_chips": 1,
       "n_families": 11,
       "predictor": "oref_llmfit",
       "predictor_tier": "baseline",
       "slice": "out",
-      "status": "INSUFFICIENT",
+      "status": "ok",
       "tier": "T0",
       "transfer_mode": "zero_shot"
     },
@@ -413,44 +450,44 @@
       "instr_match": "unknown",
       "kind": "llm_decode",
       "metrics": {
-        "close_calls": 24,
+        "close_calls": 27,
         "coverage": {
           "ci95": [
-            0.7921166146899103,
-            0.9517192498414084
+            0.7985030550748896,
+            0.9533578005427642
           ],
-          "n": 58,
-          "point": 0.896551724137931
+          "n": 60,
+          "point": 0.9
         },
         "mdape_ci95_pct": [
-          6.282847812516247,
-          11.689387352512089
+          6.70220249704564,
+          12.026304666231109
         ],
         "mdape_ci_basis": "cluster bootstrap over 11 family clusters (a family on several chips is one cluster), 2000 resamples, seed 20261117",
-        "mdape_pct": 9.539840299362119,
-        "p90_abs_pct": 29.416141692123613,
+        "mdape_pct": 10.233209352673045,
+        "p90_abs_pct": 27.761125122285314,
         "rank_accuracy": {
           "ci95": [
-            0.9919872397960607,
-            0.9983109005746891
+            0.9925098498205577,
+            0.998421440114374
           ],
-          "pairs": 1629,
-          "point": 0.996316758747698
+          "pairs": 1743,
+          "point": 0.9965576592082617
         },
         "rank_by_chip": {
           "rtx4090": {
             "ci95": [
-              0.9919872397960607,
-              0.9983109005746891
+              0.9925098498205577,
+              0.998421440114374
             ],
-            "close_calls": 24,
-            "pairs": 1629,
-            "point": 0.996316758747698
+            "close_calls": 27,
+            "pairs": 1743,
+            "point": 0.9965576592082617
           }
         },
         "signed_bias_pct": 2.819705997180721
       },
-      "n": 58,
+      "n": 60,
       "n_chips": 1,
       "n_families": 11,
       "predictor": "oref_offload",
@@ -1186,7 +1223,7 @@
       "transfer_mode": "zero_shot"
     }
   ],
-  "ledger_inputs_sha256": "59b95ce2230891b31e7a652e1927ba0f9b1890324ab76d707c8ba05b7d60a2b1",
+  "ledger_inputs_sha256": "5d79e0991cc129eb7b70536b4e501cb1a97b59fc48f2475f9455b18e978de540",
   "n_chips_per_tier": {
     "T0": 1,
     "T1": 1
@@ -1270,7 +1307,7 @@
   "spend": {
     "alert_pct": 80.0,
     "alert_reached": false,
-    "as_of_utc": "2026-12-05T18:09:55Z",
+    "as_of_utc": "2026-12-05T18:12:31Z",
     "day_cap_usd": 40.0,
     "day_usd": 0,
     "month": "2026-12",
