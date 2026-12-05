@@ -274,3 +274,7 @@ Host-to-device copies, issue #83 part A. New workload kind `copy_h2d` (params `b
 ## 0.28.0 (2026-12-05)
 
 Issue #83 adds a bf16 `attn_prefill` roofline for full-sequence and causal attention. The RTX 4090 prediction for 56 heads of width 128 and 74,300 tokens is 958.13 ms for one non-causal sequence.
+
+## 0.29.0 (2026-12-05)
+
+llmfit as a wrapped tool, issue #16. New baseline predictor `llmfit_estimate` (`src/chipcast/predictors/llmfit_estimate.py`, registry `loop.WRAPPED_PREDICTORS`): it reads frozen llmfit 1.1.20 JSON per row (the `plan` file gives tok/s from `run_paths[gpu]` or `run_paths[cpu_offload]`, the `info` file gives the confidence label) and checks each file's sha256 against the workload params. `estimated` rows get the point with the house 80% band (`intervals.band`: assumed +-25% on Ada until 10 settled errors); `measured_*` rows abstain ("measured, not a prediction"); `calibrated` rows abstain with check `mode` (llmfit fitted them to target-chip runs, so they are not zero_shot); pp512 abstains (llmfit makes no prompt-speed claim). New suite `suites/oref_h2.yaml` (`src/chipcast/llmfit_suite.py`): the 35 rows of the offload referee's stamped H2 manifest (sha256 `7e12803d`) x metrics `tok_s` (tg128) and new `pp_tok_s` (pp512, higher is better). The manifest and the 41 raw files sit in `research/llmfit/h2/`. On rtx4090 the predictor reproduces all 35 frozen tg128 values. No llmfit run, no dependency, no ledger write. Tests: `tests/test_issue16_llmfit_estimate.py`.

@@ -27,7 +27,7 @@ PROMPT_CLASSES = {
     "long_ctx": (256, 17919, 100, 256),
 }
 LLM1_METRICS = ("tok_s", "ttft_ms")
-METRICS = {"tok_s": "higher", "ttft_ms": "lower", "answer_ms": "lower"}
+METRICS = {"tok_s": "higher", "ttft_ms": "lower", "answer_ms": "lower", "pp_tok_s": "higher"}  # fmt: skip
 MEASURE = {
     "tok_s": "median over the class prompts of e2e_tps (reply tokens / generate() wall s) in flung_bench.py",
     "ttft_ms": "median over the class prompts of 1000 * ttft_s (generate() start to first block) in flung_bench.py",

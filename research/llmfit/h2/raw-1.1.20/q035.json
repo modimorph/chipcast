@@ -1,0 +1,117 @@
+{
+  "models": [
+    {
+      "best_quant": "Q8_0",
+      "capabilities": [
+        "Tool Use"
+      ],
+      "capability_ids": [
+        "tool_use"
+      ],
+      "category": "Chat",
+      "context_length": 1048576,
+      "disk_size_gb": 8.43,
+      "effective_context_length": 640,
+      "estimate_basis": {
+        "assumed_context": 640,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": 1008.0,
+        "local_calibration": null,
+        "method": "gpu_bandwidth_roofline"
+      },
+      "estimate_confidence": "estimated",
+      "estimate_confidence_label": "estimated",
+      "estimated_tps": 69.0,
+      "fit_label": "Perfect",
+      "fit_level": "Perfect",
+      "format": "gguf",
+      "gguf_sources": [
+        {
+          "provider": "unsloth",
+          "repo": "unsloth/Llama-3.1-8B-Instruct-GGUF"
+        }
+      ],
+      "installed": false,
+      "is_moe": false,
+      "layout_refusal": null,
+      "license": "llama3.1",
+      "measured_tps": null,
+      "memory_available_gb": 23.99,
+      "memory_required_gb": 9.01,
+      "moe_offloaded_gb": null,
+      "name": "meta-llama/Llama-3.1-8B-Instruct",
+      "notes": [
+        "Context capped at 640 tokens for estimation (model supports up to 1048576; use --max-context to override)",
+        "GPU: model loaded into VRAM",
+        "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+        "Baseline estimated speed: 69.0 tok/s"
+      ],
+      "ollama_name": "llama3.1:8b",
+      "parameter_count": "8.0B",
+      "params_b": 8.03,
+      "prefill_tps": null,
+      "provider": "Meta",
+      "quantization": "Q4_K_M",
+      "release_date": "2025-12-09",
+      "run_mode": "GPU",
+      "run_mode_label": "GPU",
+      "runnable": true,
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 93.3,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 83.3,
+        "speed": 100.0
+      },
+      "supports_tp": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "total_memory_gb": 9.01,
+      "tp_size": null,
+      "ttft_ms": null,
+      "usable_context": 119412,
+      "use_case": "Instruction following, chat",
+      "utilization_pct": 37.6,
+      "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    }
+  ],
+  "system": {
+    "available_ram_gb": 105.21,
+    "backend": "CUDA",
+    "cpu_cores": 32,
+    "cpu_name": "Intel(R) Core(TM) i9-14900K",
+    "gpu_available_gb": 23.17,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "gpu_vram_gb": 23.99,
+    "gpus": [
+      {
+        "backend": "CUDA",
+        "count": 1,
+        "free_vram_gb": 23.17,
+        "memory_bandwidth_gbps": 1008.0,
+        "name": "NVIDIA GeForce RTX 4090",
+        "pcie_links": [
+          {
+            "generation": 4,
+            "index": 0,
+            "max_generation": 4,
+            "max_width": 16,
+            "width": 8
+          }
+        ],
+        "unified_memory": false,
+        "vram_gb": 23.99
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 127.75,
+    "unified_memory": false
+  }
+}

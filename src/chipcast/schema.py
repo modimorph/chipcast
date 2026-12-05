@@ -102,6 +102,7 @@ ALLOWED_PREDICTORS: frozenset[tuple[str, str]] = frozenset(
         ("wave_scaling", "default"),
         ("roofline_floor", "candidate"),
         ("decode_budget", "candidate"),
+        ("llmfit_estimate", "baseline"),
         ("eff_transfer", "rough_prior"),
     }
 )

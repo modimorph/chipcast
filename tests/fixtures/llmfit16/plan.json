@@ -1,0 +1,1 @@
+{"model_name": "Qwen/Qwen3-1.7B", "context": 640, "quantization": "Q4_K_M", "run_paths": [{"path": "gpu", "feasible": true, "estimated_tps": 545.7391459492642}, {"path": "cpu_offload", "feasible": true, "estimated_tps": 545.7391459492642}, {"path": "cpu_only", "feasible": true, "estimated_tps": 11.886363974273744}]}

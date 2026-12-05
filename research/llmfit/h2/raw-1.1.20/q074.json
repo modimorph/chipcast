@@ -1,0 +1,127 @@
+{
+  "models": [
+    {
+      "best_quant": "Q4_K_M",
+      "capabilities": [
+        "Vision",
+        "Tool Use"
+      ],
+      "capability_ids": [
+        "vision",
+        "tool_use"
+      ],
+      "category": "Multimodal",
+      "context_length": 262144,
+      "disk_size_gb": 20.85,
+      "effective_context_length": 17024,
+      "estimate_basis": {
+        "assumed_context": 17024,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": 1008.0,
+        "local_calibration": null,
+        "method": "gpu_bandwidth_roofline"
+      },
+      "estimate_confidence": "estimated",
+      "estimate_confidence_label": "estimated",
+      "estimated_tps": 110.8,
+      "fit_label": "Marginal",
+      "fit_level": "Marginal",
+      "format": "gguf",
+      "gguf_sources": [
+        {
+          "provider": "unsloth",
+          "repo": "unsloth/Qwen3.6-35B-A3B-GGUF"
+        },
+        {
+          "provider": "ggml-org",
+          "repo": "ggml-org/Qwen3.6-35B-A3B-GGUF"
+        },
+        {
+          "provider": "mradermacher",
+          "repo": "mradermacher/Qwen3.6-35B-A3B-GGUF"
+        }
+      ],
+      "installed": false,
+      "is_moe": true,
+      "layout_refusal": null,
+      "license": "apache-2.0",
+      "measured_tps": null,
+      "memory_available_gb": 23.99,
+      "memory_required_gb": 21.68,
+      "moe_offloaded_gb": null,
+      "name": "Qwen/Qwen3.6-35B-A3B",
+      "notes": [
+        "Context capped at 17024 tokens for estimation (model supports up to 262144; use --max-context to override)",
+        "GPU: all MoE experts loaded into VRAM",
+        "MoE: all 256 experts in VRAM at Q4_K_M (21.7 GB)",
+        "Baseline estimated speed: 110.8 tok/s"
+      ],
+      "ollama_name": null,
+      "parameter_count": "36.0B",
+      "params_b": 35.95,
+      "prefill_tps": null,
+      "provider": "Alibaba",
+      "quantization": "Q4_K_M",
+      "release_date": "2026-09-14",
+      "run_mode": "GPU",
+      "run_mode_label": "GPU",
+      "runnable": true,
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 80.1,
+      "score_components": {
+        "context": 100.0,
+        "fit": 59.5,
+        "quality": 72.3,
+        "speed": 100.0
+      },
+      "supports_tp": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "total_memory_gb": 21.68,
+      "tp_size": null,
+      "ttft_ms": null,
+      "usable_context": 113060,
+      "use_case": "Multimodal, vision and text",
+      "utilization_pct": 90.4,
+      "verify_command": "llama-bench -m <path-to-Q4_K_M-gguf> -ngl 99 -p 512 -n 128"
+    }
+  ],
+  "system": {
+    "available_ram_gb": 105.09,
+    "backend": "CUDA",
+    "cpu_cores": 32,
+    "cpu_name": "Intel(R) Core(TM) i9-14900K",
+    "gpu_available_gb": 23.17,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "gpu_vram_gb": 23.99,
+    "gpus": [
+      {
+        "backend": "CUDA",
+        "count": 1,
+        "free_vram_gb": 23.17,
+        "memory_bandwidth_gbps": 1008.0,
+        "name": "NVIDIA GeForce RTX 4090",
+        "pcie_links": [
+          {
+            "generation": 4,
+            "index": 0,
+            "max_generation": 4,
+            "max_width": 16,
+            "width": 8
+          }
+        ],
+        "unified_memory": false,
+        "vram_gb": 23.99
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 127.75,
+    "unified_memory": false
+  }
+}

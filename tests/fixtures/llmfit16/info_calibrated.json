@@ -1,0 +1,1 @@
+{"models": [{"name": "Qwen/Qwen3-1.7B", "estimate_confidence": "calibrated", "estimate_basis": {"assumed_context": 640, "ddr_bandwidth_gbps": null, "efficiency": 0.55, "gpu_bandwidth_gbps": 1008.0, "method": "gpu_bandwidth_roofline", "local_calibration": 0.4}, "estimated_tps": 218.3, "measured_tps": null, "prefill_tps": null}]}

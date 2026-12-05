@@ -1,0 +1,114 @@
+{
+  "models": [
+    {
+      "best_quant": "Q8_0",
+      "capabilities": [],
+      "capability_ids": [],
+      "category": "General",
+      "context_length": 128000,
+      "disk_size_gb": 8.76,
+      "effective_context_length": 640,
+      "estimate_basis": {
+        "assumed_context": 640,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": 1008.0,
+        "local_calibration": null,
+        "method": "gpu_bandwidth_roofline"
+      },
+      "estimate_confidence": "estimated",
+      "estimate_confidence_label": "estimated",
+      "estimated_tps": 362.7,
+      "fit_label": "Perfect",
+      "fit_level": "Perfect",
+      "format": "gguf",
+      "gguf_sources": [
+        {
+          "provider": "unsloth",
+          "repo": "unsloth/LFM2-8B-A1B-GGUF"
+        }
+      ],
+      "installed": false,
+      "is_moe": true,
+      "layout_refusal": null,
+      "license": "lfm1.0",
+      "measured_tps": null,
+      "memory_available_gb": 23.99,
+      "memory_required_gb": 9.29,
+      "moe_offloaded_gb": null,
+      "name": "LiquidAI/LFM2-8B-A1B",
+      "notes": [
+        "Context capped at 640 tokens for estimation (model supports up to 128000; use --max-context to override)",
+        "GPU: all MoE experts loaded into VRAM",
+        "MoE: all 32 experts in VRAM at Q8_0 (9.3 GB)",
+        "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+        "Baseline estimated speed: 362.7 tok/s"
+      ],
+      "ollama_name": "lfm2:8b-a1b",
+      "parameter_count": "8.3B",
+      "params_b": 8.34,
+      "prefill_tps": null,
+      "provider": "Liquid AI",
+      "quantization": "Q4_K_M",
+      "release_date": "2025-10-07",
+      "run_mode": "GPU",
+      "run_mode_label": "GPU",
+      "runnable": true,
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 75.3,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 45.0,
+        "speed": 100.0
+      },
+      "supports_tp": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "total_memory_gb": 9.29,
+      "tp_size": null,
+      "ttft_ms": null,
+      "usable_context": 128000,
+      "use_case": "General purpose text generation",
+      "utilization_pct": 38.7,
+      "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    }
+  ],
+  "system": {
+    "available_ram_gb": 105.08,
+    "backend": "CUDA",
+    "cpu_cores": 32,
+    "cpu_name": "Intel(R) Core(TM) i9-14900K",
+    "gpu_available_gb": 23.17,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "gpu_vram_gb": 23.99,
+    "gpus": [
+      {
+        "backend": "CUDA",
+        "count": 1,
+        "free_vram_gb": 23.17,
+        "memory_bandwidth_gbps": 1008.0,
+        "name": "NVIDIA GeForce RTX 4090",
+        "pcie_links": [
+          {
+            "generation": 4,
+            "index": 0,
+            "max_generation": 4,
+            "max_width": 16,
+            "width": 8
+          }
+        ],
+        "unified_memory": false,
+        "vram_gb": 23.99
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 127.75,
+    "unified_memory": false
+  }
+}
