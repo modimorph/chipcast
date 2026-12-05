@@ -668,3 +668,9 @@ Workloads can use the issue's explicit query and KV dimensions or the square sel
 ## Copy validation, host memory families and attention dimension bounds (5 Dec 2026)
 
 Validate boolean copy parameters before integer coercion so a true byte count cannot become a one-byte transfer. Derive the host-to-device family from the pinned flag so rows with omitted labels enter the same scoring group as explicitly labeled rows of the same memory type. Bound each attention prefill dimension at 2³¹ inclusive so its FLOP and byte counts fit within the floating-point range used by the roofline.
+
+## Offload kinds nvme_read and moe_offload_decode (issue #83, 5 Dec 2026, version 0.35.0)
+- **Tier split, not a roofline.** `offload_bytes`: VRAM = dense + r x E; host = (1 - r) x E, of which the CPU share F is read from RAM by CPU experts and the rest is uploaded over PCIe. r = share of the token's active expert bytes found in VRAM (static `--n-cpu-moe`: the GPU-expert layers; expert cache: hits). F = 1 for static offload (llama.cpp b12977 computes the experts of the first n_cpu_moe layers on the CPU at batch 1); F = `--moe-cache-cpu-share` for the cache. Bytes are weights only: KV reads depend on depth and stay with the predictor.
+- **Why analytic refuses it.** The metric is tok/s per token, not ms per call. A one-call roofline on it would mix units, so `spec_roofline`, `roofline_floor`, `wave_scaling` and `eff_transfer` abstain, as for `llm_decode`.
+- **nvme_read bandwidth is a host number.** Cards hold chip numbers only (the WP6E host profile split). Until a host profile carries an NVMe rate, `spec_roofline` abstains with `nvme_read_gb_s` in the reason. Measured on the PC outside the ledger: 7.1 GB/s (offload-referee WP5).
+- **Freeze first.** Both kinds are in `FREEZE_FIRST_KINDS`: no measurement of them is stored unless a freeze that holds its id was stamped before its start.

@@ -15,6 +15,7 @@ from chipcast.workloads import analytic, bw_field, peak_field
 BW_FIELDS = {
     "bw": ("mem_bandwidth_gb_s", "bandwidth"),
     "pcie": ("pcie_gb_s", "pcie_gb_s"),
+    "nvme": ("nvme_read_gb_s", "nvme_read_gb_s (a host number; cards have none)"),
 }
 
 
@@ -22,7 +23,7 @@ def card_number(card: Card, field: str) -> float:
     """A positive card number, or ValueError (a null field is a missing source)."""
     if field in BW_FIELDS:
         attr, label = BW_FIELDS[field]
-        obj = getattr(card, attr)
+        obj = getattr(card, attr, None)
     else:
         obj, label = getattr(card.peak_tflops, field), field
     v = obj.value if obj is not None else None

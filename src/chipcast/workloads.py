@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from chipcast.schema import Workload, copy_h2d_family
+from chipcast.schema import Workload, copy_h2d_family, nvme_read_family
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
@@ -105,8 +105,12 @@ def analytic(w: Workload) -> Analytic:
     if w.kind == "copy":
         n = _dim(w, "bytes")
         return Analytic(0.0, 2.0 * n)  # read + write
-    if w.kind == "copy_h2d":
+    if w.kind in ("copy_h2d", "nvme_read"):
         return Analytic(0.0, float(_dim(w, "bytes")))
+    if w.kind == "moe_offload_decode":
+        raise ValueError(
+            "moe_offload_decode is a per-token tier split, not one call; see offload_bytes"
+        )
     if w.kind in ("gemm", "gemv"):
         m, n, k = _gemm_mnk(w)
         dt = dtype_info(w)
@@ -145,13 +149,32 @@ def peak_field(w: Workload) -> str:
 
 
 def bw_field(w: Workload) -> str:
-    return "pcie" if w.kind == "copy_h2d" else "bw"
+    return {"copy_h2d": "pcie", "nvme_read": "nvme"}.get(w.kind, "bw")
+
+
+@dataclass(frozen=True)
+class OffloadBytes:
+    vram: float
+    ram_cpu: float
+    link: float
+
+
+def offload_bytes(w: Workload) -> OffloadBytes:
+    if w.kind != "moe_offload_decode":
+        raise ValueError(f"no offload tier split for kind {w.kind!r}")
+    p = w.params
+    experts, dense = float(p["expert_bytes"]), float(p["dense_bytes"])
+    resident, cpu = float(p["resident_share"]), float(p["cpu_share"])
+    host = (1.0 - resident) * experts
+    return OffloadBytes(dense + resident * experts, host * cpu, host * (1.0 - cpu))
 
 
 def family(w: Workload) -> str:
     """Workload family for cluster resampling (kind x shape family)."""
     if w.kind == "copy_h2d":
         return copy_h2d_family(w.params["pinned"])
+    if w.kind == "nvme_read":
+        return nvme_read_family(w.params["direct"])
     return str(w.params.get("family", w.kind))
 
 

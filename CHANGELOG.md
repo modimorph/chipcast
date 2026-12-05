@@ -298,3 +298,7 @@ Hybrid bench timing, issue #41 (WP8b). `bench/run_suite.py --timing hybrid` time
 ## 0.34.0 (2026-12-05)
 
 Copy workloads reject boolean byte counts, and host-to-device copies reject boolean pinned flags and infer their family from the validated flag. Attention prefill rejects dimensions above 2³¹ before roofline estimation.
+
+## 0.35.0 (2026-12-05)
+
+Offload kinds, issue #83 (RECOMMENDATION change 1). New kind `nvme_read` (params `bytes`, `direct` 0 or 1, families `nvme_read.direct` and `nvme_read.buffered`): one read of `bytes`, no FLOPs; its bandwidth is a host number (`bw_field` = `nvme`), so `spec_roofline` and `roofline_floor` abstain until a host profile holds it. New kind `moe_offload_decode` (one decoded token of a MoE model with experts partly in host RAM; params `expert_bytes`, `dense_bytes`, `resident_share`, `cpu_share`, `moe_cache_mib`, `metric` tok_s or pp_tok_s): `workloads.offload_bytes` splits the token's weight bytes into VRAM, host RAM read by CPU experts, and PCIe uploads; `analytic` refuses it, so every single-call predictor abstains. Both kinds join the freeze-order guard (`FREEZE_FIRST_KINDS`). New test file `tests/test_issue83_offload_kinds.py`.

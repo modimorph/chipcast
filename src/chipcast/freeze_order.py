@@ -58,7 +58,7 @@ def held(w: Mapping[str, Any]) -> bool:
         return True
 
 
-FREEZE_FIRST_KINDS = frozenset({"copy_h2d"})
+FREEZE_FIRST_KINDS = frozenset({"copy_h2d", "nvme_read", "moe_offload_decode"})
 
 
 def guarded(w: Mapping[str, Any]) -> bool:

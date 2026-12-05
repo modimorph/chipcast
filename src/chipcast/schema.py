@@ -79,6 +79,8 @@ Kind = Literal[
     "llm_decode",
     "copy_h2d",
     "attn_prefill",
+    "nvme_read",
+    "moe_offload_decode",
 ]
 TransferMode = Literal["zero_shot", "calibrated"]
 InstrMatch = Literal["same", "differs", "unknown"]
@@ -242,6 +244,20 @@ class Card(_Strict):
         return out
 
 
+NUMERIC_PARAMS = {
+    "copy": ("bytes",),
+    "copy_h2d": ("bytes", "pinned"),
+    "nvme_read": ("bytes", "direct"),
+    "moe_offload_decode": (
+        "expert_bytes",
+        "dense_bytes",
+        "moe_cache_mib",
+        "resident_share",
+        "cpu_share",
+    ),
+}
+
+
 class Workload(_Strict):
     workload_id: str
     suite: str
@@ -256,9 +272,8 @@ class Workload(_Strict):
         if not isinstance(value, Mapping):
             return value
         kind = info.data.get("kind")
-        if kind in ("copy", "copy_h2d"):
-            keys = ("bytes", "pinned") if kind == "copy_h2d" else ("bytes",)
-            for key in keys:
+        if kind in NUMERIC_PARAMS:
+            for key in NUMERIC_PARAMS[kind]:
                 raw = value.get(key)
                 if raw is True or raw is False:
                     raise ValueError(
@@ -301,6 +316,10 @@ class Workload(_Strict):
     def _check_kind(self) -> Workload:
         if self.kind == "copy_h2d":
             _check_copy_h2d(self.dtype, self.params)
+        if self.kind == "nvme_read":
+            _check_nvme_read(self.dtype, self.params)
+        if self.kind == "moe_offload_decode":
+            _check_moe_offload(self.dtype, self.params)
         if self.kind == "attn_prefill":
             if self.dtype != "bf16":
                 raise ValueError("attn_prefill: dtype must be bf16")
@@ -330,6 +349,51 @@ def _check_copy_h2d(dtype: str | None, params: dict[str, int | float | str]) -> 
         raise ValueError(f"copy_h2d: family must be {want!r} for pinned={int(pinned)}")
     if dtype is not None:
         raise ValueError(f"copy_h2d: dtype must be null (raw bytes), got {dtype!r}")
+
+
+def nvme_read_family(direct: float | str) -> str:
+    return "nvme_read.direct" if direct else "nvme_read.buffered"
+
+
+def _check_nvme_read(dtype: str | None, params: dict[str, int | float | str]) -> None:
+    n, direct = params.get("bytes"), params.get("direct")
+    if not _whole(n) or n <= 0:
+        raise ValueError(
+            f"nvme_read: param 'bytes' must be a positive integer, got {n!r}"
+        )
+    if not _whole(direct) or direct not in (0, 1):
+        raise ValueError(f"nvme_read: param 'direct' must be 0 or 1, got {direct!r}")
+    want = nvme_read_family(direct)
+    if params.get("family", want) != want:
+        raise ValueError(f"nvme_read: family must be {want!r} for direct={int(direct)}")
+    if dtype is not None:
+        raise ValueError(f"nvme_read: dtype must be null (raw bytes), got {dtype!r}")
+
+
+OFFLOAD_METRICS = ("tok_s", "pp_tok_s")
+
+
+def _check_moe_offload(dtype: str | None, params: dict[str, int | float | str]) -> None:
+    for key, low in (("expert_bytes", 1), ("dense_bytes", 0), ("moe_cache_mib", 0)):
+        v = params.get(key)
+        if not _whole(v) or v < low:
+            raise ValueError(
+                f"moe_offload_decode: param {key!r} must be an integer >= {low}, got {v!r}"
+            )
+    for key in ("resident_share", "cpu_share"):
+        v = params.get(key)
+        if isinstance(v, bool) or not isinstance(v, int | float) or not 0 <= v <= 1:
+            raise ValueError(
+                f"moe_offload_decode: param {key!r} must be a number in [0, 1], got {v!r}"
+            )
+    if params.get("metric") not in OFFLOAD_METRICS:
+        raise ValueError(
+            f"moe_offload_decode: param 'metric' must be one of {OFFLOAD_METRICS}"
+        )
+    if dtype is not None:
+        raise ValueError(
+            "moe_offload_decode: dtype must be null (the quant is a param)"
+        )
 
 
 # ---------------------------------------------------------------- prediction
