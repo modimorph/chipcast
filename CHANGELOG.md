@@ -342,3 +342,7 @@ Control-subset drift (issue #62 step 2): `chipcast.control_drift` (control gap o
 ## 0.42.1 (2026-12-05)
 
 Docs only (G4 release check). New `docs/OFFLOAD-AND-TIMING.md`: the kinds `copy_h2d`, `attn_prefill`, `nvme_read` and `moe_offload_decode`; the wrapped predictors `llmfit_estimate`, `oref_offload` and `oref_llmfit`; `host_link` (descriptive, calibrated in substance, its cell INSUFFICIENT); opt-in graph and hybrid timing with the measured bars; and the 5 Dec 2026 RTX 4090 results with sources: blind-grid cell `oref_offload` `moe_offload_decode` FAIL (22.49%, n 30), H1 grid bar MET (13.88%, n 84). README status line now names the current version (it said 0.1.0) and links the page. No code, test or ledger change.
+
+## 0.42.2 (2026-12-05)
+
+Docs only. `CLAUDE.md` and `DECISIONS.md` now match the 22 Nov 2026 rule: agents may post `/approve <sha>` and merge once tests and gates pass (the owner, 5 Dec 2026: internal home app). Push to main, force push, PR review, the protected approval comment and spend config writes stay forbidden. No code change.

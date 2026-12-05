@@ -706,3 +706,9 @@ Validate boolean copy parameters before integer coercion so a true byte count ca
 - **Threshold = the noise floor of the control rows**, as #62 says: median over between-session pairs of the median control gap. Five clean sessions (ledger `rtx4090-20261118a`, four 5 Dec queue jobs), 10 pairs: 0.056%. The H100 30.5% is another chip and mostly short rows; not used.
 - **Result.** WP8b job 1 drift 0.073% (flag), job 2 0.035% (no flag). Rules were written before the computation. F is dominated by same-day pairs; a new different-day session would raise it.
 - **Report flag only.** No settle change, no gate change.
+
+## Agents approve and merge (5 Dec 2026, the owner: internal home app, not production)
+- Agents may post `/approve <head sha>` and merge a PR once tests and `make gate` pass and CI is green. Rule since 22 Nov 2026; `CLAUDE.md` now says so.
+- Still forbidden: push to `main`, force push, PR review, the protected approval comment, agent writes to the spend config files.
+- Supersedes the lines in S0 (d) and the build-phase note that forbid agent `/approve` and `gh pr merge`.
+- Open: the tracked `.claude/hooks/guard.py` still blocks both. It is protected, so only the owner changes it.
