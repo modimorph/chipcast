@@ -330,3 +330,7 @@ Suite `oref_h1` (issue #83): the offload referee's H1 grid `oref.wp10.h1.v1` (44
 ## 0.41.1 (2026-12-05)
 
 Docs only (fresh-user test, issue-free): README quick start now states the measured `make gate` time (5:44 on an Apple M2 Pro, was "about 4 minutes"), says no GPU is needed for the quick start. `uv.lock` now carries the project version 0.41.1: it said 0.40.0 while `pyproject.toml` said 0.41.0, so every `uv run` printed `Uninstalled 1 package` and `Installed 1 package` (measured: the lines are gone on the second run after the fix).
+
+## 0.41.2 (2026-12-05)
+
+Docs only (fresh-user test): the README contributing section now says every pull request, even docs-only, needs a patch bump in `pyproject.toml`, a `## <version>` CHANGELOG heading and `uv lock --offline`, and quotes the two `acceptance` failure messages.
