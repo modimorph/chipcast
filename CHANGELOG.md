@@ -322,3 +322,7 @@ Host-link term for `copy_h2d`, issue #83 (WP6E). New host profile `hosts/pc4090.
 ## 0.40.0 (2026-12-05)
 
 `freeze --bar` refuses a bar that can never be met: when the bar's suite holds fewer workload families of the bar's kind than `min_families`, `prereg.bar_file` raises `BarError` before anything reaches the ledger (new `prereg.suite_families`). Example: kind `copy_h2d` has 2 families (`copy_h2d.pinned`, `copy_h2d.pageable`), so an h2d1 bar with `min_families` 5 stays INSUFFICIENT for any number of runs. Stamped bars are unchanged. New test file `tests/test_issue83_bar_families.py`.
+
+## 0.41.0 (2026-12-05)
+
+Suite `oref_h1` (issue #83): the offload referee's H1 grid `oref.wp10.h1.v1` (44 offload rows x tg128, pp512: 21 MoE static, 19 dense `-ngl` split, 4 MoE cache; 10 models; depth 0 and 2048) as 88 workloads, arms `offload_budget@0.1.0:roofline` (`oref_offload`) and `llmfit@1.1.20:as_shipped` (`oref_llmfit`). Data in `research/oref/wp10-h1/`. No in-VRAM control rows, so kind `all` holds offload rows only. New test file `tests/test_issue83_oref_h1.py`.

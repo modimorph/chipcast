@@ -697,3 +697,6 @@ Validate boolean copy parameters before integer coercion so a true byte count ca
 - **Why.** The stamped h2d1 bars (host_link <= 10 % in `h2d1.rtx4090.20261205T143307`, spec_roofline <= 20 % in `h2d1.rtx4090.20261205T130952`) ask for 5 families. Kind `copy_h2d` has 2. The settled host_link cell is n=22, families=2, INSUFFICIENT, and non-held-out repeats never add to n, so no later run can change that.
 - **Rule.** `freeze --bar` counts the families of the bar's suite whose kind matches the bar's kind (`all` counts every kind). Fewer than `min_families` refuses the bar. It counts the suite, not this freeze's predictions: n may still grow over later freezes.
 - **Stamped bars stay as they are.** Reports must not cite the two h2d1 bars as pass or fail.
+
+## Suite oref_h1 (issue #83, 5 Dec 2026, version 0.41.0)
+- Frozen in chipcast before the first H1 job, with the bar `oref_offload` mdape_pct at most 20 %, kind `all`, min_n 30, min_families 5. Kind `moe_offload_decode` alone has 3 MoE models (5 families only if the cache rows settle), so the bar uses `all`; the grid has no in-VRAM rows, so `all` is the offload cell.

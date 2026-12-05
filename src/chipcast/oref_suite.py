@@ -53,6 +53,17 @@ SUITES = {
             "lfm2-8b-a1b": "057be639b3de0de1f37968037fae4802d27c128a4523ae62c2515836b7c74f9e",
         },
     ),
+    "oref_h1": OrefSuite(
+        "research/oref/wp10-h1/manifest.json",
+        "61940e1c3360a3748ab1f2768a03b80a7a3f892f748823ce0471dad4f8a5a65e",
+        "offload_budget@0.1.0:roofline",
+        "llmfit@1.1.20:as_shipped",
+        {
+            "qwen4-35b-a3b": "4b11c7b6e9fda997dbb1609196226f201e8edbab28957b1b832dfe5e20b0a6c7",
+            "gpt-oss-20b": "65c898d345e74ff0c92561a518fc5762733e7a4af5d549f1540725b71d53d452",
+            "lfm2-8b-a1b": "057be639b3de0de1f37968037fae4802d27c128a4523ae62c2515836b7c74f9e",
+        },
+    ),
 }
 
 
