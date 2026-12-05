@@ -33,7 +33,7 @@ from chipcast.predictors.records import build_records, write_abstentions
 from chipcast.predictors.roofline_floor import RooflineFloor
 from chipcast.predictors.spec_roofline import SpecRoofline
 from chipcast.predictors.wave_scaling import WaveScaling
-from chipcast.prereg import BarError, bar_file, bar_path
+from chipcast.prereg import BarError, bar_file, bar_path, suite_families
 from chipcast.schema import Card, Kernel, Prediction, sha256_hex
 from chipcast.witness import (
     TSA_CHAIN_DIR,
@@ -280,7 +280,8 @@ def freeze_chip(
         repo, chip, suite, predictors, version=version, source_run=source_run, led=led
     )
     try:  # the bar is committed before the stamp, in this freeze's slot (issue #63)
-        data = None if bar is None else bar_file(preds, bar, suite)
+        fams = None if bar is None else suite_families(repo, suite)
+        data = None if bar is None else bar_file(preds, bar, suite, fams)
     except BarError as e:
         raise LoopError(str(e)) from None
     slot = led.root / (rel := bar_path(_previous_manifest_sha(led), chip))

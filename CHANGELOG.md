@@ -318,3 +318,7 @@ Host-link term for `copy_h2d`, issue #83 (WP6E). New host profile `hosts/pc4090.
 ## 0.39.0 (2026-12-05)
 
 `oref_suite rebind` now needs `--run-id` and writes it on every line, keeping the referee job id in `provider_job.job_id`. Settle refuses a line whose `run_id` is not the run file's, so referee lines (one job id each) stored under one run id failed `workload_env` on every line. `rebind` also refuses a workload with two lines (settle refuses both) and a freeze id of another suite. New test file `tests/test_issue83_rebind_run_id.py`.
+
+## 0.40.0 (2026-12-05)
+
+`freeze --bar` refuses a bar that can never be met: when the bar's suite holds fewer workload families of the bar's kind than `min_families`, `prereg.bar_file` raises `BarError` before anything reaches the ledger (new `prereg.suite_families`). Example: kind `copy_h2d` has 2 families (`copy_h2d.pinned`, `copy_h2d.pageable`), so an h2d1 bar with `min_families` 5 stays INSUFFICIENT for any number of runs. Stamped bars are unchanged. New test file `tests/test_issue83_bar_families.py`.

@@ -7,6 +7,7 @@ the stamp, so the manifest's `git_parent` covers it. No verdict yet: a later rel
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -79,21 +80,48 @@ def load_bar(data: Any) -> PreregisteredBar:
         raise BarError(f"pre-registered bar refused: {errs}") from None
 
 
-def bar_file(preds: list[S.Prediction], data: Any, suite: str) -> bytes:
+def bar_file(
+    preds: list[S.Prediction],
+    data: Any,
+    suite: str,
+    families: Iterable[tuple[str, str]] | None = None,
+) -> bytes:
     """The bytes of a bar that fits this freeze's predictions, or BarError."""
     bar = load_bar(data)
     if bar.suite != suite:
         raise BarError(f"the bar is for suite {bar.suite!r}, this freeze is {suite!r}")
     same = ("klass", "instr_match", "slice", "transfer_mode")
-    if not any(
-        p.predictor.name == bar.predictor
+    cell = [
+        p
+        for p in preds
+        if p.predictor.name == bar.predictor
         and CHIP_TIER.get(p.chip) == bar.tier
         and all(getattr(p, k) == getattr(bar, k) for k in same)
         and bar.kind in ("all", p.kind)
-        for p in preds
-    ):
+    ]
+    if not cell:
         raise BarError(f"no prediction of {bar.predictor} falls in the bar's cell")
+    if families is not None:
+        fams = {f for kind, f in families if bar.kind in ("all", kind)}
+        if len(fams) < bar.min_families:
+            raise BarError(
+                f"suite {suite} has {len(fams)} workload families of kind {bar.kind}, "
+                f"min_families is {bar.min_families}: the bar can never be met"
+            )
     return bar_bytes(bar)
+
+
+def suite_families(repo: Path, suite: str) -> set[tuple[str, str]]:
+    from chipcast.workloads import family, load_suite, v0_workloads
+
+    if suite == "v0":
+        ws = v0_workloads()
+    else:
+        try:
+            ws = load_suite(repo / "suites" / f"{suite}.yaml")
+        except (OSError, ValueError, KeyError):
+            ws = []
+    return {(w.kind, family(w)) for w in ws}
 
 
 def bar_path(prev_manifest_sha256: str, chip: str) -> str:
