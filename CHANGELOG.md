@@ -326,3 +326,7 @@ Host-link term for `copy_h2d`, issue #83 (WP6E). New host profile `hosts/pc4090.
 ## 0.41.0 (2026-12-05)
 
 Suite `oref_h1` (issue #83): the offload referee's H1 grid `oref.wp10.h1.v1` (44 offload rows x tg128, pp512: 21 MoE static, 19 dense `-ngl` split, 4 MoE cache; 10 models; depth 0 and 2048) as 88 workloads, arms `offload_budget@0.1.0:roofline` (`oref_offload`) and `llmfit@1.1.20:as_shipped` (`oref_llmfit`). Data in `research/oref/wp10-h1/`. No in-VRAM control rows, so kind `all` holds offload rows only. New test file `tests/test_issue83_oref_h1.py`.
+
+## 0.41.1 (2026-12-05)
+
+Docs only (fresh-user test, issue-free): README quick start now states the measured `make gate` time (5:44 on an Apple M2 Pro, was "about 4 minutes"), says no GPU is needed for the quick start. `uv.lock` now carries the project version 0.41.1: it said 0.40.0 while `pyproject.toml` said 0.41.0, so every `uv run` printed `Uninstalled 1 package` and `Installed 1 package` (measured: the lines are gone on the second run after the fix).

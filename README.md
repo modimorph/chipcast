@@ -40,10 +40,10 @@ uv run --frozen chipcast readme-table                    # the README results ta
 make -n predict CHIP=h100_sxm SUITE=v0                   # prints the CLI call; make also has freeze, settle, report, bench-modal
 uv run --frozen python bench/run_suite.py --dry-run | wc -l  # 56 workloads, no GPU, no torch
 uv run --frozen python runners/modal_app.py --dry-run --chip h100_sxm  # plan only, no Modal call
-make gate                                                  # ruff, pytest, 8 gates; about 4 minutes
+make gate                                                  # ruff, pytest, 8 gates; about 6 minutes (5:44 measured on an Apple M2 Pro laptop)
 ```
 
-Run every `chipcast` command from the repository root. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`, `ots-upgrade`, `ots-stamp`, `sync-workflow`) call the sigstore timestamp service or other services and push to `origin/ledger`. `score`, `spend` and `verify` only read. An expected failure prints one line, `error: <reason>`, and exits 1. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run the writing commands.
+Run every `chipcast` command from the repository root. No GPU, model download or Modal account is needed for any command in the block above. The commands that write to the ledger (`freeze`, `store-run`, `settle`, `report`, `ots-upgrade`, `ots-stamp`, `sync-workflow`) call the sigstore timestamp service or other services and push to `origin/ledger`. `score`, `spend` and `verify` only read. An expected failure prints one line, `error: <reason>`, and exits 1. Read [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md) before you run the writing commands.
 
 ## Repository layout
 
