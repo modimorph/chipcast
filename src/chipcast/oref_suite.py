@@ -1,6 +1,6 @@
 """Offload-referee suites (issue #83): the rows of a stamped `oref.manifest/v1` as chipcast workloads, offload rows as `moe_offload_decode` with tier params from the referee's GGUF geometry, in-VRAM rows as `llm_decode`, ids `oref.<row_id>.<metric>` as `oref settle --chipcast-out` writes them.
 
-Regenerate a suite file: `uv run --frozen python -m chipcast.oref_suite suite <name>`. Bind referee lines to a chipcast freeze: `... rebind <name> IN OUT --freeze-id F --freeze-sha SHA`.
+Regenerate a suite file: `uv run --frozen python -m chipcast.oref_suite suite <name>`. Bind referee lines to a chipcast freeze and one store run: `... rebind <name> IN OUT --freeze-id F --freeze-sha SHA --run-id R`.
 """
 
 from __future__ import annotations
@@ -129,20 +129,30 @@ def all_oref_workloads(root: Path = ROOT) -> list[Workload]:
     return [w for name in there for w in oref_workloads(name, root)]
 
 
-def rebind(name: str, lines: list[dict], freeze_id: str, freeze_sha: str) -> list[dict]:
+def rebind(
+    name: str,
+    lines: list[dict],
+    freeze_id: str,
+    freeze_sha: str,
+    run_id: str | None = None,
+) -> list[dict]:
     s = SUITES[name]
     want = manifest(ROOT / s.manifest, s.sha256)["freeze_id"]
     ids = {w.workload_id for w in oref_workloads(name)}
-    out = []
+    out, seen = [], set()
     for d in lines:
         if (d.get("freeze_id"), d.get("freeze_sha")) != (want, s.sha256):
             raise ValueError(f"{d.get('run_id')}: not a line of referee freeze {want}")
         if d.get("workload_id") not in ids:
             raise ValueError(f"{d.get('workload_id')!r} is not in suite {name}")
+        if d["workload_id"] in seen:
+            raise ValueError(f"{d['workload_id']!r} has two lines; settle refuses both")
+        seen.add(d["workload_id"])
         job = {**d["provider_job"], "api": f"oref-queue {want}@{s.sha256[:12]}"}
-        out.append(
-            {**d, "freeze_id": freeze_id, "freeze_sha": freeze_sha, "provider_job": job}
-        )
+        bound = {**d, "freeze_id": freeze_id, "freeze_sha": freeze_sha}
+        out.append({**bound, "provider_job": job, "run_id": run_id or d.get("run_id")})
+    if out and freeze_id.split(".")[0] != name:
+        raise ValueError(f"{freeze_id!r} is not a freeze of suite {name}")
     return out
 
 
@@ -156,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     rb.add_argument("dst", type=Path)
     rb.add_argument("--freeze-id", required=True)
     rb.add_argument("--freeze-sha", required=True)
+    rb.add_argument("--run-id", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "suite":
         target = ROOT / "suites" / f"{a.name}.yaml"
@@ -164,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {target.relative_to(ROOT)} ({len(ws)} workloads)")
         return 0
     lines = [json.loads(x) for x in a.src.read_text("utf-8").splitlines() if x.strip()]
-    out = rebind(a.name, lines, a.freeze_id, a.freeze_sha)
+    out = rebind(a.name, lines, a.freeze_id, a.freeze_sha, a.run_id)
     a.dst.write_text(
         "".join(json.dumps(d, sort_keys=True) + "\n" for d in out), "utf-8"
     )

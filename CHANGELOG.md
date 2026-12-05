@@ -314,3 +314,7 @@ Suite `oref_blind` (issue #83): the offload referee's blind grid `oref.w3.blind_
 ## 0.38.0 (2026-12-05)
 
 Host-link term for `copy_h2d`, issue #83 (WP6E). New host profile `hosts/pc4090.yaml` (schema `chipcast.host/v1`, loader `chipcast.hosts`): the measured link of the PC that holds the RTX 4090 (gen 4 x8, WSL lane) and its H2D and D2H rates, pinned and pageable, with run id and raw sha256. `cards/rtx4090.yaml` keeps the chip spec (x16, 31.5 GB/s). New candidate predictor `host_link` (registry `loop.HOST_PREDICTORS`): bytes / the profile's H2D rate for the row's mode; other kinds and chips without a profile abstain; its records name the profile in `inputs.dst_card`. `spec_roofline` is unchanged. New runners `runners/pc_clone.sh` and `runners/pc_clone_wsl.sh`: a fresh PC clone with its ledger from a git bundle, so freeze-guarded rows run with no hand setup. New test file `tests/test_issue83_host_link.py`.
+
+## 0.39.0 (2026-12-05)
+
+`oref_suite rebind` now needs `--run-id` and writes it on every line, keeping the referee job id in `provider_job.job_id`. Settle refuses a line whose `run_id` is not the run file's, so referee lines (one job id each) stored under one run id failed `workload_env` on every line. `rebind` also refuses a workload with two lines (settle refuses both) and a freeze id of another suite. New test file `tests/test_issue83_rebind_run_id.py`.
