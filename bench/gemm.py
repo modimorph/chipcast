@@ -30,7 +30,7 @@ def build(w: dict[str, Any]) -> Bench:
             state["i"] = (state["i"] + 1) % len(pool)
             return torch.mm(a, pool[state["i"]], out=out)
 
-        return Bench(run)
+        return Bench(run, pool=len(pool))
     if w["dtype"] == "fp8":
         if not hasattr(torch, "_scaled_mm") or not hasattr(torch, "float8_e4m3fn"):
             raise Skip("this torch build has no float8_e4m3fn / _scaled_mm")
@@ -57,5 +57,5 @@ def build(w: dict[str, Any]) -> Bench:
             torch.cuda.synchronize()
         except Exception as e:
             raise Skip(f"_scaled_mm failed: {type(e).__name__}: {str(e)[:120]}") from e
-        return Bench(run8)
+        return Bench(run8, pool=len(pool))
     raise Skip(f"dtype {w['dtype']!r} is not in the bench")

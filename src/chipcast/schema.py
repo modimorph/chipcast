@@ -506,6 +506,8 @@ class Measurement(_Strict):
     provider_job: ProviderJob
     kernels: list[Kernel] = Field(default_factory=list)
     order_witness: OrderWitness
+    timing: Literal["cuda_events/v1", "cuda_graph/v1"] | None = None
+    graph_calls: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _rules(self) -> Measurement:
@@ -531,6 +533,14 @@ class Measurement(_Strict):
             raise ValueError(
                 "GPU load was not checked before this run (env.gpu_gate=not_checked); "
                 "it is not scored"
+            )
+        graph = self.timing == "cuda_graph/v1"
+        if graph != (self.graph_calls is not None):
+            raise ValueError("timing cuda_graph/v1 needs graph_calls, and only it does")
+        if graph:
+            raise ValueError(
+                "graph-timed line (timing cuda_graph/v1): every freeze is scored on event "
+                "timing, so settle never compares it (issue #41)"
             )
         return self
 

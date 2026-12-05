@@ -26,6 +26,8 @@ RULE_FIELDS = (
     ("value must", "value"),
     ("contaminated run", "env.contaminated"),
     ("GPU load was not checked", "env.gpu_gate"),
+    ("timing cuda_graph/v1 needs", "graph_calls"),
+    ("graph-timed line", "timing"),
 )
 
 

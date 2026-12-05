@@ -639,3 +639,8 @@ Workloads can use the issue's explicit query and KV dimensions or the square sel
 - **Registry.** `WRAPPED_PREDICTORS`, not `LLM_PREDICTORS`: `tests/test_issue88_llm_decode.py` pins `set(LLM_PREDICTORS) == {"decode_budget"}`, as `tests/test_issue70_dtypes.py` pins `PREDICTORS`. `loop.predict` reads all three. It reads no source run (`CARD_ONLY`).
 - **Metric and second arm.** tg128 maps to `tok_s`; pp512 needs a new metric name, `pp_tok_s` (higher is better), the smallest additive change. v1.1.22 gives the same gpu-path values and cpu_offload values within 1.6% (live RAM probe); it is scored in the referee only.
 - **Untested.** A settle path for `llm_decode` rows from llama-bench output; a real `calibrated` or `measured_*` llmfit file (the fixtures are hand-built from the H2-03 files and llmfit's serde shapes).
+
+## CUDA-graph replay timing, part 1 (issue #41, 5 Dec 2026, version 0.30.0)
+- **Method `cuda_graph/v1`.** 3 side-stream warm calls, capture K calls, then 10 warm-up and 50 replays timed with events; value = replay ms / (K x divisor). K = ceil(1 ms / median of 5 eager calls), recomputed once from 5 timed replays when a replay is under 1 ms; at least the pool length (keeps the eager reuse distance, so no replay reads warm L2), at most 4096. A capture `RuntimeError` is a `Skip`: no line, nothing faked.
+- **Settle.** A graph-timed line fails `Measurement` validation (check 5): no freeze scores it. A freeze that declares graph timing needs protected `freeze.py`/`settle.py` and waits for the 4090 result. Event timing stays the default.
+- **Prior art.** Graph capture per decode tick as in Neroued/ninfer and pegainfer-project/kern-omni; side-stream warm-up as in the PyTorch CUDA Graphs docs.

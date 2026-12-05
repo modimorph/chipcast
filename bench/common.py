@@ -40,6 +40,7 @@ class Skip(Exception):
 class Bench:
     fn: Callable[[], Any]
     divisor: int = 1  # calls of the measured op inside one `fn()` (launch latency)
+    pool: int = 1
 
 
 # ------------------------------------------------------------------ suite and analytic model
@@ -138,6 +139,75 @@ def time_cuda(b: Bench, warmup: int, iters: int) -> tuple[float, float, float]:
         ends[i].record()
     torch.cuda.synchronize()
     return summarize([s.elapsed_time(e) / b.divisor for s, e in zip(starts, ends)])
+
+
+GRAPH_TIMING = "cuda_graph/v1"
+GRAPH_TARGET_MS = 1.0
+GRAPH_MAX_CALLS = 4096
+GRAPH_PROBE = 5
+
+
+def graph_calls(
+    call_ms: float, pool: int = 1, target_ms: float = GRAPH_TARGET_MS
+) -> int:
+    need = math.ceil(target_ms / call_ms) if call_ms > 0 else GRAPH_MAX_CALLS
+    return max(1, min(GRAPH_MAX_CALLS, max(need, pool)))
+
+
+def _event_ms(fn: Callable[[], Any], n: int) -> list[float]:
+    import torch
+
+    starts = [torch.cuda.Event(enable_timing=True) for _ in range(n)]
+    ends = [torch.cuda.Event(enable_timing=True) for _ in range(n)]
+    for i in range(n):
+        starts[i].record()
+        fn()
+        ends[i].record()
+    torch.cuda.synchronize()
+    return [s.elapsed_time(e) for s, e in zip(starts, ends)]
+
+
+def capture(b: Bench, k: int, *, keep: bool = False) -> tuple[Any, list[Any]]:
+    import torch
+
+    side = torch.cuda.Stream()
+    side.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(side):
+        for _ in range(3):
+            b.fn()
+    torch.cuda.current_stream().wait_stream(side)
+    g = torch.cuda.CUDAGraph()
+    try:
+        with torch.cuda.graph(g):
+            outs = [b.fn().clone() if keep else b.fn() for _ in range(k)]
+    except RuntimeError as e:
+        raise Skip(f"CUDA graph capture failed: {str(e)[:160]}") from e
+    return g, outs
+
+
+def time_graph(
+    b: Bench, warmup: int, iters: int, target_ms: float = GRAPH_TARGET_MS
+) -> tuple[float, float, float, int]:
+    import torch
+
+    for _ in range(warmup):
+        b.fn()
+    torch.cuda.synchronize()
+    k = graph_calls(summarize(_event_ms(b.fn, GRAPH_PROBE))[0], b.pool, target_ms)
+    g, _ = capture(b, k)
+    g.replay()
+    torch.cuda.synchronize()
+    replay_ms = summarize(_event_ms(g.replay, GRAPH_PROBE))[0]
+    if replay_ms < target_ms and k < GRAPH_MAX_CALLS:
+        k = graph_calls(replay_ms / k, b.pool, target_ms)
+        del g
+        g, _ = capture(b, k)
+    for _ in range(warmup):
+        g.replay()
+    torch.cuda.synchronize()
+    per = k * b.divisor
+    med, q25, q75 = summarize([t / per for t in _event_ms(g.replay, iters)])
+    return med, q25, q75, k
 
 
 # ------------------------------------------------------------------ kernel capture (untimed)

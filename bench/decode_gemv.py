@@ -28,4 +28,4 @@ def build(w: dict[str, Any]) -> Bench:
         state["i"] = (state["i"] + 1) % len(pool)
         return F.linear(x, pool[state["i"]])
 
-    return Bench(run)
+    return Bench(run, pool=len(pool))

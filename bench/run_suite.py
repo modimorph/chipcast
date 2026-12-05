@@ -113,9 +113,16 @@ def make_measurement(
     env: dict[str, Any],
     start_utc: str,
     anomaly: str | None,
+    graph_calls: int | None = None,
 ) -> dict[str, Any]:
     """One measurement line, in the shape of `chipcast.schema.Measurement`."""
+    timing = (
+        {"timing": common.GRAPH_TIMING, "graph_calls": graph_calls}
+        if graph_calls
+        else {}
+    )
     return {
+        **timing,
         "schema": "chipcast.measurement/v1",
         "run_id": args.run_id,
         "chip": args.chip,
@@ -223,14 +230,21 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
         file=sys.stderr,
     )
     start = utc_now()
+    graph = getattr(args, "timing", "events") == "graph"
+    k = None
     # smoke workloads first, whatever the suite order is
     smoke = smoke_ids(workloads)
     order = sorted(workloads, key=lambda w: w["workload_id"] not in smoke)
     for w in order:
         wid = w["workload_id"]
         try:
+            if graph and (w.get("params") or {}).get("mode") == "graph":
+                raise common.Skip("launch.graph is a graph replay already")
             b = builder_for(w)(w)
-            med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
+            if graph:
+                med, q25, q75, k = common.time_graph(b, args.warmup, args.iters)
+            else:
+                med, q25, q75 = common.time_cuda(b, args.warmup, args.iters)
             # untimed, right after the timed loop: the SM clock while the GPU is busy
             loaded = common.sample_loaded_clock(b, med) if w["kind"] == "gemm" else {}
             kernels = common.profile_kernels(b)  # untimed, after the timed loop
@@ -255,6 +269,7 @@ def run(args: argparse.Namespace, workloads: list[dict[str, Any]]) -> int:
             env={**env, **getattr(args, "gpu_pre", {}), **loaded},
             start_utc=start,
             anomaly=anomaly,
+            graph_calls=k,
         )
         print(json.dumps(line, sort_keys=True, separators=(",", ":")), flush=True)
         if anomaly:
@@ -282,6 +297,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--api", default="local")
     ap.add_argument("--iters", type=int, default=50)
     ap.add_argument("--warmup", type=int, default=10)
+    ap.add_argument(
+        "--timing",
+        choices=["events", "graph"],
+        default="events",
+        help="graph: K calls in one CUDA graph, replay timed by events, divided by K (#41)",
+    )
     gpu_busy.add_arguments(ap)  # --allow-busy-gpu, --allow-unchecked-gpu, limits (#71)
     args = ap.parse_args(argv)
 

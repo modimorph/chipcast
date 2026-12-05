@@ -41,4 +41,4 @@ def build(w: dict[str, Any]) -> Bench:
         torch.cuda.synchronize()
     except TypeError as e:
         raise Skip(f"scaled_dot_product_attention has no enable_gqa: {e}") from e
-    return Bench(run)
+    return Bench(run, pool=len(pool))
