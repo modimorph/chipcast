@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from chipcast.schema import Workload
+from chipcast.schema import Workload, copy_h2d_family
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
@@ -150,6 +150,8 @@ def bw_field(w: Workload) -> str:
 
 def family(w: Workload) -> str:
     """Workload family for cluster resampling (kind x shape family)."""
+    if w.kind == "copy_h2d":
+        return copy_h2d_family(w.params["pinned"])
     return str(w.params.get("family", w.kind))
 
 

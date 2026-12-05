@@ -664,3 +664,7 @@ Workloads can use the issue's explicit query and KV dimensions or the square sel
 - **One method per compared row.** `compare_by_timing` pairs rows with the same method and lists the rest. The whole-run check (`timing_of`, `same_timing`) is unchanged.
 - **Default stays events.** Graph lines fail `Measurement` validation, so a hybrid run leaves its graph rows unscored. Graph-timed freezes need protected `freeze.py`/`settle.py`.
 - **Result.** Bar PASS (`docs/NOISE-FLOOR.md`).
+
+## Copy validation, host memory families and attention dimension bounds (5 Dec 2026)
+
+Validate boolean copy parameters before integer coercion so a true byte count cannot become a one-byte transfer. Derive the host-to-device family from the pinned flag so rows with omitted labels enter the same scoring group as explicitly labeled rows of the same memory type. Bound each attention prefill dimension at 2³¹ inclusive so its FLOP and byte counts fit within the floating-point range used by the roofline.

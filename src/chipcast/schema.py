@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -251,10 +252,21 @@ class Workload(_Strict):
 
     @field_validator("params", mode="before")
     @classmethod
-    def _prefill_params(cls, value: Any, info: ValidationInfo) -> Any:
-        if info.data.get("kind") != "attn_prefill" or not isinstance(value, dict):
+    def _validate_raw_params(cls, value: Any, info: ValidationInfo) -> Any:
+        if not isinstance(value, Mapping):
             return value
-        params = value.copy()
+        kind = info.data.get("kind")
+        if kind in ("copy", "copy_h2d"):
+            keys = ("bytes", "pinned") if kind == "copy_h2d" else ("bytes",)
+            for key in keys:
+                raw = value.get(key)
+                if raw is True or raw is False:
+                    raise ValueError(
+                        f"{kind}: param {key!r} must be numeric, got a boolean"
+                    )
+        if kind != "attn_prefill":
+            return value
+        params = dict(value)
         for short, names in (
             ("B", ("batch",)),
             ("H", ("heads_q", "heads_kv")),
@@ -273,6 +285,8 @@ class Workload(_Strict):
                 n = params.get(name)
                 if type(n) is not int or n <= 0:
                     raise ValueError(f"attn_prefill: {name} must be a positive integer")
+                if n > 2**31:
+                    raise ValueError(f"attn_prefill: {name} must be at most {2**31}")
         if params.get("causal") not in (True, False) or not isinstance(
             params["causal"], int
         ):
@@ -299,6 +313,10 @@ def _whole(v: object) -> bool:
     return not isinstance(v, bool) and isinstance(v, int | float) and v == int(v)
 
 
+def copy_h2d_family(pinned: float | str) -> str:
+    return "copy_h2d.pinned" if pinned else "copy_h2d.pageable"
+
+
 def _check_copy_h2d(dtype: str | None, params: dict[str, int | float | str]) -> None:
     n, pinned = params.get("bytes"), params.get("pinned")
     if not _whole(n) or n <= 0:
@@ -307,7 +325,7 @@ def _check_copy_h2d(dtype: str | None, params: dict[str, int | float | str]) -> 
         )
     if not _whole(pinned) or pinned not in (0, 1):
         raise ValueError(f"copy_h2d: param 'pinned' must be 0 or 1, got {pinned!r}")
-    want = "copy_h2d.pinned" if pinned else "copy_h2d.pageable"
+    want = copy_h2d_family(pinned)
     if params.get("family", want) != want:
         raise ValueError(f"copy_h2d: family must be {want!r} for pinned={int(pinned)}")
     if dtype is not None:

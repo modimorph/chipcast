@@ -294,3 +294,7 @@ Host-to-device copy bench, issue #83 part C. New bench `bench/copy_h2d.py` (host
 ## 0.33.0 (2026-12-05)
 
 Hybrid bench timing, issue #41 (WP8b). `bench/run_suite.py --timing hybrid` times every row with CUDA events and re-times a row with CUDA-graph replay (`cuda_graph/v1`) only when its event median is under `--hybrid-max-ms` (default 0.18 ms); each row logs its method on stderr. `scripts/noise_floor.py --files A B --per-row` (`noise_floor.compare_by_timing`) pairs rows by their own method and lists rows timed differently, never comparing them. The default stays events. `docs/NOISE-FLOOR.md`: on two runs 31 min apart the 23 short rows give a P90 gap of 1.1% (events 16.7%), and rows over 1 ms stay on events. New test file `tests/test_issue41_hybrid_timing.py`.
+
+## 0.34.0 (2026-12-05)
+
+Copy workloads reject boolean byte counts, and host-to-device copies reject boolean pinned flags and infer their family from the validated flag. Attention prefill rejects dimensions above 2³¹ before roofline estimation.
