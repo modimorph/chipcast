@@ -89,6 +89,9 @@ def needs_freeze(w: dict[str, Any]) -> bool:
     return held_out(w) or w.get("kind") in FREEZE_FIRST_KINDS
 
 
+QUANT_BLOCKS = {"q8_0": (34, 32), "q4_k": (144, 256)}
+
+
 def analytic(w: dict[str, Any]) -> tuple[float, float]:
     """(flops, bytes) of one call. Mirrors `chipcast.workloads.analytic` (a test checks it)."""
     p, kind = w["params"], w["kind"]
@@ -96,6 +99,11 @@ def analytic(w: dict[str, Any]) -> tuple[float, float]:
         return 0.0, 2.0 * int(p["bytes"])
     if kind == "copy_h2d":
         return 0.0, float(int(p["bytes"]))
+    if kind == "gemv" and w["dtype"] in QUANT_BLOCKS:
+        m, n, k = int(p["m"]), int(p["n"]), int(p["k"])
+        block_bytes, block_weights = QUANT_BLOCKS[w["dtype"]]
+        weight = n * (k // block_weights) * block_bytes
+        return 2.0 * m * n * k, float(m * k * 2 + weight + m * n * 2)
     if kind in ("gemm", "gemv"):
         m, n, k = int(p["m"]), int(p["n"]), int(p["k"])
         eb = {"bf16": 2, "fp8": 1}[w["dtype"] or "bf16"]

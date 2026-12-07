@@ -350,3 +350,7 @@ Docs only. `CLAUDE.md` and `DECISIONS.md` now match the 22 Nov 2026 rule: agents
 ## 0.42.3 (2026-12-06)
 
 Docs only. The README status line named 0.42.1; it now names the current version, 0.42.3. This entry and the patch bump exist because every pull request needs a version bump (the `acceptance` check failed on 0.42.2 -> 0.42.2). No code change.
+
+## 0.43.0 (2026-12-06)
+
+Issue #41, part 1 of 3: the per-kernel floor as a predictor term. New candidate predictor `kernel_floor`: the `spec_roofline` time plus `kernels` x a per-kernel floor, 8.1 us for event-timed rows and 0.8 us for graph replay (the measured `launch.empty` floors of #41). `spec_roofline` is unchanged. `analytic()` knows the ggml block formats `q8_0` (34 bytes per 32 weights) and `q4_k` (144 bytes per 256) for kind `gemv`. New suite `c4q` (51 rows, 6 families). No ledger change.

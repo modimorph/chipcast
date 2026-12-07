@@ -57,8 +57,22 @@ DTYPES = {
     "bf16": DType(2, 2, "bf16"),
     "fp8": DType(1, 2, "fp8"),  # GEMM output is bf16
     "int8": DType(1, 4, "int8"),
+    "q8_0": DType(2, 2, "bf16"),
+    "q4_k": DType(2, 2, "bf16"),
 }
 ELEM_BYTES = {k: v.elem_bytes for k, v in DTYPES.items()}
+
+
+@dataclass(frozen=True)
+class QuantWeights:
+    block_bytes: int
+    block_weights: int
+
+
+QUANT = {
+    "q8_0": QuantWeights(34, 32),
+    "q4_k": QuantWeights(144, 256),
+}
 
 
 @dataclass(frozen=True)
@@ -100,6 +114,23 @@ def _gemm_mnk(w: Workload) -> tuple[int, int, int]:
     return _dim(w, "m"), _dim(w, "n"), _dim(w, "k")
 
 
+def _quant_gemv(w: Workload) -> Analytic:
+    if w.kind != "gemv":
+        raise ValueError(
+            f"dtype {w.dtype!r} is modelled for kind gemv only, not {w.kind!r} (issue #41)"
+        )
+    m, n, k = _gemm_mnk(w)
+    q, dt = QUANT[w.dtype], DTYPES[w.dtype]
+    if k % q.block_weights:
+        raise ValueError(
+            f"{w.workload_id}: k={k} is not a multiple of the {w.dtype} block ({q.block_weights})"
+        )
+    weight = n * (k // q.block_weights) * q.block_bytes
+    return Analytic(
+        2.0 * m * n * k, float(m * k * dt.elem_bytes + weight + m * n * dt.out_bytes)
+    )
+
+
 def analytic(w: Workload) -> Analytic:
     """FLOPs and bytes of one call. Raises ValueError for a shape the model does not know."""
     if w.kind == "copy":
@@ -111,6 +142,8 @@ def analytic(w: Workload) -> Analytic:
         raise ValueError(
             "moe_offload_decode is a per-token tier split, not one call; see offload_bytes"
         )
+    if w.kind in ("gemm", "gemv") and w.dtype in QUANT:
+        return _quant_gemv(w)
     if w.kind in ("gemm", "gemv"):
         m, n, k = _gemm_mnk(w)
         dt = dtype_info(w)
@@ -420,6 +453,61 @@ def render_v1(suite: str, workloads: list[Workload]) -> str:
 def g1_workloads() -> list[Workload]:
     w = _w("launch.graph", "launch", None, family="launch.graph", mode="graph")
     return [w.model_copy(update={"suite": "g1"})]
+
+
+C4_GEMV_NK = [
+    (512, 512),
+    (1024, 1024),
+    (1024, 4096),
+    (2048, 4096),
+    (4096, 4096),
+    (8192, 4096),
+    (12288, 4096),
+    (4096, 12288),
+    (32768, 4096),
+    (151936, 4096),
+]
+C4_GEMV_DTYPES = ("bf16", "fp8", "q8_0", "q4_k")
+C4_COPY_BYTES = [256 * 1024, 2 * MIB, 8 * MIB, 16 * MIB, 64 * MIB, 256 * MIB]
+C4_ATTN = [(1, 512), (1, 2048), (1, 8192), (4, 2048), (4, 8192)]
+
+
+def _c4(wid: str, kind: str, dtype: str | None, **params) -> Workload:
+    return Workload.model_validate(
+        {
+            "workload_id": f"c4.{wid}",
+            "suite": "c4q",
+            "kind": kind,
+            "class": "transferable",
+            "dtype": dtype,
+            "params": params,
+        }
+    )
+
+
+def c4q_workloads() -> list[Workload]:
+    out: list[Workload] = []
+    for dt in C4_GEMV_DTYPES:
+        for n, k in C4_GEMV_NK:
+            out.append(
+                _c4(f"gemv_{dt}.{n}x{k}", "gemv", dt, m=1, n=n, k=k, kernels=1,
+                    family=f"c4.gemv_{dt}")
+            )  # fmt: skip
+    for b in C4_COPY_BYTES:
+        label = f"{b // MIB}MiB" if b >= MIB else f"{b // 1024}KiB"
+        out.append(
+            _c4(f"copy.{label}", "copy", None, bytes=b, kernels=1, family="c4.copy")
+        )
+    q = QWEN3_8B
+    for b, kv in C4_ATTN:
+        out.append(
+            _c4(f"attn_decode.b{b}.kv{kv}", "attn_decode", "bf16", batch=b, kv_len=kv,
+                heads_q=q["heads_q"], heads_kv=q["heads_kv"], head_dim=q["head_dim"],
+                kernels=2, family="c4.attn_decode")
+        )  # fmt: skip
+    ids = [w.workload_id for w in out]
+    assert len(ids) == len(set(ids)), "duplicate workload ids in suite c4q"
+    return out
 
 
 if __name__ == "__main__":
