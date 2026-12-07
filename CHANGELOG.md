@@ -354,3 +354,7 @@ Docs only. The README status line named 0.42.1; it now names the current version
 ## 0.43.0 (2026-12-06)
 
 Issue #41, part 1 of 3: the per-kernel floor as a predictor term. New candidate predictor `kernel_floor`: the `spec_roofline` time plus `kernels` x a per-kernel floor, 8.1 us for event-timed rows and 0.8 us for graph replay (the measured `launch.empty` floors of #41). `spec_roofline` is unchanged. `analytic()` knows the ggml block formats `q8_0` (34 bytes per 32 weights) and `q4_k` (144 bytes per 256) for kind `gemv`. New suite `c4q` (51 rows, 6 families). No ledger change.
+
+## 0.44.0 (2026-12-06)
+
+Issue #41, part 2 of 3: quantized decode GEMV bench. `bench/quant_gemv.py` runs Q8_0 and Q4_K GEMV as one fused Triton kernel each over ggml block bytes (split layout, same bytes per weight) and FP8 e4m3 GEMV through `torch._scaled_mm` at m = 1. Every build checks 64 output rows against the NumPy dequantized FP32 reference in `bench/quant_ref.py` before timing; a failed check is a `Skip`.
