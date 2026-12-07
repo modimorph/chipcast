@@ -358,3 +358,7 @@ Issue #41, part 1 of 3: the per-kernel floor as a predictor term. New candidate 
 ## 0.44.0 (2026-12-06)
 
 Issue #41, part 2 of 3: quantized decode GEMV bench. `bench/quant_gemv.py` runs Q8_0 and Q4_K GEMV as one fused Triton kernel each over ggml block bytes (split layout, same bytes per weight) and FP8 e4m3 GEMV through `torch._scaled_mm` at m = 1. Every build checks 64 output rows against the NumPy dequantized FP32 reference in `bench/quant_ref.py` before timing; a failed check is a `Skip`.
+
+## 0.45.0 (2026-12-06)
+
+Issue #41, part 3 of 3: `bench/quant_check.py` (3 shapes x 2 seeds per format against a dequantized FP32 reference, gguf-py when installed, plus a corrupted-scale negative control); `bench/run_suite.py` routes gemv rows with dtype fp8, q8_0 or q4_k to `quant_gemv`; `scripts/c4_predictions.py` prints `spec_roofline` and `kernel_floor` for every c4q row.

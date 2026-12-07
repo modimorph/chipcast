@@ -174,6 +174,8 @@ def builder_for(w: dict[str, Any]):
         import copy_bw as mod
     elif kind == "gemm":
         import gemm as mod
+    elif kind == "gemv" and w.get("dtype") in ("fp8", "q8_0", "q4_k"):
+        import quant_gemv as mod
     elif kind == "gemv":
         import decode_gemv as mod
     elif kind == "attn_decode":
