@@ -346,3 +346,7 @@ Docs only (G4 release check). New `docs/OFFLOAD-AND-TIMING.md`: the kinds `copy_
 ## 0.42.2 (2026-12-05)
 
 Docs only. `CLAUDE.md` and `DECISIONS.md` now match the 22 Nov 2026 rule: agents may post `/approve <sha>` and merge once tests and gates pass (the owner, 5 Dec 2026: internal home app). Push to main, force push, PR review, the protected approval comment and spend config writes stay forbidden. No code change.
+
+## 0.42.3 (2026-12-06)
+
+Docs only. The README status line named 0.42.1; it now names the current version, 0.42.3. This entry and the patch bump exist because every pull request needs a version bump (the `acceptance` check failed on 0.42.2 -> 0.42.2). No code change.

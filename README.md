@@ -4,7 +4,7 @@
 
 chipcast is a predicted-vs-measured platform for AI chips. It writes a prediction for an LLM-inference workload on a chip, stamps it with a clock the author does not control, measures the same workload on the real chip, and scores the error with intervals. The goal is an open record of how wrong performance models are on chips their authors did not tune for.
 
-**Status:** version 0.42.1 (5 Dec 2026; the build phase ended with tag `v0.1.0` on 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). Offload kinds, wrapped predictors (llmfit, offload referee) and opt-in CUDA-graph timing: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+**Status:** version 0.42.3 (6 Dec 2026; the build phase ended with tag `v0.1.0` on 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). Offload kinds, wrapped predictors (llmfit, offload referee) and opt-in CUDA-graph timing: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
 
 ## How it works
 
