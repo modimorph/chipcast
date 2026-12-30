@@ -31,9 +31,9 @@ from chipcast.score import (
 
 REPO = Path(__file__).resolve().parents[1]
 # ledger commit of report v0.2-rtx4090 (both 4090 loops and both H100 runs settled)
-LEDGER_V02 = "1fdf44ae131497d2089b2810eda95d8f92ea51c8"
+LEDGER_V02 = "a016415c268096a52ead3b42cf6de4ec3269b4b4"
 # ledger commit of report v0.1-h100 (both H100 runs, first 4090 loop only)
-LEDGER_H100 = "dd47343"
+LEDGER_H100 = "008f3a8"
 
 T0 = {"chip": "rtx4090", "chip_tier": "T0", "order_witness": "self"}
 

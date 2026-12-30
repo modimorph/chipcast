@@ -133,7 +133,7 @@ Named plainly. IDs follow the plan.
 
 ## 6. What is left
 
-Tracked at https://github.com/modimorph/chipcast/issues. After the tag `v0.1.0` every change goes through an issue, a pull request, the owner's `/approve <head sha>` comment, a merge and a version. Open on 20 Nov 2026 and carried to v0.1.1: issues 2 (R16 +24 h sample; run `h100-20261120a` keeps go-bar item 1 at FAIL), 7 (loaded-clock line; `v0_1_until` and the spend estimate), 17 (an empty Modal app with the right name passes `order`; the legacy OpenTimestamps file shape), 33 (`approval.yml` skipped runs; the loaded-clock sampler), 13 (the guard hook for sessions opened in the parent folder) and 16 (the owner's four decisions). Feature issues 41 to 43 start after the tag.
+Tracked in the earlier issue tracker, which is not public (see [HISTORY.md](HISTORY.md)). After the tag `v0.1.0` every change goes through an issue, a pull request, the owner's `/approve <head sha>` comment, a merge and a version. Open on 20 Nov 2026 and carried to v0.1.1: issues 2 (R16 +24 h sample; run `h100-20261120a` keeps go-bar item 1 at FAIL), 7 (loaded-clock line; `v0_1_until` and the spend estimate), 17 (an empty Modal app with the right name passes `order`; the legacy OpenTimestamps file shape), 33 (`approval.yml` skipped runs; the loaded-clock sampler), 13 (the guard hook for sessions opened in the parent folder) and 16 (the owner's four decisions). Feature issues 41 to 43 start after the tag.
 
 1. Close the open lines above. The legacy OpenTimestamps shape needs the two test helpers, a third test file that pins the old reading, and `ots.py` changed together in one reviewed pull request.
 2. Steps 4-9 of `/chipcast-reinforce` (issue, draft PR, audit, version) are not scripted.

@@ -4,7 +4,7 @@
 
 chipcast is a predicted-vs-measured platform for AI chips. It writes a prediction for an LLM-inference workload on a chip, stamps it with a clock the author does not control, measures the same workload on the real chip, and scores the error with intervals. The goal is an open record of how wrong performance models are on chips their authors did not tune for.
 
-**Status:** version 0.42.3 (6 Dec 2026; the build phase ended with tag `v0.1.0` on 20 Nov 2026), private repository (`modimorph/chipcast`). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). Offload kinds, wrapped predictors (llmfit, offload referee) and opt-in CUDA-graph timing: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
+**Status:** version 0.42.3 (6 Dec 2026; the build phase ended with tag `v0.1.0` on 20 Nov 2026), public repository (`modimorph/chipcast`; history note: [docs/HISTORY.md](docs/HISTORY.md)). Two chips are measured: the own RTX 4090 (tier T0, calibration data) and one rented H100 SXM on Modal (tier T1, one chip). Offload kinds, wrapped predictors (llmfit, offload referee) and opt-in CUDA-graph timing: [docs/OFFLOAD-AND-TIMING.md](docs/OFFLOAD-AND-TIMING.md). There is no headline accuracy claim: go-bar item 1 prints FAIL (see Current results and the known limits in [CHANGELOG.md](CHANGELOG.md)). See [docs/PLAN-STATUS.md](docs/PLAN-STATUS.md).
 
 ## How it works
 
@@ -27,7 +27,7 @@ More diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
-Needs `uv`, `git` and Python 3.12 (uv fetches it). `make gate` also needs `gitleaks` 8.30.1 on `PATH`. Access to the private repository is required to clone it.
+Needs `uv`, `git` and Python 3.12 (uv fetches it). `make gate` also needs `gitleaks` 8.30.1 on `PATH`.
 
 ```bash
 git clone https://github.com/modimorph/chipcast.git && cd chipcast
@@ -73,7 +73,7 @@ Run every `chipcast` command from the repository root. No GPU, model download or
 | `main` | Code, config, cards, gates, research, docs | Since the tag `v0.1.0` (20 Nov 2026): issue, pull request, the maintainer's `/approve <head sha>` comment, merge, version. Before the tag the maintainer pushed straight to `main` |
 | `ledger` | `ledger/**` (predictions, manifests, stamps, measurements, settlements) and `reports/**`. It has no history in common with `main` | Only the `chipcast` commands append to it, with fast-forward pushes. Nobody edits it by hand. Force-push and deletion are forbidden by rule |
 
-GitHub branch protection is not available on this private repository (HTTP 403 on 17 Nov 2026). The rules above are enforced by gates, workflows and a local hook, not by the platform.
+GitHub branch protection was not available while the repository was private (HTTP 403 on 17 Nov 2026). The rules above are enforced by gates, workflows and a local hook, not by the platform.
 
 ## Integrity model
 
@@ -132,7 +132,7 @@ Settled data: two RTX 4090 loops, both calibration data for tier T0 with order w
 - **Every pull request needs a version bump, even a docs-only one.** The `acceptance` check fails with `version <old> -> <new> is ... computed bump is <level>` when `pyproject.toml` keeps the old version, and with `CHANGELOG.md has no heading '## <new>'` when the heading is missing. For a docs-only change: raise the patch number in `pyproject.toml`, add a `## <new> (<date>)` heading with one short paragraph to `CHANGELOG.md` (newest last, as in the file), then run `uv lock --offline` so `uv.lock` carries the same version. Check with `git diff --stat`: `pyproject.toml`, `CHANGELOG.md` and `uv.lock` all change. Without the lock step every `uv run` prints `Uninstalled 1 package` and `Installed 1 package`. Code changes may need a minor bump: `acceptance` prints the computed level.
 - Run `make gate` before every commit. Never edit an existing test and never weaken a gate. Files listed in `gates/protected_paths.txt` change only through a reviewed change.
 - **One author only** (owner decision of 20 Nov 2026). `gates/check_attribution.py` and `gates/check_approval.py` accept only the identity `modimorph` as author, committer and approver, so nobody else can contribute. The day a second person is named, a list of authors and approvers goes into a config file on `main`, changed only by an owner pull request (a second approver also shrinks the risk that anyone holding the `modimorph` credentials approves alone). See `DECISIONS.md`, "v0.1.1 owner decisions".
-- **Visibility.** The repository stays private. Local folder names stay in tracked files until the go/no-go (about 16 Feb 2027); only then does the owner choose to keep them, reword them, or publish a clean snapshot. No paid GitHub plan is bought for branch protection. See `DECISIONS.md`, "v0.1.1 owner decisions".
+- **Visibility.** The repository is public since 30 Dec 2026; its history was rewritten before publication, see [docs/HISTORY.md](docs/HISTORY.md). No paid GitHub plan is bought for branch protection. See `DECISIONS.md`, "v0.1.1 owner decisions".
 - How to add a card, a workload, a predictor or a source row: [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md).
 
 ## License

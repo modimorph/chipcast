@@ -5,11 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from chipcast.oref_suite import oref_workloads
 from chipcast.workloads import family, load_suite, offload_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATS = ROOT / "research/oref/wp10-h1/features-v1.jsonl"
+pytestmark = pytest.mark.skipif(
+    not (ROOT / "research/oref/wp10-h1/manifest.json").is_file(),
+    reason="research/oref/wp10-h1/manifest.json is withheld in this copy (docs/HISTORY.md)",
+)
 
 
 def test_suite_file_equals_the_generator():
